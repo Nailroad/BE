@@ -1,0 +1,55 @@
+package nailroad.domain.estimate.controller;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
+
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.util.List;
+import nailroad.domain.estimate.dto.EstimateCreateRequest;
+import nailroad.domain.estimate.dto.EstimateCreateResponse;
+import nailroad.domain.estimate.entity.PreferredSlot;
+import nailroad.domain.estimate.enums.EstimateRequestType;
+import nailroad.domain.estimate.enums.RemovalType;
+import nailroad.domain.estimate.service.EstimateService;
+import nailroad.domain.user.entity.User;
+import nailroad.global.code.GlobalErrorCode;
+import nailroad.global.exception.CustomException;
+import nailroad.global.response.ApiResponse;
+import org.junit.jupiter.api.Test;
+
+class EstimateControllerTest {
+
+	private static final EstimateCreateRequest REQUEST = new EstimateCreateRequest(12L, null,
+		EstimateRequestType.SINGLE, 3L, null, null, null, null,
+		List.of(PreferredSlot.anyTime(LocalDate.of(2026, 12, 2))), false, RemovalType.NONE, null);
+
+	private final EstimateService service = mock(EstimateService.class);
+	private final EstimateController controller = new EstimateController(service);
+	private final User user = mock(User.class);
+
+	// 인증된 사용자 ID로 견적 등록을 요청하고 생성 응답을 돌려주는지 확인합니다.
+	@Test
+	void createsEstimateForAuthenticatedUser() {
+		EstimateCreateResponse created = new EstimateCreateResponse(100L, LocalDateTime.of(2026, 12, 2, 15, 0), 1);
+		when(user.getId()).thenReturn(7L);
+		when(service.create(7L, REQUEST)).thenReturn(created);
+
+		ApiResponse<EstimateCreateResponse> response = controller.create(user, REQUEST);
+
+		assertSame(created, response.getResult());
+	}
+
+	// 인증된 사용자가 없으면 등록하지 않고 인증 오류를 반환하는지 확인합니다.
+	@Test
+	void requiresAuthentication() {
+		CustomException exception = assertThrows(CustomException.class, () -> controller.create(null, REQUEST));
+
+		assertEquals(GlobalErrorCode.UNAUTHORIZED, exception.getErrorCode());
+		verifyNoInteractions(service);
+	}
+}
