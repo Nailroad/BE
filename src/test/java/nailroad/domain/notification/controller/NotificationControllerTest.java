@@ -9,6 +9,7 @@ import nailroad.domain.notification.dto.response.NotificationQueryResponse.ListR
 import nailroad.domain.notification.dto.response.NotificationQueryResponse.UnreadResponse;
 import nailroad.domain.notification.dto.response.PushSettingResponse;
 import nailroad.domain.notification.enums.NotificationType;
+import nailroad.domain.notification.service.FcmTokenService;
 import nailroad.domain.notification.service.NotificationService;
 import nailroad.domain.notification.service.PushSettingService;
 import nailroad.domain.user.entity.User;
@@ -29,8 +30,10 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -38,8 +41,9 @@ class NotificationControllerTest {
 
 	private final NotificationService notificationService = mock(NotificationService.class);
 	private final PushSettingService pushSettingService = mock(PushSettingService.class);
+	private final FcmTokenService fcmTokenService = mock(FcmTokenService.class);
 	private final MockMvc mockMvc = MockMvcBuilders
-		.standaloneSetup(new NotificationController(notificationService, pushSettingService))
+		.standaloneSetup(new NotificationController(notificationService, pushSettingService, fcmTokenService))
 		.setCustomArgumentResolvers(new AuthenticationPrincipalArgumentResolver())
 		.setControllerAdvice(new GlobalExceptionHandler())
 		.build();
@@ -125,6 +129,47 @@ class NotificationControllerTest {
 		String tooMany = LongStream.rangeClosed(1, 101).mapToObj(String::valueOf).collect(Collectors.joining(","));
 		return Stream.of("{}", "{\"notificationIds\": []}", "{\"notificationIds\": [null]}",
 			"{\"notificationIds\": [" + tooMany + "]}");
+	}
+
+	// PUT /api/v1/notifications/fcm-token이 로그인한 사용자의 기기 토큰 등록을 요청하는지 확인한다.
+	@Test
+	void registersFcmToken() throws Exception {
+		mockMvc.perform(put("/api/v1/notifications/fcm-token")
+				.contentType(MediaType.APPLICATION_JSON)
+				.content("{\"token\": \"device-token\"}"))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.code").value("COMMON200"));
+
+		verify(fcmTokenService).register(7L, "device-token");
+	}
+
+	// DELETE /api/v1/notifications/fcm-token이 로그인한 사용자의 기기 토큰 해제를 요청하는지 확인한다.
+	@Test
+	void unregistersFcmToken() throws Exception {
+		mockMvc.perform(delete("/api/v1/notifications/fcm-token")
+				.contentType(MediaType.APPLICATION_JSON)
+				.content("{\"token\": \"device-token\"}"))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.code").value("COMMON200"));
+
+		verify(fcmTokenService).unregister(7L, "device-token");
+	}
+
+	// 토큰이 없거나 비어 있거나 너무 길면 등록하지 않고 입력값 오류를 반환하는지 확인한다.
+	@ParameterizedTest
+	@MethodSource("invalidFcmTokenRequests")
+	void rejectsInvalidFcmTokenRequest(String body) throws Exception {
+		mockMvc.perform(put("/api/v1/notifications/fcm-token")
+				.contentType(MediaType.APPLICATION_JSON)
+				.content(body))
+			.andExpect(status().isBadRequest())
+			.andExpect(jsonPath("$.code").value("VALIDATION400"));
+
+		verifyNoInteractions(fcmTokenService);
+	}
+
+	static Stream<String> invalidFcmTokenRequests() {
+		return Stream.of("{}", "{\"token\": \" \"}", "{\"token\": \"" + "a".repeat(1025) + "\"}");
 	}
 
 	// GET /api/v1/notifications/push-setting이 로그인한 사용자의 푸시 알림 수신 여부를 응답하는지 확인한다.
