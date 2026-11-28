@@ -14,19 +14,36 @@
 
 ## 로컬 실행
 
-PostgreSQL 연결 정보를 환경변수로 지정한 뒤 `./gradlew bootRun`을 실행합니다.
+필수 환경변수를 `.env`에 지정한 뒤 `./gradlew bootRun`을 실행합니다.
 
-| 환경변수 | 설명 |
+| 필수 환경변수 | 설명 |
 | --- | --- |
 | `DB_URL` | JDBC URL (예: `jdbc:postgresql://localhost:5432/nailroad`) |
 | `DB_USERNAME` | PostgreSQL 사용자 이름 |
 | `DB_PASSWORD` | PostgreSQL 비밀번호 |
-| `S3_BUCKET` | 디자인 이미지 S3 버킷 이름 |
 | `AWS_REGION` | S3 버킷 리전 (예: `ap-northeast-2`) |
+| `S3_BUCKET` | 이미지 S3 버킷 이름 |
+| `CLOUDFRONT_BASE_URL` | 이미지 CloudFront 주소 |
+| `KAKAO_REST_API_KEY` | 카카오 로그인 REST API 키 |
+| `KAKAO_CLIENT_SECRET` | 카카오 로그인 Client Secret |
+| `JWT_SECRET` | JWT 서명 키 (32바이트 이상) |
+| `FIREBASE_CREDENTIALS_BASE64` | Firebase 서비스 계정 키 JSON을 base64 한 줄로 인코딩한 값 |
+
+| 선택 환경변수 | 기본값 |
+| --- | --- |
+| `KAKAO_REDIRECT_URI` | `http://localhost:8080/auth/kakao/callback` |
+| `JUSO_SEARCH_API_KEY`, `JUSO_COORDINATE_API_KEY` | 없음 (도로명주소 검색·좌표 API 키) |
+| `AUTH_COOKIE_SECURE` | `false` |
+| `AUTH_COOKIE_SAME_SITE` | `Lax` |
+| `AUTH_SUCCESS_REDIRECT` | `/api/v1/auth/login-complete` |
+| `AUTH_FAILURE_REDIRECT` | `/api/v1/auth/login-failed` |
+| `PHONE_VERIFICATION_MODE` | `disabled` |
 
 디자인 이미지의 `design_image_url`에는 URL 대신 S3 객체 키(예: `designs/example.jpg`)를 저장합니다. 목록과 상세 응답의 `designImageUrl`은 15분 동안 유효한 읽기용 Presigned URL입니다. 실행 환경에는 AWS 기본 자격 증명 체인으로 S3 객체 읽기 권한을 제공해야 합니다.
 
 GitHub Actions의 CI/CD 테스트에는 repository variable `AWS_REGION`, `S3_BUCKET`을 설정합니다. 운영 컨테이너에는 서버의 `.env`에 같은 값이 필요합니다. 배포용 `compose-prod.yaml`이 이 값을 컨테이너에 전달합니다.
+
+`FIREBASE_CREDENTIALS_BASE64`는 `base64 -i key.json | tr -d '\n'`으로 만듭니다. 테스트는 FCM 발송 객체를 mock으로 대신하므로 이 값 없이 실행됩니다.
 
 `./gradlew test`도 위 환경변수로 PostgreSQL에 연결합니다. 테스트에서는 스키마 자동 변경을 끕니다.
 
