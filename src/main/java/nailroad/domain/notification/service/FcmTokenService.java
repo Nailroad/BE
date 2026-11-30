@@ -29,9 +29,11 @@ public class FcmTokenService {
 				.user(entityManager.getReference(User.class, userId))
 				.token(token)
 				.build()));
-		} catch (DataIntegrityViolationException alreadyRegistered) {
+		} catch (DataIntegrityViolationException exception) {
 			// 먼저 저장된 토큰을 현재 사용자에게 연결한다.
-			reassign(userId, token);
+			if (!reassign(userId, token)) {
+				throw exception;
+			}
 		}
 	}
 
