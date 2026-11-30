@@ -14,7 +14,7 @@
 
 ## 로컬 실행
 
-필수 환경변수를 `.env`에 지정한 뒤 `./gradlew bootRun`을 실행합니다.
+필수 환경변수를 셸에 지정한 뒤 `./gradlew bootRun`을 실행합니다. `.env`는 Docker Compose로 실행할 때만 사용합니다.
 
 | 필수 환경변수 | 설명 |
 | --- | --- |
