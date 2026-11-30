@@ -14,7 +14,7 @@
 
 ## 로컬 실행
 
-필수 환경변수를 `.env`에 지정한 뒤 `./gradlew bootRun`을 실행합니다.
+필수 환경변수를 셸에 지정한 뒤 `./gradlew bootRun`을 실행합니다. `bootRun`은 `.env`를 읽지 않으므로, `.env`를 쓰려면 IntelliJ 실행 설정에 지정하거나 Docker Compose로 실행합니다.
 
 | 필수 환경변수 | 설명 |
 | --- | --- |

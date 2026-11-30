@@ -9,7 +9,6 @@ import com.google.firebase.messaging.Notification;
 import com.google.firebase.messaging.SendResponse;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import java.util.stream.IntStream;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -21,10 +20,6 @@ import org.springframework.stereotype.Component;
 @RequiredArgsConstructor
 public class FcmPushSender {
 
-	/** 앱이 삭제되었거나 형식이 잘못된 토큰이다. 다시 보내도 실패하므로 삭제한다. */
-	private static final Set<MessagingErrorCode> INVALID_TOKEN_ERRORS =
-		Set.of(MessagingErrorCode.UNREGISTERED, MessagingErrorCode.INVALID_ARGUMENT);
-
 	private final FirebaseMessaging firebaseMessaging;
 	private final FcmTokenService fcmTokenService;
 
@@ -33,17 +28,25 @@ public class FcmPushSender {
 		if (tokens.isEmpty()) {
 			return;
 		}
-		MulticastMessage message = MulticastMessage.builder()
-			.addAllTokens(tokens)
-			.setNotification(Notification.builder().setTitle(title).setBody(body).build())
-			.putAllData(data)
-			.build();
 		try {
+			MulticastMessage message = MulticastMessage.builder()
+				.addAllTokens(tokens)
+				.setNotification(Notification.builder().setTitle(title).setBody(body).build())
+				.putAllData(data)
+				.build();
 			BatchResponse response = firebaseMessaging.sendEachForMulticast(message);
+			logFailures(response.getResponses());
 			deleteInvalidTokens(tokens, response.getResponses());
-		} catch (FirebaseMessagingException exception) {
-			log.warn("FCM 푸시 발송에 실패했습니다.", exception);
+		} catch (FirebaseMessagingException | RuntimeException exception) {
+			log.warn("FCM 푸시 처리에 실패했습니다.", exception);
 		}
+	}
+
+	/** 네트워크 오류나 권한 오류도 예외가 아니라 토큰별 실패 결과로 오므로 직접 로그를 남긴다. */
+	private void logFailures(List<SendResponse> responses) {
+		responses.stream()
+			.filter(response -> !response.isSuccessful() && !isInvalidToken(response))
+			.forEach(response -> log.warn("FCM 푸시 발송에 실패했습니다.", response.getException()));
 	}
 
 	/** FCM은 보낸 토큰 순서대로 결과를 돌려주므로, 같은 순서의 토큰을 실패한 토큰으로 본다. */
@@ -55,8 +58,9 @@ public class FcmPushSender {
 		fcmTokenService.deleteInvalidTokens(invalidTokens);
 	}
 
+	/** 앱 삭제 등으로 등록이 해제된 토큰만 삭제한다. INVALID_ARGUMENT는 메시지 오류일 수도 있어 삭제하지 않는다. */
 	private boolean isInvalidToken(SendResponse response) {
 		return !response.isSuccessful()
-			&& INVALID_TOKEN_ERRORS.contains(response.getException().getMessagingErrorCode());
+			&& response.getException().getMessagingErrorCode() == MessagingErrorCode.UNREGISTERED;
 	}
 }

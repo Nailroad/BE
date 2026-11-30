@@ -18,6 +18,7 @@ import org.springframework.boot.persistence.autoconfigure.EntityScan;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Import;
 import org.springframework.data.jpa.repository.config.EnableJpaRepositories;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
@@ -125,6 +126,16 @@ class FcmTokenPersistenceTest {
 		assertDoesNotThrow(() -> service.register(customer.getId(), TOKEN));
 
 		assertEquals(List.of(customer.getId()), ownerIdsOf(TOKEN));
+	}
+
+	// 중복이 아닌 이유로 저장에 실패하면 성공으로 처리하지 않고 예외를 던지는지 확인한다.
+	@Test
+	void failsWhenTokenIsNeitherSavedNorReassigned() {
+		long missingUserId = -1L;
+
+		assertThrows(DataIntegrityViolationException.class, () -> service.register(missingUserId, TOKEN));
+
+		assertEquals(List.of(), ownerIdsOf(TOKEN));
 	}
 
 	// 내 토큰을 해제하면 토큰 행이 삭제되는지 확인한다.
