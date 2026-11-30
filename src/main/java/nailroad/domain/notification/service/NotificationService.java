@@ -1,5 +1,6 @@
 package nailroad.domain.notification.service;
 
+import jakarta.persistence.EntityManager;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
@@ -7,9 +8,14 @@ import lombok.RequiredArgsConstructor;
 import nailroad.domain.notification.code.NotificationErrorCode;
 import nailroad.domain.notification.dto.response.NotificationQueryResponse.ListResponse;
 import nailroad.domain.notification.dto.response.NotificationQueryResponse.UnreadResponse;
+import nailroad.domain.notification.entity.Notification;
+import nailroad.domain.notification.enums.NotificationType;
+import nailroad.domain.notification.event.NotificationCreatedEvent;
 import nailroad.domain.notification.repository.NotificationRepository;
+import nailroad.domain.user.entity.User;
 import nailroad.global.code.GlobalErrorCode;
 import nailroad.global.exception.CustomException;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -22,7 +28,9 @@ public class NotificationService {
 	private static final int DEFAULT_PAGE_SIZE = 20;
 	private static final int MAX_PAGE_SIZE = 100;
 
+	private final EntityManager entityManager;
 	private final NotificationRepository notificationRepository;
+	private final ApplicationEventPublisher eventPublisher;
 
 	public ListResponse getList(Long userId, Long cursor, Integer size) {
 		int pageSize = Objects.requireNonNullElse(size, DEFAULT_PAGE_SIZE);
@@ -44,5 +52,18 @@ public class NotificationService {
 		if (notificationRepository.markAsRead(userId, distinctIds) != distinctIds.size()) {
 			throw new CustomException(NotificationErrorCode.NOT_FOUND);
 		}
+	}
+
+	/** 호출한 쪽의 트랜잭션에 참여해 알림을 저장하고, 그 트랜잭션이 커밋되면 푸시를 보낸다. */
+	@Transactional
+	public void notify(Long receiverId, NotificationType type, String title, String body, Long targetId) {
+		notificationRepository.save(Notification.builder()
+			.user(entityManager.getReference(User.class, receiverId))
+			.type(type)
+			.title(title)
+			.body(body)
+			.targetId(targetId)
+			.build());
+		eventPublisher.publishEvent(new NotificationCreatedEvent(receiverId, type, title, body, targetId));
 	}
 }
