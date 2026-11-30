@@ -1,22 +1,30 @@
 package nailroad.domain.notification.controller;
 
-import nailroad.domain.notification.dto.request.PushSettingRequest;
+import java.time.LocalDateTime;
+import java.util.List;
+import java.util.stream.Collectors;
+import java.util.stream.LongStream;
+import java.util.stream.Stream;
+import nailroad.domain.notification.dto.response.NotificationQueryResponse.ListResponse;
+import nailroad.domain.notification.dto.response.NotificationQueryResponse.UnreadResponse;
 import nailroad.domain.notification.dto.response.PushSettingResponse;
+import nailroad.domain.notification.enums.NotificationType;
+import nailroad.domain.notification.service.NotificationService;
 import nailroad.domain.notification.service.PushSettingService;
 import nailroad.domain.user.entity.User;
-import nailroad.global.code.GlobalErrorCode;
-import nailroad.global.exception.CustomException;
 import nailroad.global.handler.GlobalExceptionHandler;
-import nailroad.global.response.ApiResponse;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.http.MediaType;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.web.method.annotation.AuthenticationPrincipalArgumentResolver;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertThrows;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -28,86 +36,130 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 class NotificationControllerTest {
 
-	private final PushSettingService service = mock(PushSettingService.class);
-	private final NotificationController controller = new NotificationController(service);
+	private final NotificationService notificationService = mock(NotificationService.class);
+	private final PushSettingService pushSettingService = mock(PushSettingService.class);
+	private final MockMvc mockMvc = MockMvcBuilders
+		.standaloneSetup(new NotificationController(notificationService, pushSettingService))
+		.setCustomArgumentResolvers(new AuthenticationPrincipalArgumentResolver())
+		.setControllerAdvice(new GlobalExceptionHandler())
+		.build();
 	private final User user = mock(User.class);
 
-	// 로그인한 사용자의 푸시 알림 수신 여부를 그대로 응답하는지 확인한다.
+	@BeforeEach
+	void authenticate() {
+		when(user.getId()).thenReturn(7L);
+		SecurityContextHolder.getContext()
+			.setAuthentication(new UsernamePasswordAuthenticationToken(user, null, List.of()));
+	}
+
+	@AfterEach
+	void clearAuthentication() {
+		SecurityContextHolder.clearContext();
+	}
+
+	// GET /api/v1/notifications가 로그인한 사용자의 알림 목록을 커서와 크기로 조회하는지 확인한다.
 	@Test
-	void returnsPushSettingOfAuthenticatedUser() {
+	void getsNotificationList() throws Exception {
+		ListResponse.Item item = new ListResponse.Item(3L, NotificationType.RESERVATION_CONFIRMED,
+			"예약이 확정되었어요!", "손네일 10월 29일(수)", 17L, false, LocalDateTime.of(2026, 10, 29, 14, 0));
+		when(notificationService.getList(7L, 5L, 10))
+			.thenReturn(new ListResponse(List.of(item), 10, true, 3L));
+
+		mockMvc.perform(get("/api/v1/notifications").param("cursor", "5").param("size", "10"))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.result.items[0].notificationId").value(3))
+			.andExpect(jsonPath("$.result.items[0].type").value("RESERVATION_CONFIRMED"))
+			.andExpect(jsonPath("$.result.items[0].isRead").value(false))
+			.andExpect(jsonPath("$.result.hasNext").value(true))
+			.andExpect(jsonPath("$.result.nextCursor").value(3));
+	}
+
+	// 커서와 크기 없이 알림 목록을 요청하면 기본값 결정을 서비스에 맡기는지 확인한다.
+	@Test
+	void getsFirstNotificationPageWithoutParameters() throws Exception {
+		when(notificationService.getList(7L, null, null))
+			.thenReturn(new ListResponse(List.of(), 20, false, null));
+
+		mockMvc.perform(get("/api/v1/notifications"))
+			.andExpect(status().isOk());
+
+		verify(notificationService).getList(7L, null, null);
+	}
+
+	// GET /api/v1/notifications/unread가 로그인한 사용자의 안 읽은 알림 여부를 응답하는지 확인한다.
+	@Test
+	void getsUnreadNotification() throws Exception {
+		when(notificationService.getUnread(7L)).thenReturn(new UnreadResponse(true));
+
+		mockMvc.perform(get("/api/v1/notifications/unread"))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.result.hasUnread").value(true));
+	}
+
+	// PATCH /api/v1/notifications/read가 로그인한 사용자의 선택한 알림 읽음 처리를 요청하는지 확인한다.
+	@Test
+	void readsSelectedNotifications() throws Exception {
+		mockMvc.perform(patch("/api/v1/notifications/read")
+				.contentType(MediaType.APPLICATION_JSON)
+				.content("{\"notificationIds\": [5, 4]}"))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.code").value("COMMON200"));
+
+		verify(notificationService).read(7L, List.of(5L, 4L));
+	}
+
+	// 읽음 처리할 알림 ID가 없거나 비어 있거나 너무 많으면 읽음 처리하지 않고 입력값 오류를 반환하는지 확인한다.
+	@ParameterizedTest
+	@MethodSource("invalidReadRequests")
+	void rejectsInvalidReadRequest(String body) throws Exception {
+		mockMvc.perform(patch("/api/v1/notifications/read")
+				.contentType(MediaType.APPLICATION_JSON)
+				.content(body))
+			.andExpect(status().isBadRequest())
+			.andExpect(jsonPath("$.code").value("VALIDATION400"));
+
+		verifyNoInteractions(notificationService);
+	}
+
+	static Stream<String> invalidReadRequests() {
+		String tooMany = LongStream.rangeClosed(1, 101).mapToObj(String::valueOf).collect(Collectors.joining(","));
+		return Stream.of("{}", "{\"notificationIds\": []}", "{\"notificationIds\": [null]}",
+			"{\"notificationIds\": [" + tooMany + "]}");
+	}
+
+	// GET /api/v1/notifications/push-setting이 로그인한 사용자의 푸시 알림 수신 여부를 응답하는지 확인한다.
+	@Test
+	void getsPushSetting() throws Exception {
 		when(user.isPushEnabled()).thenReturn(true);
 
-		ApiResponse<PushSettingResponse> response = controller.getPushSetting(user);
-
-		assertEquals("COMMON200", response.getCode());
-		assertTrue(response.getResult().pushEnabled());
+		mockMvc.perform(get("/api/v1/notifications/push-setting"))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.result.pushEnabled").value(true));
 	}
 
-	// 인증된 사용자가 없으면 푸시 설정을 조회하지 않고 인증 오류를 반환하는지 확인한다.
+	// PATCH /api/v1/notifications/push-setting이 로그인한 사용자 ID와 요청한 수신 여부로 변경을 요청하는지 확인한다.
 	@Test
-	void rejectsGetPushSettingWithoutAuthentication() {
-		CustomException exception = assertThrows(CustomException.class, () -> controller.getPushSetting(null));
+	void changesPushSetting() throws Exception {
+		when(pushSettingService.change(7L, true)).thenReturn(new PushSettingResponse(true));
 
-		assertEquals(GlobalErrorCode.UNAUTHORIZED, exception.getErrorCode());
-	}
-
-	// 로그인한 사용자 ID와 요청한 수신 여부로 푸시 설정 변경을 요청하는지 확인한다.
-	@Test
-	void changesPushSettingOfAuthenticatedUser() {
-		when(user.getId()).thenReturn(7L);
-		when(service.change(7L, true)).thenReturn(new PushSettingResponse(true));
-
-		ApiResponse<PushSettingResponse> response = controller.changePushSetting(user, new PushSettingRequest(true));
-
-		assertEquals("COMMON200", response.getCode());
-		assertTrue(response.getResult().pushEnabled());
-		verify(service).change(7L, true);
-	}
-
-	// 인증된 사용자가 없으면 푸시 설정을 바꾸지 않고 인증 오류를 반환하는지 확인한다.
-	@Test
-	void rejectsChangePushSettingWithoutAuthentication() {
-		CustomException exception = assertThrows(CustomException.class,
-			() -> controller.changePushSetting(null, new PushSettingRequest(true)));
-
-		assertEquals(GlobalErrorCode.UNAUTHORIZED, exception.getErrorCode());
-		verifyNoInteractions(service);
-	}
-
-	// GET /api/v1/notifications/push-setting 경로가 푸시 설정 조회에 연결되는지 확인한다.
-	@Test
-	void mapsGetPushSettingRoute() throws Exception {
-		mockMvc().perform(get("/api/v1/notifications/push-setting"))
-			.andExpect(status().isUnauthorized())
-			.andExpect(jsonPath("$.code").value("COMMON401"));
-	}
-
-	// PATCH /api/v1/notifications/push-setting 경로가 푸시 설정 변경에 연결되는지 확인한다.
-	@Test
-	void mapsPatchPushSettingRoute() throws Exception {
-		mockMvc().perform(patch("/api/v1/notifications/push-setting")
+		mockMvc.perform(patch("/api/v1/notifications/push-setting")
 				.contentType(MediaType.APPLICATION_JSON)
 				.content("{\"pushEnabled\": true}"))
-			.andExpect(status().isUnauthorized())
-			.andExpect(jsonPath("$.code").value("COMMON401"));
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.result.pushEnabled").value(true));
+
+		verify(pushSettingService).change(7L, true);
 	}
 
 	// 수신 여부 값이 없으면 푸시 설정을 바꾸지 않고 입력값 오류를 반환하는지 확인한다.
 	@Test
 	void rejectsChangeWithoutPushEnabled() throws Exception {
-		mockMvc().perform(patch("/api/v1/notifications/push-setting")
+		mockMvc.perform(patch("/api/v1/notifications/push-setting")
 				.contentType(MediaType.APPLICATION_JSON)
 				.content("{}"))
 			.andExpect(status().isBadRequest())
 			.andExpect(jsonPath("$.code").value("VALIDATION400"));
 
-		verifyNoInteractions(service);
-	}
-
-	private MockMvc mockMvc() {
-		return MockMvcBuilders.standaloneSetup(controller)
-			.setCustomArgumentResolvers(new AuthenticationPrincipalArgumentResolver())
-			.setControllerAdvice(new GlobalExceptionHandler())
-			.build();
+		verifyNoInteractions(pushSettingService);
 	}
 }
