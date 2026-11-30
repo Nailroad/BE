@@ -35,10 +35,18 @@ public class FcmPushSender {
 				.putAllData(data)
 				.build();
 			BatchResponse response = firebaseMessaging.sendEachForMulticast(message);
+			logFailures(response.getResponses());
 			deleteInvalidTokens(tokens, response.getResponses());
 		} catch (FirebaseMessagingException | RuntimeException exception) {
 			log.warn("FCM 푸시 처리에 실패했습니다.", exception);
 		}
+	}
+
+	/** 네트워크 오류나 권한 오류도 예외가 아니라 토큰별 실패 결과로 오므로 직접 로그를 남긴다. */
+	private void logFailures(List<SendResponse> responses) {
+		responses.stream()
+			.filter(response -> !response.isSuccessful() && !isInvalidToken(response))
+			.forEach(response -> log.warn("FCM 푸시 발송에 실패했습니다.", response.getException()));
 	}
 
 	/** FCM은 보낸 토큰 순서대로 결과를 돌려주므로, 같은 순서의 토큰을 실패한 토큰으로 본다. */
