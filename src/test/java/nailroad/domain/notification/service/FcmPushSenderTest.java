@@ -6,12 +6,15 @@ import com.google.firebase.messaging.FirebaseMessagingException;
 import com.google.firebase.messaging.MessagingErrorCode;
 import com.google.firebase.messaging.MulticastMessage;
 import com.google.firebase.messaging.SendResponse;
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
+import org.springframework.dao.DataAccessResourceFailureException;
 
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -23,17 +26,17 @@ class FcmPushSenderTest {
 	private final FcmTokenService fcmTokenService = mock(FcmTokenService.class);
 	private final FcmPushSender sender = new FcmPushSender(firebaseMessaging, fcmTokenService);
 
-	// 만료되었거나 잘못된 토큰으로 발송에 실패하면 그 토큰만 삭제하는지 확인한다.
+	// 등록이 해제된 토큰만 삭제하고, 메시지 오류나 일시 오류, 원인을 알 수 없는(null) 오류의 토큰은 남기는지 확인한다.
 	@Test
-	void deletesUnregisteredAndInvalidTokens() throws Exception {
+	void deletesUnregisteredTokensOnly() throws Exception {
 		BatchResponse response = response(success(), failure(MessagingErrorCode.UNREGISTERED),
-			failure(MessagingErrorCode.INVALID_ARGUMENT), failure(MessagingErrorCode.UNAVAILABLE));
+			failure(MessagingErrorCode.INVALID_ARGUMENT), failure(MessagingErrorCode.UNAVAILABLE), failure(null));
 		when(firebaseMessaging.sendEachForMulticast(any(MulticastMessage.class))).thenReturn(response);
 
-		sender.send(List.of("valid", "unregistered", "invalid", "temporarily-failed"), "예약이 확정되었어요!",
-			"손네일 10월 29일(수)", Map.of("type", "RESERVATION_CONFIRMED", "targetId", "17"));
+		sender.send(List.of("valid", "unregistered", "invalid-argument", "temporarily-failed", "network-failed"),
+			"예약이 확정되었어요!", "손네일 10월 29일(수)", Map.of("type", "RESERVATION_CONFIRMED", "targetId", "17"));
 
-		verify(fcmTokenService).deleteInvalidTokens(List.of("unregistered", "invalid"));
+		verify(fcmTokenService).deleteInvalidTokens(List.of("unregistered"));
 	}
 
 	// 모든 토큰에 발송하면 어떤 토큰도 삭제하지 않는지 확인한다.
@@ -57,6 +60,29 @@ class FcmPushSenderTest {
 		assertDoesNotThrow(() -> sender.send(List.of("phone"), "title", "body", Map.of()));
 
 		verifyNoInteractions(fcmTokenService);
+	}
+
+	// 무효 토큰 삭제가 실패해도 예외를 던지지 않고, 다시 발송하지도 않는지 확인한다.
+	@Test
+	void ignoresTokenCleanupFailure() throws Exception {
+		BatchResponse response = response(failure(MessagingErrorCode.UNREGISTERED));
+		when(firebaseMessaging.sendEachForMulticast(any(MulticastMessage.class))).thenReturn(response);
+		doThrow(new DataAccessResourceFailureException("DB 연결 실패"))
+			.when(fcmTokenService).deleteInvalidTokens(any());
+
+		assertDoesNotThrow(() -> sender.send(List.of("unregistered"), "title", "body", Map.of()));
+
+		verify(firebaseMessaging).sendEachForMulticast(any(MulticastMessage.class));
+	}
+
+	// FCM이 한 번에 허용하는 500개를 넘어 메시지를 만들 수 없어도 예외를 던지지 않는지 확인한다.
+	@Test
+	void ignoresMessageBuildFailure() {
+		List<String> tooManyTokens = Collections.nCopies(501, "token");
+
+		assertDoesNotThrow(() -> sender.send(tooManyTokens, "title", "body", Map.of()));
+
+		verifyNoInteractions(firebaseMessaging, fcmTokenService);
 	}
 
 	// 보낼 토큰이 없으면 FCM을 호출하지 않는지 확인한다.
