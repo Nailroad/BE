@@ -10,6 +10,7 @@ import jakarta.persistence.JoinColumn;
 import jakarta.persistence.OneToOne;
 import jakarta.persistence.Table;
 import java.time.Instant;
+import java.time.Duration;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
@@ -19,6 +20,8 @@ import lombok.NoArgsConstructor;
 @Table(name = "phone_verification")
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class PhoneVerification {
+	private static final int MAX_FAILED_ATTEMPTS = 5;
+	private static final Duration LOCK_DURATION = Duration.ofMinutes(15);
 
 	@Id
 	@GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -71,8 +74,8 @@ public class PhoneVerification {
 
 	public void fail(Instant now) {
 		this.failedAttempts++;
-		if (failedAttempts >= 5) {
-			this.lockedUntil = now.plusSeconds(15 * 60);
+		if (failedAttempts >= MAX_FAILED_ATTEMPTS) {
+			this.lockedUntil = now.plus(LOCK_DURATION);
 		}
 	}
 

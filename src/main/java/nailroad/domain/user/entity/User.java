@@ -17,7 +17,10 @@ import nailroad.global.common.BaseEntity;
 @Entity
 @Table(
 	name = "\"user\"",
-	uniqueConstraints = @UniqueConstraint(columnNames = {"auth_provider", "provider_user_id"})
+	uniqueConstraints = {
+		@UniqueConstraint(columnNames = {"auth_provider", "provider_user_id"}),
+		@UniqueConstraint(name = "uk_user_phone", columnNames = {"phone"})
+	}
 )
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class User extends BaseEntity {

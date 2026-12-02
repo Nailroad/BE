@@ -6,6 +6,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -21,6 +22,7 @@ import nailroad.domain.user.repository.PhoneVerificationRepository;
 import nailroad.domain.user.repository.UserRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.InOrder;
 import org.springframework.test.util.ReflectionTestUtils;
 
 class PhoneVerificationServiceTest {
@@ -29,8 +31,9 @@ class PhoneVerificationServiceTest {
 	private final PhoneSendLogRepository sendLogRepository = mock(PhoneSendLogRepository.class);
 	private final UserRepository userRepository = mock(UserRepository.class);
 	private final PhoneCodeSender sender = mock(PhoneCodeSender.class);
+	private final PhoneNumberLock phoneNumberLock = mock(PhoneNumberLock.class);
 	private final PhoneVerificationService service =
-		new PhoneVerificationService(repository, sendLogRepository, userRepository, sender);
+		new PhoneVerificationService(repository, sendLogRepository, userRepository, phoneNumberLock, sender);
 
 	@BeforeEach
 	void setUp() {
@@ -39,7 +42,7 @@ class PhoneVerificationServiceTest {
 		ReflectionTestUtils.setField(service, "dailyLimitPerUser", 10);
 		User user = User.builder().authProvider(AuthProvider.KAKAO).providerUserId("123").build();
 		ReflectionTestUtils.setField(user, "id", 42L);
-		when(userRepository.findById(42L)).thenReturn(Optional.of(user));
+		when(userRepository.findByIdForUpdate(42L)).thenReturn(Optional.of(user));
 		when(repository.findByUserIdForUpdate(42L)).thenReturn(Optional.empty());
 	}
 
@@ -51,6 +54,12 @@ class PhoneVerificationServiceTest {
 		service.send(42L, "010-1234-5678");
 
 		verify(sendLogRepository).save(any(PhoneSendLog.class));
+		verify(phoneNumberLock).lock("01012345678");
+		verify(userRepository).findByIdForUpdate(42L);
+		InOrder order = inOrder(userRepository, phoneNumberLock, sendLogRepository);
+		order.verify(userRepository).findByIdForUpdate(42L);
+		order.verify(phoneNumberLock).lock("01012345678");
+		order.verify(sendLogRepository).countByPhoneAndSentAtAfter(eq("01012345678"), any());
 		verify(sender).send(eq("01012345678"), anyString());
 	}
 

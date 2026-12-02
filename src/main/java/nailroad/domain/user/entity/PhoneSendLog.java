@@ -17,7 +17,8 @@ import lombok.NoArgsConstructor;
 @Entity
 @Table(name = "phone_send_log", indexes = {
 	@Index(name = "idx_phone_send_log_phone_sent_at", columnList = "phone, sent_at"),
-	@Index(name = "idx_phone_send_log_user_sent_at", columnList = "user_id, sent_at")
+	@Index(name = "idx_phone_send_log_user_sent_at", columnList = "user_id, sent_at"),
+	@Index(name = "idx_phone_send_log_sent_at", columnList = "sent_at")
 })
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class PhoneSendLog {

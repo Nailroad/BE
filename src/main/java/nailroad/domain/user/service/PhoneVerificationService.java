@@ -6,6 +6,7 @@ import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.security.SecureRandom;
 import java.time.Instant;
+import java.time.Duration;
 import java.util.HexFormat;
 import java.util.Locale;
 import javax.crypto.Mac;
@@ -30,10 +31,14 @@ import org.springframework.transaction.annotation.Transactional;
 public class PhoneVerificationService {
 
 	private static final SecureRandom RANDOM = new SecureRandom();
-	private static final long DAILY_WINDOW_SECONDS = 24 * 60 * 60;
+	private static final Duration DAILY_WINDOW = Duration.ofHours(24);
+	private static final Duration RESEND_COOLDOWN = Duration.ofSeconds(60);
+	private static final Duration CODE_LIFETIME = Duration.ofMinutes(5);
+	private static final Duration VERIFIED_LIFETIME = Duration.ofMinutes(10);
 	private final PhoneVerificationRepository repository;
 	private final PhoneSendLogRepository sendLogRepository;
 	private final UserRepository userRepository;
+	private final PhoneNumberLock phoneNumberLock;
 	private final PhoneCodeSender sender;
 
 	@Value("${app.jwt.secret}")
@@ -48,16 +53,17 @@ public class PhoneVerificationService {
 	@Transactional
 	public void send(Long userId, String rawPhone) {
 		String phone = normalize(rawPhone);
-		User user = userRepository.findById(userId)
+		User user = userRepository.findByIdForUpdate(userId)
 			.orElseThrow(() -> new AuthException(AuthErrorCode.USER_NOT_FOUND));
 		if (user.getOnboardingCompletedAt() != null) {
 			throw new AuthException(AuthErrorCode.ONBOARDING_ALREADY_COMPLETE);
 		}
+		phoneNumberLock.lock(phone);
 		Instant now = Instant.now();
 		PhoneVerification verification = repository.findByUserIdForUpdate(user.getId()).orElse(null);
 		if (verification != null) {
 			checkLock(verification, now);
-			if (verification.getSentAt().plusSeconds(60).isAfter(now)) {
+			if (verification.getSentAt().plus(RESEND_COOLDOWN).isAfter(now)) {
 				throw new PhoneException(PhoneErrorCode.SEND_TOO_FREQUENT);
 			}
 		}
@@ -65,9 +71,9 @@ public class PhoneVerificationService {
 		String code = String.format(Locale.ROOT, "%06d", RANDOM.nextInt(1_000_000));
 		String hash = hash(user.getId(), phone, code);
 		if (verification == null) {
-			verification = new PhoneVerification(user, phone, hash, now, now.plusSeconds(300));
+			verification = new PhoneVerification(user, phone, hash, now, now.plus(CODE_LIFETIME));
 		} else {
-			verification.issue(phone, hash, now, now.plusSeconds(300));
+			verification.issue(phone, hash, now, now.plus(CODE_LIFETIME));
 		}
 		repository.saveAndFlush(verification);
 		sendLogRepository.save(new PhoneSendLog(user.getId(), phone, now));
@@ -77,7 +83,7 @@ public class PhoneVerificationService {
 
 	/** 문자 비용 악용을 막기 위해 최근 24시간 발송 횟수를 번호별·회원별로 제한한다. */
 	private void checkDailyLimit(Long userId, String phone, Instant now) {
-		Instant since = now.minusSeconds(DAILY_WINDOW_SECONDS);
+		Instant since = now.minus(DAILY_WINDOW);
 		if (sendLogRepository.countByPhoneAndSentAtAfter(phone, since) >= dailyLimitPerPhone
 				|| sendLogRepository.countByUserIdAndSentAtAfter(userId, since) >= dailyLimitPerUser) {
 			throw new PhoneException(PhoneErrorCode.DAILY_LIMIT_EXCEEDED);
@@ -117,14 +123,14 @@ public class PhoneVerificationService {
 			.orElseThrow(() -> new PhoneException(PhoneErrorCode.NOT_VERIFIED));
 		Instant verifiedAt = verification.getVerifiedAt();
 		if (!verification.getPhone().equals(phone) || verifiedAt == null
-				|| verifiedAt.plusSeconds(600).isBefore(Instant.now())) {
+				|| verifiedAt.plus(VERIFIED_LIFETIME).isBefore(Instant.now())) {
 			throw new PhoneException(PhoneErrorCode.NOT_VERIFIED);
 		}
 		repository.delete(verification);
 		return phone;
 	}
 
-	public String normalize(String rawPhone) {
+	private String normalize(String rawPhone) {
 		if (rawPhone == null || !rawPhone.matches("01[016789]-?\\d{3,4}-?\\d{4}")) {
 			throw new PhoneException(PhoneErrorCode.INVALID_PHONE);
 		}
