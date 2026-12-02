@@ -8,7 +8,7 @@ import java.util.List;
 import nailroad.domain.user.enums.AccountType;
 
 public record CompleteOnboardingRequest(@NotNull AccountType accountType, @NotBlank String phone,
-		@NotEmpty List<@Valid TermAgreement> agreements) {
+		@NotEmpty List<@NotNull @Valid TermAgreement> agreements) {
 
 	public record TermAgreement(@NotNull Long termId, @NotNull Boolean agreed) {
 	}
