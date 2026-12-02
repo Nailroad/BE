@@ -47,7 +47,8 @@ app:
   estimate:
     # 견적 요청 만료 시간(요청 시점 기준). 기획 확정 전 임시값
     expires-in-hours: ${ESTIMATE_EXPIRES_IN_HOURS:24}
-
+  firebase:
+    credentials-base64: ${FIREBASE_CREDENTIALS_BASE64}
 springdoc:
   swagger-ui:
     csrf:
