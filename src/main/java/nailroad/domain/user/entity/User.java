@@ -104,6 +104,22 @@ public class User extends BaseEntity {
 		return onboardingCompletedAt != null && accountType != null;
 	}
 
+	/** 개인정보를 지우고 카카오 식별값을 바꿔, 같은 카카오 계정으로 다시 로그인하면 새 계정으로 가입되게 한다. */
+	public void withdraw(LocalDateTime withdrawnAt) {
+		if (deletedAt != null) {
+			throw new IllegalStateException("User already withdrawn");
+		}
+		this.deletedAt = withdrawnAt;
+		this.providerUserId = "withdrawn:" + id;
+		this.name = null;
+		this.phone = null;
+		this.email = null;
+		this.longitude = null;
+		this.latitude = null;
+		this.preferredStyleCodes = null;
+		this.pushEnabled = false;
+	}
+
 	public void completeOnboarding(AccountType accountType, String phone, LocalDateTime completedAt) {
 		if (accountType == null || onboardingCompletedAt != null) {
 			throw new IllegalStateException("Onboarding cannot be completed");
