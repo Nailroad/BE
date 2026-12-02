@@ -41,6 +41,8 @@ public interface ShopRepository extends JpaRepository<Shop, Long> {
 	boolean existsByUser_IdAndShopNameAndShopAddressAndApprovalStatusIn(
 		Long userId, String shopName, String shopAddress, Collection<ShopApprovalStatus> statuses);
 
+	boolean existsByUser_IdAndApprovalStatusNot(Long userId, ShopApprovalStatus approvalStatus);
+
 	@Query(value = "SELECT " + LATEST_LIST_COLUMNS + PUBLIC_SHOPS + SHOP_NAME_FILTER + LATEST_PAGE,
 		nativeQuery = true)
 	Slice<ListRow> findPublicShops(@Param("maxShopId") long maxShopId,

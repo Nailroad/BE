@@ -57,6 +57,8 @@ public class SecurityConfig {
 			.authorizeHttpRequests(authorize -> authorize
 				// 가입 미완료(ROLE_ONBOARDING) 회원도 써야 하는 경로라 /api/v1/** 규칙보다 먼저 둔다.
 				.requestMatchers("/api/v1/auth/me", "/api/v1/onboarding/**").authenticated()
+				// 온보딩 도중 그만둔 회원도 카카오 로그인 때 저장된 정보를 지울 수 있게 탈퇴만 연다.
+				.requestMatchers(HttpMethod.DELETE, "/api/v1/users/me").authenticated()
 				.requestMatchers("/api/v1/auth/**").permitAll()
 				.requestMatchers(HttpMethod.GET, "/api/v1/designs/**").permitAll()
 				.requestMatchers(HttpMethod.GET, "/api/v1/shops", "/api/v1/shops/{shopId}").permitAll()

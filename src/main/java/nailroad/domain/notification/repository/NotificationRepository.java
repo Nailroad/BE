@@ -21,6 +21,10 @@ public interface NotificationRepository extends JpaRepository<Notification, Long
 
 	boolean existsByUser_IdAndReadFalse(Long userId);
 
+	@Modifying
+	@Query("DELETE FROM Notification notification WHERE notification.user.id = :userId")
+	void deleteAllByUserId(@Param("userId") Long userId);
+
 	/** 이미 읽은 알림도 갱신 대상에 포함하므로, 돌려준 개수가 요청한 ID 수보다 적으면 내 알림이 아니거나 없는 알림이 섞여 있다. */
 	@Modifying
 	@Query("""
