@@ -68,6 +68,8 @@ public class UserWithdrawalService {
 		shopLikeRepository.deleteAllByUserId(userId);
 		designLikeRepository.deleteAllByUserId(userId);
 		phoneVerificationRepository.deleteByUserId(userId);
+		// 여기까지 왔으면 거절된 샵만 남아 있다. 샵에 적힌 사장님 개인 번호도 지운다.
+		shopRepository.clearOwnerPhoneByUserId(userId);
 		user.withdraw(now);
 	}
 }
