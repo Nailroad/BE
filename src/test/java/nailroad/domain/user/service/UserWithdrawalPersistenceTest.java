@@ -213,6 +213,22 @@ class UserWithdrawalPersistenceTest {
 		assertNotNull(users.findById(owner.getId()).orElseThrow().getDeletedAt());
 	}
 
+	// 거절된 샵만 있는 사장님이 탈퇴하면 샵에 남은 사장님 개인 휴대폰 번호를 지우는지 확인한다.
+	@Test
+	void clearsOwnerPhoneOfRejectedShop() {
+		User owner = user(null);
+		Shop rejected = persist(Shop.builder().user(owner).shopName("민서네일").shopOwnerPhone("01055556666")
+			.shopAddress("서울특별시 마포구 양화로 123").approvalStatus(ShopApprovalStatus.REJECTED).build());
+
+		service.withdraw(owner.getId());
+
+		String ownerPhone = entityManager.createQuery(
+				"select shop.shopOwnerPhone from Shop shop where shop.id = :shopId", String.class)
+			.setParameter("shopId", rejected.getId())
+			.getSingleResult();
+		assertNull(ownerPhone);
+	}
+
 	// 이미 탈퇴한 회원이 다시 요청하면 인증 실패(401)로 처리하는지 확인한다.
 	@Test
 	void rejectsAlreadyWithdrawnUser() {

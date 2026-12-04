@@ -1,5 +1,6 @@
 package nailroad.domain.notification.service;
 
+import java.time.LocalDateTime;
 import java.util.UUID;
 import nailroad.domain.auth.code.AuthErrorCode;
 import nailroad.domain.notification.dto.response.PushSettingResponse;
@@ -89,6 +90,21 @@ class PushSettingPersistenceTest {
 			() -> service.change(Long.MAX_VALUE, true));
 
 		assertEquals(AuthErrorCode.USER_NOT_FOUND, exception.getErrorCode());
+	}
+
+	// 탈퇴한 사용자의 푸시 설정은 바꾸지 않고, 탈퇴 상태를 되돌리지 않는지 확인한다.
+	@Test
+	void rejectsWithdrawnUser() {
+		User user = user();
+		user.withdraw(LocalDateTime.now());
+		users.saveAndFlush(user);
+
+		CustomException exception = assertThrows(CustomException.class, () -> service.change(user.getId(), true));
+
+		assertEquals(AuthErrorCode.USER_NOT_FOUND, exception.getErrorCode());
+		User unchanged = users.findById(user.getId()).orElseThrow();
+		assertNotNull(unchanged.getDeletedAt());
+		assertFalse(unchanged.isPushEnabled());
 	}
 
 	private User user() {
