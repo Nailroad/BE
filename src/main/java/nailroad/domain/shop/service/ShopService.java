@@ -1,9 +1,12 @@
 package nailroad.domain.shop.service;
 
 import jakarta.persistence.EntityManager;
+import jakarta.persistence.LockModeType;
 import java.util.Optional;
 import java.util.Set;
 import lombok.RequiredArgsConstructor;
+import nailroad.domain.auth.code.AuthErrorCode;
+import nailroad.domain.auth.exception.AuthException;
 import nailroad.domain.shop.code.ShopErrorCode;
 import nailroad.domain.shop.dto.request.ShopRegistrationRequest;
 import nailroad.domain.shop.dto.request.ShopUpdateRequest;
@@ -75,7 +78,11 @@ public class ShopService {
 	private ShopRegistrationResponse saveRegistration(
 		Long userId, ShopRegistrationRequest request, Optional<Coordinates> coordinates
 	) {
-		User user = entityManager.getReference(User.class, userId);
+		// 좌표 조회 중에 탈퇴했을 수 있어, 회원을 잠그고 탈퇴 여부를 다시 확인한 뒤 저장한다.
+		User user = entityManager.find(User.class, userId, LockModeType.PESSIMISTIC_WRITE);
+		if (user == null || user.getDeletedAt() != null) {
+			throw new AuthException(AuthErrorCode.USER_NOT_FOUND);
+		}
 
 		Shop shop = shopRepository.save(Shop.builder()
 			.user(user)
