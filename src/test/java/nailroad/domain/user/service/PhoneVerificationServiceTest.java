@@ -11,7 +11,10 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import java.time.LocalDateTime;
 import java.util.Optional;
+import nailroad.domain.auth.code.AuthErrorCode;
+import nailroad.domain.auth.exception.AuthException;
 import nailroad.domain.user.code.PhoneErrorCode;
 import nailroad.domain.user.entity.PhoneSendLog;
 import nailroad.domain.user.entity.User;
@@ -44,6 +47,21 @@ class PhoneVerificationServiceTest {
 		ReflectionTestUtils.setField(user, "id", 42L);
 		when(userRepository.findByIdForUpdate(42L)).thenReturn(Optional.of(user));
 		when(repository.findByUserIdForUpdate(42L)).thenReturn(Optional.empty());
+	}
+
+	// 탈퇴한 회원에게는 인증번호를 보내지 않고 인증 기록도 만들지 않는지 확인한다.
+	@Test
+	void rejectsSendForWithdrawnUser() {
+		User withdrawn = User.builder().authProvider(AuthProvider.KAKAO).providerUserId("456").build();
+		ReflectionTestUtils.setField(withdrawn, "id", 43L);
+		withdrawn.withdraw(LocalDateTime.now());
+		when(userRepository.findByIdForUpdate(43L)).thenReturn(Optional.of(withdrawn));
+
+		AuthException exception = assertThrows(AuthException.class, () -> service.send(43L, "010-1234-5678"));
+
+		assertEquals(AuthErrorCode.USER_NOT_FOUND, exception.getErrorCode());
+		verify(repository, never()).saveAndFlush(any());
+		verify(sender, never()).send(anyString(), anyString());
 	}
 
 	@Test

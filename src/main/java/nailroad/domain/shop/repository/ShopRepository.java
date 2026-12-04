@@ -9,6 +9,7 @@ import nailroad.domain.shop.enums.ShopStatus;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Slice;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -40,6 +41,13 @@ public interface ShopRepository extends JpaRepository<Shop, Long> {
 
 	boolean existsByUser_IdAndShopNameAndShopAddressAndApprovalStatusIn(
 		Long userId, String shopName, String shopAddress, Collection<ShopApprovalStatus> statuses);
+
+	boolean existsByUser_IdAndApprovalStatusNot(Long userId, ShopApprovalStatus approvalStatus);
+
+	/** 사장님 개인 휴대폰 번호는 엔티티에서 수정할 수 없는 컬럼이라 쿼리로 직접 지운다. */
+	@Modifying
+	@Query("UPDATE Shop shop SET shop.shopOwnerPhone = NULL WHERE shop.user.id = :userId")
+	void clearOwnerPhoneByUserId(@Param("userId") Long userId);
 
 	@Query(value = "SELECT " + LATEST_LIST_COLUMNS + PUBLIC_SHOPS + SHOP_NAME_FILTER + LATEST_PAGE,
 		nativeQuery = true)

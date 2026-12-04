@@ -1,6 +1,7 @@
 package nailroad.domain.shop.service;
 
 import jakarta.persistence.EntityManager;
+import jakarta.persistence.LockModeType;
 import java.math.BigDecimal;
 import java.util.Optional;
 import java.util.Set;
@@ -35,7 +36,7 @@ class ShopServiceTest {
 
 	@BeforeEach
 	void setUp() {
-		when(entityManager.getReference(User.class, 7L)).thenReturn(user);
+		when(entityManager.find(User.class, 7L, LockModeType.PESSIMISTIC_WRITE)).thenReturn(user);
 		when(shops.save(any(Shop.class))).thenAnswer(invocation -> invocation.getArgument(0));
 	}
 

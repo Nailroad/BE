@@ -3,12 +3,16 @@ package nailroad.domain.user.service;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
+import nailroad.domain.auth.code.AuthErrorCode;
 import nailroad.domain.auth.dto.LoginResponse;
 import nailroad.domain.auth.exception.AuthException;
 import nailroad.domain.terms.entity.Terms;
@@ -56,6 +60,18 @@ class OnboardingServiceTest {
 		assertTrue(response.onboardingComplete());
 		assertEquals("01012345678", user.getPhone());
 		verify(phoneNumberLock).lock("01012345678");
+	}
+
+	// 탈퇴한 회원은 온보딩을 완료하지 않고, 휴대전화 인증도 소모하지 않는지 확인한다.
+	@Test
+	void rejectsCompletionForWithdrawnUser() {
+		user.withdraw(LocalDateTime.now());
+
+		AuthException exception = assertThrows(AuthException.class,
+			() -> service.complete(42L, request(AccountType.CUSTOMER, true)));
+
+		assertEquals(AuthErrorCode.USER_NOT_FOUND, exception.getErrorCode());
+		verify(phoneVerificationService, never()).consumeVerified(any(), any());
 	}
 
 	@Test

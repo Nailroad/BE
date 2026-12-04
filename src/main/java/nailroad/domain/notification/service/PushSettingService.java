@@ -17,7 +17,9 @@ public class PushSettingService {
 
 	@Transactional
 	public PushSettingResponse change(Long userId, boolean pushEnabled) {
-		User user = userRepository.findById(userId)
+		// 탈퇴와 겹치면 먼저 끝난 쪽을 기다린 뒤 최신 상태로 확인한다. 읽어둔 옛 값으로 탈퇴를 덮어쓰지 않기 위함이다.
+		User user = userRepository.findByIdForUpdate(userId)
+			.filter(found -> found.getDeletedAt() == null)
 			.orElseThrow(() -> new CustomException(AuthErrorCode.USER_NOT_FOUND));
 		user.changePushEnabled(pushEnabled);
 		return PushSettingResponse.from(user);
