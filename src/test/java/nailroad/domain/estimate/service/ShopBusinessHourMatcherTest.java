@@ -62,14 +62,25 @@ class ShopBusinessHourMatcherTest {
 		assertFalse(ShopBusinessHourMatcher.overlaps(HOURS, range(MONDAY, 20, 22)));
 	}
 
-	// 자정을 넘겨 영업하는 샵은 당일 밤과 다음 날 새벽을 모두 영업시간으로 보는지 확인합니다.
+	// 자정을 넘겨 영업하는 샵은 그날 밤까지만 영업시간으로 보고,
+	// 다음 날 새벽은 영업시간표대로 휴무로 보는지 확인합니다.
 	@Test
-	void overnightHoursCoverLateNightAndNextEarlyMorning() {
+	void overnightHoursCountOnlyForTheDayTheyStart() {
 		assertTrue(ShopBusinessHourMatcher.within(OVERNIGHT, range(MONDAY, 22, 23)));
-		assertTrue(ShopBusinessHourMatcher.within(OVERNIGHT, range(TUESDAY, 0, 2)));
-		assertFalse(ShopBusinessHourMatcher.within(OVERNIGHT, range(TUESDAY, 1, 3)));
-		assertTrue(ShopBusinessHourMatcher.overlaps(OVERNIGHT, range(TUESDAY, 1, 3)));
-		assertFalse(ShopBusinessHourMatcher.overlaps(OVERNIGHT, range(TUESDAY, 2, 4)));
+		assertTrue(ShopBusinessHourMatcher.overlaps(OVERNIGHT, range(MONDAY, 17, 19)));
+		assertFalse(ShopBusinessHourMatcher.within(OVERNIGHT, range(TUESDAY, 0, 2)));
+		assertFalse(ShopBusinessHourMatcher.overlaps(OVERNIGHT, range(TUESDAY, 0, 2)));
+		assertFalse(ShopBusinessHourMatcher.within(OVERNIGHT, PreferredSlot.anyTime(TUESDAY)));
+		assertFalse(ShopBusinessHourMatcher.overlaps(OVERNIGHT, PreferredSlot.anyTime(TUESDAY)));
+	}
+
+	// 다음 날이 영업일이어도 전날 새벽 영업을 이어 붙이지 않고, 그날 영업시간만 보는지 확인합니다.
+	@Test
+	void nextOpenDayUsesOnlyItsOwnHours() {
+		Map<DayOfWeek, DayHours> hours = Map.of(DayOfWeek.MONDAY, open(18, 2), DayOfWeek.TUESDAY, open(10, 20));
+
+		assertTrue(ShopBusinessHourMatcher.within(hours, range(TUESDAY, 10, 13)));
+		assertFalse(ShopBusinessHourMatcher.within(hours, range(TUESDAY, 0, 2)));
 	}
 
 	// 지정샵은 일정이 모두 맞아야 하고, 여러 샵은 하나만 맞아도 되는지 확인합니다.
