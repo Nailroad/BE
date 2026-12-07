@@ -54,6 +54,7 @@ public class PhoneVerificationService {
 	public void send(Long userId, String rawPhone) {
 		String phone = normalize(rawPhone);
 		User user = userRepository.findByIdForUpdate(userId)
+			.filter(found -> found.getDeletedAt() == null)
 			.orElseThrow(() -> new AuthException(AuthErrorCode.USER_NOT_FOUND));
 		if (user.getOnboardingCompletedAt() != null) {
 			throw new AuthException(AuthErrorCode.ONBOARDING_ALREADY_COMPLETE);

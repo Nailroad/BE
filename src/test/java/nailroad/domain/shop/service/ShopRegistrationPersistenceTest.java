@@ -1,8 +1,12 @@
 package nailroad.domain.shop.service;
 
 import jakarta.persistence.EntityManager;
+import java.time.LocalDateTime;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import nailroad.domain.auth.code.AuthErrorCode;
+import nailroad.domain.auth.exception.AuthException;
 import nailroad.domain.shop.dto.request.ShopRegistrationRequest;
 import nailroad.domain.shop.dto.response.ShopRegistrationResponse;
 import nailroad.domain.shop.entity.Shop;
@@ -12,6 +16,7 @@ import nailroad.domain.shop.integration.AddressClient;
 import nailroad.domain.shop.repository.ShopRepository;
 import nailroad.domain.user.entity.User;
 import nailroad.domain.user.enums.AuthProvider;
+import nailroad.domain.user.repository.UserRepository;
 import nailroad.global.config.JpaAuditingConfig;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
@@ -32,6 +37,7 @@ import org.springframework.test.context.junit.jupiter.SpringJUnitConfig;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.Mockito.when;
 
 @SpringJUnitConfig(ShopRegistrationPersistenceTest.PersistenceConfig.class)
 @DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
@@ -108,6 +114,22 @@ class ShopRegistrationPersistenceTest {
 			user.getId(), request.shopName(), "다른 기본주소", blocking));
 	}
 
+	// 주소 좌표를 조회하는 사이에 회원이 탈퇴하면 샵을 저장하지 않고 인증 오류를 반환하는지 확인한다.
+	@Test
+	void rejectsRegistrationWhenUserWithdrawsDuringAddressLookup() {
+		User user = user("owner");
+		when(coordinateClient.lookup(request.shopAddress())).thenAnswer(invocation -> {
+			transactionTemplate.executeWithoutResult(status ->
+				entityManager.find(User.class, user.getId()).withdraw(LocalDateTime.now()));
+			return Optional.empty();
+		});
+
+		AuthException exception = assertThrows(AuthException.class, () -> service.register(user.getId(), request));
+
+		assertEquals(AuthErrorCode.USER_NOT_FOUND, exception.getErrorCode());
+		assertEquals(0, shops.count());
+	}
+
 	private User user(String providerId) {
 		return transactionTemplate.execute(status -> {
 			User user = User.builder().authProvider(AuthProvider.KAKAO).providerUserId(providerId).build();
@@ -119,7 +141,7 @@ class ShopRegistrationPersistenceTest {
 	@TestConfiguration(proxyBeanMethods = false)
 	@EnableAutoConfiguration
 	@EntityScan(basePackageClasses = {Shop.class, User.class})
-	@EnableJpaRepositories(basePackageClasses = ShopRepository.class)
+	@EnableJpaRepositories(basePackageClasses = {ShopRepository.class, UserRepository.class})
 	@Import({ShopService.class, JpaAuditingConfig.class})
 	static class PersistenceConfig {
 	}

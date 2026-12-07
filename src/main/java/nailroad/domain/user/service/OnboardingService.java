@@ -47,6 +47,7 @@ public class OnboardingService {
 	@Transactional
 	public LoginResponse complete(Long userId, CompleteOnboardingRequest request) {
 		User user = userRepository.findByIdForUpdate(userId)
+			.filter(found -> found.getDeletedAt() == null)
 			.orElseThrow(() -> new AuthException(AuthErrorCode.USER_NOT_FOUND));
 		if (user.getOnboardingCompletedAt() != null) {
 			throw new AuthException(AuthErrorCode.ONBOARDING_ALREADY_COMPLETE);

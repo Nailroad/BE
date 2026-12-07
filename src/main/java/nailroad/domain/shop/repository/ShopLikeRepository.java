@@ -15,6 +15,10 @@ public interface ShopLikeRepository extends JpaRepository<ShopLike, Long> {
 	@Query("DELETE FROM ShopLike shopLike WHERE shopLike.user.id = :userId AND shopLike.shop.id = :shopId")
 	void deleteByUserIdAndShopId(@Param("userId") Long userId, @Param("shopId") Long shopId);
 
+	@Modifying
+	@Query("DELETE FROM ShopLike shopLike WHERE shopLike.user.id = :userId")
+	void deleteAllByUserId(@Param("userId") Long userId);
+
 	@Query("""
 		SELECT shopLike.shop.id
 		FROM ShopLike shopLike
