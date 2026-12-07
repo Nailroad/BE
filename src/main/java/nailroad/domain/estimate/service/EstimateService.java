@@ -70,14 +70,15 @@ public class EstimateService {
 			// 여러 샵 요청은 반경 내 샵 조회 API와 함께 구현한다.
 			throw new CustomException(EstimateErrorCode.REGION_NOT_SUPPORTED);
 		}
+		// 같은 고객의 동시 요청이 횟수 제한을 함께 통과하지 않도록 회원 행을 잠그고 센다.
+		User user = userRepository.findByIdForUpdate(userId)
+			.orElseThrow(() -> new CustomException(GlobalErrorCode.UNAUTHORIZED));
+		// 잠금을 기다리는 사이 날짜가 바뀔 수 있으므로, 현재 시각은 잠금을 얻은 뒤에 읽는다.
 		LocalDateTime now = LocalDateTime.now(clock);
 		validateSlots(request.preferredSlots(), now.toLocalDate());
 		Design design = findDesign(request);
 		String imageKey = design != null ? design.getDesignImageUrl() : validateUploadedKey(userId, request.imageKey());
 
-		// 같은 고객의 동시 요청이 횟수 제한을 함께 통과하지 않도록 회원 행을 잠그고 센다.
-		User user = userRepository.findByIdForUpdate(userId)
-			.orElseThrow(() -> new CustomException(GlobalErrorCode.UNAUTHORIZED));
 		checkDailyLimit(userId, now);
 
 		Shop shop = findRequestableShop(userId, request.shopId());

@@ -14,6 +14,7 @@ import static org.mockito.Mockito.when;
 
 import java.time.Clock;
 import java.time.DayOfWeek;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
@@ -255,6 +256,29 @@ class EstimateServiceTest {
 	private EstimateCreateRequest request(Long designId, String imageKey, List<PreferredSlot> slots) {
 		return new EstimateCreateRequest(designId, imageKey, EstimateRequestType.SINGLE, SHOP_ID,
 			null, null, null, null, slots, false, RemovalType.SAME_SALON, " 손톱이 짧아요 ");
+	}
+
+	// 회원 잠금을 기다리는 사이 자정이 지나면, 잠금 이후 시각 기준으로 당일이 된 일정을 거절하는지 확인합니다.
+	@Test
+	void readsTheTimeAfterTheCustomerLockSoMidnightDuringTheWaitIsRespected() {
+		ZoneId seoul = ZoneId.of("Asia/Seoul");
+		LocalDateTime beforeMidnight = NOW.toLocalDate().atTime(23, 59, 59);
+		Instant[] current = {beforeMidnight.atZone(seoul).toInstant()};
+		Clock ticking = mock(Clock.class);
+		when(ticking.getZone()).thenReturn(seoul);
+		when(ticking.instant()).thenAnswer(invocation -> current[0]);
+		when(userRepository.findByIdForUpdate(CUSTOMER_ID)).thenAnswer(invocation -> {
+			current[0] = beforeMidnight.plusSeconds(2).atZone(seoul).toInstant();
+			return Optional.of(user(CUSTOMER_ID));
+		});
+		EstimateService waitingService = new EstimateService(estimateRepository, estimateResponseRepository,
+			designRepository, shopRepository, userRepository, ticking);
+
+		CustomException exception = assertThrows(CustomException.class, () -> waitingService.create(CUSTOMER_ID,
+			request(DESIGN_ID, null, List.of(PreferredSlot.anyTime(TOMORROW)))));
+
+		assertEquals(EstimateErrorCode.SAME_DAY_NOT_ALLOWED, exception.getErrorCode());
+		verify(estimateRepository, never()).save(any());
 	}
 
 	// 요청 유효기간은 24시간이지만, 마지막 희망 날짜 00:00을 넘지 않는지 확인합니다.
