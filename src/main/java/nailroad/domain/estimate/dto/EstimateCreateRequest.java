@@ -39,7 +39,7 @@ public record EstimateCreateRequest(
 	@Schema(description = "REGION일 때 검색 반경(km). 1, 3, 5 중 하나")
 	Integer radiusKm,
 
-	@Schema(description = "희망 일정. 여러 날짜를 고를 수 있고, 날짜마다 시간 무관(ANY) 또는 시간 지정(RANGE, 1시간 단위)")
+	@Schema(description = "희망 일정. 내일부터 14일 후까지 여러 날짜를 고를 수 있고, 날짜마다 시간 무관(ANY) 또는 시간 지정(RANGE, 1시간 단위)")
 	@NotEmpty @Size(max = 14) List<@NotNull @Valid PreferredSlot> preferredSlots,
 
 	@Schema(description = "연장 필요 여부", example = "false")

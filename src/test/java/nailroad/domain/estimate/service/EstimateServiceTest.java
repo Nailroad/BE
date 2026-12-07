@@ -7,7 +7,9 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import java.time.Clock;
@@ -67,7 +69,7 @@ class EstimateServiceTest {
 	private final UserRepository userRepository = mock(UserRepository.class);
 	private final Clock clock = Clock.fixed(NOW.atZone(ZoneId.of("Asia/Seoul")).toInstant(), ZoneId.of("Asia/Seoul"));
 	private final EstimateService service = new EstimateService(estimateRepository, estimateResponseRepository,
-		designRepository, shopRepository, userRepository, clock, 24);
+		designRepository, shopRepository, userRepository, clock);
 
 	private Shop shop;
 	private Design design;
@@ -75,8 +77,11 @@ class EstimateServiceTest {
 	@BeforeEach
 	void setUp() {
 		shop = shop(ShopApprovalStatus.APPROVED, ShopStatus.OPERATING, everyDay(10, 20));
+		ReflectionTestUtils.setField(shop, "id", SHOP_ID);
 		design = Design.builder().shop(shop).name("glitter").designImageUrl("designs/glitter.jpg").build();
-		when(shopRepository.findById(SHOP_ID)).thenReturn(Optional.of(shop));
+		when(userRepository.findByIdForUpdate(CUSTOMER_ID)).thenReturn(Optional.of(user(CUSTOMER_ID)));
+		when(userRepository.findByIdForUpdate(OWNER_ID)).thenReturn(Optional.of(user(OWNER_ID)));
+		when(shopRepository.findPublicShop(SHOP_ID)).thenReturn(Optional.of(shop));
 		when(designRepository.findById(DESIGN_ID)).thenReturn(Optional.of(design));
 		when(estimateRepository.save(any(Estimate.class))).thenAnswer(invocation -> {
 			Estimate saved = invocation.getArgument(0);
@@ -95,7 +100,7 @@ class EstimateServiceTest {
 		assertSame(design, estimate.getDesign());
 		assertEquals("designs/glitter.jpg", estimate.getEstimateImageUrl());
 		assertEquals(EstimateRequestType.SINGLE, estimate.getRequestType());
-		assertEquals(NOW.plusHours(24), estimate.getExpiresAt());
+		assertEquals(CUSTOMER_ID, estimate.getUser().getId());
 		assertEquals("손톱이 짧아요", estimate.getCustomerRequest());
 
 		ArgumentCaptor<EstimateResponse> responseCaptor = ArgumentCaptor.forClass(EstimateResponse.class);
@@ -103,7 +108,9 @@ class EstimateServiceTest {
 		assertSame(shop, responseCaptor.getValue().getShop());
 		assertEquals(EstimateResponseStatus.PENDING, responseCaptor.getValue().getStatus());
 
-		assertEquals(new EstimateCreateResponse(100L, NOW.plusHours(24), 1), response);
+		assertEquals(new EstimateCreateResponse(100L, estimate.getExpiresAt(), 1), response);
+		verify(shopRepository).findPublicShop(SHOP_ID);
+		verify(shopRepository, never()).findById(any());
 	}
 
 	// 직접 업로드한 이미지로 요청하면 디자인 없이 업로드 키를 저장하는지 확인합니다.
@@ -163,6 +170,20 @@ class EstimateServiceTest {
 		assertEquals(2, savedEstimate().getPreferredSlots().size());
 	}
 
+	@Test
+	void acceptsDateFourteenDaysAhead() {
+		service.create(CUSTOMER_ID, request(DESIGN_ID, null,
+			List.of(PreferredSlot.anyTime(NOW.toLocalDate().plusDays(14)))));
+
+		assertEquals(NOW.toLocalDate().plusDays(14), savedEstimate().getPreferredSlots().getFirst().date());
+	}
+
+	@Test
+	void rejectsDateMoreThanFourteenDaysAhead() {
+		assertError(EstimateErrorCode.SLOT_DATE_TOO_FAR,
+			request(DESIGN_ID, null, List.of(PreferredSlot.anyTime(NOW.toLocalDate().plusDays(15)))));
+	}
+
 	// 같은 날짜를 두 번 고르면 거절하는지 확인합니다.
 	@Test
 	void rejectsDuplicateDates() {
@@ -178,20 +199,16 @@ class EstimateServiceTest {
 		assertError(EstimateErrorCode.INVALID_SLOT_TIME, request(DESIGN_ID, null, List.of(halfHour)));
 	}
 
-	// 승인되지 않았거나 영업 중이 아닌 샵에는 요청할 수 없는지 확인합니다.
+	// 공개 조회에서 제외되거나 영업 중이 아닌 샵에는 요청할 수 없는지 확인합니다.
 	@Test
 	void rejectsShopsThatCannotReceiveEstimates() {
 		List<PreferredSlot> slots = List.of(PreferredSlot.anyTime(TOMORROW));
 
-		when(shopRepository.findById(SHOP_ID))
-			.thenReturn(Optional.of(shop(ShopApprovalStatus.PENDING, ShopStatus.OPERATING, everyDay(10, 20))));
+		when(shopRepository.findPublicShop(SHOP_ID)).thenReturn(Optional.empty());
 		assertError(EstimateErrorCode.SHOP_NOT_AVAILABLE, request(DESIGN_ID, null, slots));
 
-		when(shopRepository.findById(SHOP_ID))
+		when(shopRepository.findPublicShop(SHOP_ID))
 			.thenReturn(Optional.of(shop(ShopApprovalStatus.APPROVED, ShopStatus.PAUSED, everyDay(10, 20))));
-		assertError(EstimateErrorCode.SHOP_NOT_AVAILABLE, request(DESIGN_ID, null, slots));
-
-		when(shopRepository.findById(SHOP_ID)).thenReturn(Optional.empty());
 		assertError(EstimateErrorCode.SHOP_NOT_AVAILABLE, request(DESIGN_ID, null, slots));
 	}
 
@@ -210,7 +227,7 @@ class EstimateServiceTest {
 
 		Map<DayOfWeek, DayHours> closedOnTomorrow = everyDay(10, 20);
 		closedOnTomorrow.put(TOMORROW.getDayOfWeek(), new DayHours(true, null, null));
-		when(shopRepository.findById(SHOP_ID))
+		when(shopRepository.findPublicShop(SHOP_ID))
 			.thenReturn(Optional.of(shop(ShopApprovalStatus.APPROVED, ShopStatus.OPERATING, closedOnTomorrow)));
 		assertError(EstimateErrorCode.OUTSIDE_BUSINESS_HOURS,
 			request(DESIGN_ID, null, List.of(PreferredSlot.anyTime(TOMORROW))));
@@ -228,15 +245,69 @@ class EstimateServiceTest {
 	// 여러 샵 요청은 아직 지원하지 않는다고 응답하는지 확인합니다.
 	@Test
 	void regionRequestIsNotSupportedYet() {
-		EstimateCreateRequest region = new EstimateCreateRequest(DESIGN_ID, null, EstimateRequestType.REGION,
-			null, null, null, null, 3, List.of(PreferredSlot.anyTime(TOMORROW)), false, RemovalType.NONE, null);
+		EstimateCreateRequest region = new EstimateCreateRequest(999L, null, EstimateRequestType.REGION,
+			null, null, null, null, 3, List.of(PreferredSlot.anyTime(NOW.toLocalDate())), false, RemovalType.NONE, null);
 
 		assertError(EstimateErrorCode.REGION_NOT_SUPPORTED, region);
+		verifyNoInteractions(designRepository, shopRepository, estimateRepository, userRepository);
 	}
 
 	private EstimateCreateRequest request(Long designId, String imageKey, List<PreferredSlot> slots) {
 		return new EstimateCreateRequest(designId, imageKey, EstimateRequestType.SINGLE, SHOP_ID,
 			null, null, null, null, slots, false, RemovalType.SAME_SALON, " 손톱이 짧아요 ");
+	}
+
+	// 요청 유효기간은 24시간이지만, 마지막 희망 날짜 00:00을 넘지 않는지 확인합니다.
+	@Test
+	void expiresInTwentyFourHoursButNotAfterTheLastPreferredDateStarts() {
+		LocalDate nextWeek = TOMORROW.plusDays(6);
+
+		service.create(CUSTOMER_ID, request(DESIGN_ID, null, List.of(PreferredSlot.anyTime(nextWeek))));
+		service.create(CUSTOMER_ID, request(DESIGN_ID, null, List.of(PreferredSlot.anyTime(TOMORROW))));
+		service.create(CUSTOMER_ID, request(DESIGN_ID, null,
+			List.of(PreferredSlot.anyTime(TOMORROW), PreferredSlot.anyTime(nextWeek))));
+
+		ArgumentCaptor<Estimate> captor = ArgumentCaptor.forClass(Estimate.class);
+		verify(estimateRepository, times(3)).save(captor.capture());
+		assertEquals(NOW.plusHours(24), captor.getAllValues().get(0).getExpiresAt());
+		assertEquals(TOMORROW.atStartOfDay(), captor.getAllValues().get(1).getExpiresAt());
+		assertEquals(NOW.plusHours(24), captor.getAllValues().get(2).getExpiresAt());
+	}
+
+	// 오늘(한국 시간 00:00 이후) 이미 5건 요청했으면 거절하고, 4건이면 받는지 확인합니다.
+	@Test
+	void limitsNewRequestsToFivePerDay() {
+		LocalDateTime startOfTodayInServerZone = NOW.toLocalDate().atStartOfDay(ZoneId.of("Asia/Seoul"))
+			.withZoneSameInstant(ZoneId.systemDefault()).toLocalDateTime();
+		when(estimateRepository.countByUser_IdAndCreatedAtGreaterThanEqual(CUSTOMER_ID, startOfTodayInServerZone))
+			.thenReturn(5L);
+
+		assertError(EstimateErrorCode.DAILY_LIMIT_EXCEEDED,
+			request(DESIGN_ID, null, List.of(PreferredSlot.anyTime(TOMORROW))));
+
+		when(estimateRepository.countByUser_IdAndCreatedAtGreaterThanEqual(CUSTOMER_ID, startOfTodayInServerZone))
+			.thenReturn(4L);
+		service.create(CUSTOMER_ID, request(DESIGN_ID, null, List.of(PreferredSlot.anyTime(TOMORROW))));
+		verify(estimateRepository).save(any(Estimate.class));
+	}
+
+	// 같은 샵에 활성 요청이 이미 2건 있으면 거절하고, 1건이면 받는지 확인합니다.
+	@Test
+	void limitsActiveRequestsToTheSameShopToTwo() {
+		when(estimateResponseRepository.countActiveByUserAndShop(CUSTOMER_ID, SHOP_ID, NOW)).thenReturn(2L);
+
+		assertError(EstimateErrorCode.SHOP_ACTIVE_LIMIT_EXCEEDED,
+			request(DESIGN_ID, null, List.of(PreferredSlot.anyTime(TOMORROW))));
+
+		when(estimateResponseRepository.countActiveByUserAndShop(CUSTOMER_ID, SHOP_ID, NOW)).thenReturn(1L);
+		service.create(CUSTOMER_ID, request(DESIGN_ID, null, List.of(PreferredSlot.anyTime(TOMORROW))));
+		verify(estimateResponseRepository).save(any(EstimateResponse.class));
+	}
+
+	private static User user(long id) {
+		User user = User.builder().authProvider(AuthProvider.KAKAO).providerUserId("user-" + id).build();
+		ReflectionTestUtils.setField(user, "id", id);
+		return user;
 	}
 
 	private void assertError(BaseErrorCode expected, EstimateCreateRequest request) {
