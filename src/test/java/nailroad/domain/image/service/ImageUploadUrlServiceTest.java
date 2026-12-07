@@ -123,6 +123,28 @@ class ImageUploadUrlServiceTest {
         assertThat(uploadUrl.getRawQuery(), containsString("X-Amz-SignedHeaders=content-length%3Bcontent-type%3Bhost"));
     }
 
+    // 견적 요청 이미지는 요청한 회원의 경로(estimates/{userId}) 아래에 발급하는지 확인합니다.
+    @Test
+    void issuesEstimateKeysUnderTheRequestingUsersPath() {
+        List<FileMetadata> files = List.of(new FileMetadata("image/jpeg", 1024L));
+
+        UploadItem item = service.issueForEstimate(USER_ID, files).items().getFirst();
+
+        assertThat(item.imageKey(), matchesPattern("estimates/7/[0-9a-f-]{36}\\.jpg"));
+    }
+
+    // 회원 경로 없이 견적·샵 이미지 키가 발급되지 않도록 일반 발급을 거절하는지 확인합니다.
+    @ParameterizedTest
+    @ValueSource(strings = {"SHOP", "ESTIMATE"})
+    void rejectsScopedPurposesOnTheGenericIssue(ImagePurpose purpose) {
+        List<FileMetadata> files = List.of(new FileMetadata("image/jpeg", 1024L));
+
+        CustomException exception = assertThrows(CustomException.class, () -> service.issue(purpose, files));
+
+        assertEquals(GlobalErrorCode.VALIDATION_FAILED, exception.getErrorCode());
+        verifyNoInteractions(presigner);
+    }
+
     // 요청 순서대로 서로 다른 키를 발급하고 파일별 타입과 크기를 서명하는지 확인합니다.
     @Test
     void issuesDistinctKeysAndSignsEachFilesMetadataInRequestedOrder() {

@@ -53,7 +53,6 @@ app:
     base-url: ${CLOUDFRONT_BASE_URL}
   firebase:
     credentials-base64: ${FIREBASE_CREDENTIALS_BASE64}
-
 springdoc:
   swagger-ui:
     csrf:
