@@ -3,8 +3,10 @@ package nailroad.domain.shop.dto.request;
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.AssertTrue;
+import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
+import java.util.List;
 
 public record DesignerUpdateRequest(
 	@Size(max = 255)
@@ -14,8 +16,8 @@ public record DesignerUpdateRequest(
 	@Pattern(regexp = DesignerRegistrationRequest.PROFILE_IMAGE_KEY_PATTERN,
 		message = "디자이너 프로필 이미지 키를 확인해 주세요.")
 	String profileImageKey,
-	String description,
-	@Size(max = 255) String specialties
+	@Size(max = 50) String description,
+	@Schema(description = "특기 목록, 보내면 기존 목록을 통째로 교체") List<@NotBlank @Size(max = 255) String> specialties
 ) {
 	@JsonIgnore
 	@AssertTrue(message = "수정할 디자이너 정보를 한 항목 이상 입력해 주세요.")
