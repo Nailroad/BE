@@ -278,7 +278,8 @@ class UserWithdrawalPersistenceTest {
 			.status(EstimateResponseStatus.PROPOSED).build());
 		EstimateSchedule schedule = persist(EstimateSchedule.builder().estimateResponse(response).designer(designer)
 			.startsAt(visitStartsAt).endsAt(visitStartsAt.plusHours(2)).build());
-		persist(Reservation.builder().user(customer).estimateSchedule(schedule).status(status).build());
+		persist(Reservation.builder().user(customer).estimateSchedule(schedule).status(status)
+			.startsAt(visitStartsAt).endsAt(visitStartsAt.plusHours(2)).build());
 	}
 
 	private <T> T persist(T entity) {
