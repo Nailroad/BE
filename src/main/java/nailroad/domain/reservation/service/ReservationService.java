@@ -16,6 +16,7 @@ import nailroad.domain.reservation.dto.response.ReservationCreateResponse;
 import nailroad.domain.reservation.entity.Reservation;
 import nailroad.domain.reservation.enums.ReservationStatus;
 import nailroad.domain.reservation.repository.ReservationRepository;
+import nailroad.domain.shop.repository.DesignerRepository;
 import nailroad.domain.user.entity.User;
 import nailroad.domain.user.repository.UserRepository;
 import nailroad.global.exception.CustomException;
@@ -34,11 +35,13 @@ public class ReservationService {
 	private final UserRepository userRepository;
 	private final ReservationRepository reservationRepository;
 	private final EstimateScheduleRepository estimateScheduleRepository;
+	private final DesignerRepository designerRepository;
 	private final Clock clock;
 
 	/**
 	 * 사장님이 제안한 일정 안에서 고객이 고른 시작 시간으로 예약을 신청한다.
 	 * 고객은 진행 중인 예약을 하나만 가질 수 있고, 다른 견적들은 사장님이 확정할 때까지 그대로 둔다.
+	 * 디자이너의 같은 시간은 먼저 신청한 고객이 차지하고, 그 예약이 거절·취소되면 다시 빈다.
 	 */
 	@Transactional
 	public ReservationCreateResponse request(Long userId, ReservationCreateRequest request) {
@@ -69,6 +72,14 @@ public class ReservationService {
 		if (reservationRepository.existsActiveByUserId(userId, ReservationStatus.IN_PROGRESS_STATUSES,
 			ReservationStatus.SCHEDULED_STATUSES, now)) {
 			throw new CustomException(ReservationErrorCode.ACTIVE_RESERVATION_EXISTS);
+		}
+		// 같은 디자이너의 신청도 한 번에 하나씩 처리해, 서로 다른 고객이 동시에 신청해도 겹치는 예약이 하나만 만들어지게 한다.
+		// 교착을 피하려고 잠금 순서는 항상 회원 → 디자이너로 둔다.
+		Long designerId = schedule.getDesigner().getId();
+		designerRepository.findByIdForUpdate(designerId);
+		if (reservationRepository.existsOverlappingByDesignerId(designerId, ReservationStatus.TIME_OCCUPYING_STATUSES,
+			startsAt, endsAt)) {
+			throw new CustomException(ReservationErrorCode.TIME_TAKEN);
 		}
 		Reservation reservation = reservationRepository.save(Reservation.builder()
 			.user(user)

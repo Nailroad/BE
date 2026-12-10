@@ -23,6 +23,20 @@ public interface ReservationRepository extends JpaRepository<Reservation, Long> 
 		@Param("scheduledStatuses") Collection<ReservationStatus> scheduledStatuses,
 		@Param("now") LocalDateTime now);
 
+	/** 이 디자이너에게 해당 상태이면서 [startsAt, endsAt)와 시간이 겹치는 예약이 있는지 확인한다. 맞닿기만 하면 겹치지 않는다. */
+	@Query("""
+		SELECT COUNT(reservation) > 0
+		FROM Reservation reservation
+		WHERE reservation.estimateSchedule.designer.id = :designerId
+		  AND reservation.status IN :statuses
+		  AND reservation.startsAt < :endsAt
+		  AND reservation.endsAt > :startsAt
+		""")
+	boolean existsOverlappingByDesignerId(@Param("designerId") Long designerId,
+		@Param("statuses") Collection<ReservationStatus> statuses,
+		@Param("startsAt") LocalDateTime startsAt,
+		@Param("endsAt") LocalDateTime endsAt);
+
 	/** 이 견적 응답의 일정으로 신청한 예약 중 해당 상태인 예약이 있는지 확인한다. */
 	@Query("""
 		SELECT COUNT(reservation) > 0

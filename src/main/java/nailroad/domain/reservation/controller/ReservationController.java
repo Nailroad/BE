@@ -36,6 +36,7 @@ public class ReservationController {
 		고객은 진행 중인 예약을 하나만 가질 수 있습니다. 확정된 예약은 시술 종료 시각이 지나면 끝난 것으로 봅니다.
 		신청해도 다른 견적은 그대로 남고, 예약이 취소되면 유효기간이 남은 견적으로 다시 신청할 수 있습니다.
 		샵이 예약을 거절한 견적으로는 다시 신청할 수 없습니다.
+		같은 디자이너의 겹치는 시간에 다른 고객의 예약(거절·취소 제외)이 있으면 신청할 수 없습니다. 끝나는 시각에 맞닿는 것은 괜찮습니다.
 		""")
 	public ApiResponse<ReservationCreateResponse> request(
 		@Parameter(hidden = true) @AuthenticationPrincipal User user,
