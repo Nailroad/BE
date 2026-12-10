@@ -1,8 +1,6 @@
 package nailroad.domain.user.service;
 
 import java.time.LocalDateTime;
-import java.util.EnumSet;
-import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import nailroad.domain.auth.code.AuthErrorCode;
 import nailroad.domain.auth.exception.AuthException;
@@ -26,13 +24,6 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 @RequiredArgsConstructor
 public class UserWithdrawalService {
-
-	/** 방문 시각과 상관없이 아직 끝나지 않은 예약 상태 */
-	private static final Set<ReservationStatus> IN_PROGRESS = EnumSet.of(ReservationStatus.REQUESTED,
-		ReservationStatus.DEPOSIT_PENDING, ReservationStatus.DEPOSIT_CONFIRMED, ReservationStatus.CHANGE_REQUESTED);
-	/** 방문이 끝나야(시술 종료 시각이 지나야) 끝난 것으로 보는 예약 상태 */
-	private static final Set<ReservationStatus> SCHEDULED = EnumSet.of(ReservationStatus.CONFIRMED,
-		ReservationStatus.CHANGED);
 
 	private final UserRepository userRepository;
 	private final ShopRepository shopRepository;
@@ -58,7 +49,8 @@ public class UserWithdrawalService {
 		if (shopRepository.existsByUser_IdAndApprovalStatusNot(userId, ShopApprovalStatus.REJECTED)) {
 			throw new CustomException(UserErrorCode.SHOP_EXISTS);
 		}
-		if (reservationRepository.existsActiveByUserId(userId, IN_PROGRESS, SCHEDULED, now)) {
+		if (reservationRepository.existsActiveByUserId(userId, ReservationStatus.IN_PROGRESS_STATUSES,
+			ReservationStatus.SCHEDULED_STATUSES, now)) {
 			throw new CustomException(UserErrorCode.ACTIVE_RESERVATION_EXISTS);
 		}
 
