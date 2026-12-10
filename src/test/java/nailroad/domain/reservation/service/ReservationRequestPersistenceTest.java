@@ -15,6 +15,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.Consumer;
 import java.util.stream.Stream;
 import nailroad.domain.auth.code.AuthErrorCode;
 import nailroad.domain.design.entity.Design;
@@ -32,6 +33,7 @@ import nailroad.domain.reservation.repository.ReservationRepository;
 import nailroad.domain.shop.entity.Designer;
 import nailroad.domain.shop.entity.Shop;
 import nailroad.domain.shop.enums.ShopApprovalStatus;
+import nailroad.domain.shop.repository.DesignerRepository;
 import nailroad.domain.user.entity.User;
 import nailroad.domain.user.enums.AuthProvider;
 import nailroad.domain.user.repository.UserRepository;
@@ -281,10 +283,11 @@ class ReservationRequestPersistenceTest {
 		assertEquals(2, reservations.count());
 	}
 
-	// 다른 고객의 진행 중인 예약은 신청을 막지 않는지 확인한다.
+	// 다른 고객의 진행 중인 예약은 (시간이 겹치지 않으면) 신청을 막지 않는지 확인한다.
 	@Test
 	void ignoresActiveReservationOfAnotherCustomer() {
-		existingReservation(user("another"), otherEstimateSchedule(), ReservationStatus.REQUESTED, at("12:00"));
+		existingReservation(user("another"), otherEstimateSchedule(), ReservationStatus.REQUESTED,
+			at("12:00").plusDays(1));
 
 		service.request(customer.getId(), request(schedule, at("13:00")));
 
@@ -330,13 +333,99 @@ class ReservationRequestPersistenceTest {
 	@Test
 	void createsOneReservationForConcurrentRequestsOfSameCustomer() throws Exception {
 		EstimateSchedule otherSchedule = otherEstimateSchedule();
+		List<Throwable> failures = requestConcurrently(
+			() -> service.request(customer.getId(), request(schedule, at("12:00"))),
+			() -> service.request(customer.getId(), request(otherSchedule, at("13:00").plusDays(1))),
+			answer -> doAnswer(answer).when(reservations).existsActiveByUserId(any(), any(), any(), any()));
+
+		assertEquals(1, reservations.count());
+		assertEquals(1, failures.size());
+		assertEquals(ReservationErrorCode.ACTIVE_RESERVATION_EXISTS,
+			((CustomException) failures.get(0)).getErrorCode());
+	}
+
+	// 다른 고객이 같은 디자이너의 겹치는 시간을 잡아 두었으면 신청할 수 없는지 확인한다.
+	@ParameterizedTest
+	@EnumSource(value = ReservationStatus.class,
+		names = {"REQUESTED", "DEPOSIT_PENDING", "DEPOSIT_CONFIRMED", "CHANGE_REQUESTED", "CONFIRMED", "CHANGED"})
+	void rejectsTimeTakenForSameDesigner(ReservationStatus status) {
+		User other = user("other-customer");
+		existingReservation(other, otherCustomerSchedule(other, designer), status, at("12:00"));
+
+		assertRejected(ReservationErrorCode.TIME_TAKEN,
+			() -> service.request(customer.getId(), request(schedule, at("13:00"))));
+	}
+
+	// 조금이라도 겹치면 막고, 한 예약이 끝나는 시각에 다른 예약이 시작하는 것은 허용하는지 확인한다. (시술 90분)
+	@ParameterizedTest
+	@CsvSource({"12:00, 12:00, false", "12:00, 13:00, false", "13:00, 12:00, false",
+		"12:00, 13:30, true", "13:30, 12:00, true"})
+	void checksOverlapAtBoundaries(String takenStart, String requestedStart, boolean allowed) {
+		User other = user("other-customer");
+		existingReservation(other, otherCustomerSchedule(other, designer), ReservationStatus.CONFIRMED, at(takenStart));
+
+		if (allowed) {
+			service.request(customer.getId(), request(schedule, at(requestedStart)));
+			assertEquals(2, reservations.count());
+		} else {
+			assertRejected(ReservationErrorCode.TIME_TAKEN,
+				() -> service.request(customer.getId(), request(schedule, at(requestedStart))));
+		}
+	}
+
+	// 거절·취소된 예약이 있던 시간은 다시 신청할 수 있는지 확인한다.
+	@ParameterizedTest
+	@EnumSource(value = ReservationStatus.class, names = {"REJECTED", "CANCELLED", "CANCELLED_UNPAID"})
+	void allowsTimeReleasedByClosedReservation(ReservationStatus status) {
+		User other = user("other-customer");
+		existingReservation(other, otherCustomerSchedule(other, designer), status, at("13:00"));
+
+		service.request(customer.getId(), request(schedule, at("13:00")));
+
+		assertEquals(2, reservations.count());
+	}
+
+	// 같은 시간이어도 다른 디자이너의 예약이면 신청할 수 있는지 확인한다.
+	@Test
+	void allowsSameTimeWithAnotherDesigner() {
+		User other = user("other-customer");
+		Designer anotherDesigner = persist(Designer.builder().shop(shop).name("민지").build());
+		existingReservation(other, otherCustomerSchedule(other, anotherDesigner), ReservationStatus.CONFIRMED,
+			at("13:00"));
+
+		service.request(customer.getId(), request(schedule, at("13:00")));
+
+		assertEquals(2, reservations.count());
+	}
+
+	// 서로 다른 고객이 같은 디자이너의 같은 시간에 동시에 신청해도 예약은 하나만 만들어지는지 확인한다.
+	@Test
+	void createsOneReservationForConcurrentRequestsOfSameDesignerTime() throws Exception {
+		User other = user("other-customer");
+		EstimateSchedule otherSchedule = otherCustomerSchedule(other, designer);
+		List<Throwable> failures = requestConcurrently(
+			() -> service.request(customer.getId(), request(schedule, at("13:00"))),
+			() -> service.request(other.getId(), request(otherSchedule, at("13:00"))),
+			answer -> doAnswer(answer).when(reservations)
+				.existsOverlappingByDesignerId(any(), any(), any(), any()));
+
+		assertEquals(1, reservations.count());
+		assertEquals(1, failures.size());
+		assertEquals(ReservationErrorCode.TIME_TAKEN, ((CustomException) failures.get(0)).getErrorCode());
+	}
+
+	/**
+	 * 두 신청을 동시에 보내고 실패한 쪽의 예외를 돌려준다.
+	 * 첫 신청은 중복 확인(stubCheck로 지정한 저장소 메서드)에서 두 번째 신청이 같은 확인에 도착하기를 최대 1초 기다린다.
+	 * 신청이 직렬화되지 않으면 두 신청이 모두 "겹치는 예약 없음"을 보고 각각 저장한다.
+	 */
+	private List<Throwable> requestConcurrently(Runnable firstRequest, Runnable secondRequest,
+		Consumer<Answer<?>> stubCheck) throws InterruptedException {
 		CountDownLatch firstChecking = new CountDownLatch(1);
 		CountDownLatch secondChecking = new CountDownLatch(1);
 		AtomicInteger checks = new AtomicInteger();
 		Answer<?> realRepository = mockingDetails(reservations).getMockCreationSettings().getDefaultAnswer();
-		// 첫 요청은 진행 중인 예약 확인에서 두 번째 요청이 같은 확인에 도착하기를 최대 1초 기다린다.
-		// 같은 고객의 신청이 직렬화되지 않으면 두 요청이 모두 "예약 없음"을 보고 각각 저장한다.
-		doAnswer(invocation -> {
+		stubCheck.accept(invocation -> {
 			if (checks.incrementAndGet() == 1) {
 				firstChecking.countDown();
 				secondChecking.await(1, TimeUnit.SECONDS);
@@ -344,15 +433,13 @@ class ReservationRequestPersistenceTest {
 				secondChecking.countDown();
 			}
 			return realRepository.answer(invocation);
-		}).when(reservations).existsActiveByUserId(any(), any(), any(), any());
+		});
 		ExecutorService executor = Executors.newFixedThreadPool(2);
 		try {
-			Future<?> first = executor.submit(() -> service.request(customer.getId(), request(schedule, at("12:00"))));
+			Future<?> first = executor.submit(firstRequest);
 			assertTrue(firstChecking.await(5, TimeUnit.SECONDS));
-			Future<?> second = executor.submit(() ->
-				service.request(customer.getId(), request(otherSchedule, at("13:00").plusDays(1))));
-
-			List<Throwable> failures = Stream.of(first, second).map(future -> {
+			Future<?> second = executor.submit(secondRequest);
+			return Stream.of(first, second).map(future -> {
 				try {
 					future.get(10, TimeUnit.SECONDS);
 					return null;
@@ -362,11 +449,6 @@ class ReservationRequestPersistenceTest {
 					throw new IllegalStateException(exception);
 				}
 			}).filter(Objects::nonNull).toList();
-
-			assertEquals(1, reservations.count());
-			assertEquals(1, failures.size());
-			assertEquals(ReservationErrorCode.ACTIVE_RESERVATION_EXISTS,
-				((CustomException) failures.get(0)).getErrorCode());
 		} finally {
 			executor.shutdownNow();
 		}
@@ -446,6 +528,13 @@ class ReservationRequestPersistenceTest {
 	}
 
 	/** 같은 고객의 다른 견적 요청에 다른 샵이 보낸 일정(12월 13일 12:00~15:00) */
+	/** 다른 고객의 견적 요청에 같은 샵이 주어진 디자이너로 보낸 일정(12월 12일 12:00~15:00) */
+	private EstimateSchedule otherCustomerSchedule(User otherCustomer, Designer scheduleDesigner) {
+		EstimateResponse otherResponse = response(estimate(otherCustomer), shop, EstimateResponseStatus.PROPOSED);
+		return persist(EstimateSchedule.builder().estimateResponse(otherResponse).designer(scheduleDesigner)
+			.startsAt(SCHEDULE_STARTS_AT).endsAt(SCHEDULE_ENDS_AT).build());
+	}
+
 	private EstimateSchedule otherEstimateSchedule() {
 		EstimateResponse otherResponse = response(estimate(customer), shop(user("other-estimate-owner")),
 			EstimateResponseStatus.PROPOSED);
@@ -467,6 +556,7 @@ class ReservationRequestPersistenceTest {
 	@EnableAutoConfiguration
 	@EntityScan(basePackageClasses = {Reservation.class, Estimate.class, Shop.class, User.class, Design.class})
 	@EnableJpaRepositories(basePackageClasses = {ReservationRepository.class, EstimateScheduleRepository.class,
+		DesignerRepository.class,
 		UserRepository.class})
 	@Import({ReservationService.class, JpaAuditingConfig.class})
 	static class PersistenceConfig {
