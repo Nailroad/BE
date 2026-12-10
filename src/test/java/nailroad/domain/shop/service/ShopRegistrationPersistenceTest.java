@@ -2,17 +2,23 @@ package nailroad.domain.shop.service;
 
 import jakarta.persistence.EntityManager;
 import java.time.LocalDateTime;
+import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import nailroad.domain.auth.code.AuthErrorCode;
 import nailroad.domain.auth.exception.AuthException;
 import nailroad.domain.shop.dto.request.ShopRegistrationRequest;
+import nailroad.domain.shop.dto.request.ShopUpdateRequest;
 import nailroad.domain.shop.dto.response.ShopRegistrationResponse;
 import nailroad.domain.shop.entity.Shop;
+import nailroad.domain.shop.entity.Shop.ShopEvent;
+import nailroad.domain.shop.entity.ShopPrice;
 import nailroad.domain.shop.enums.ShopApprovalStatus;
+import nailroad.domain.shop.enums.ShopEventDiscountType;
 import nailroad.domain.shop.enums.ShopStatus;
 import nailroad.domain.shop.integration.AddressClient;
+import nailroad.domain.shop.repository.ShopPriceRepository;
 import nailroad.domain.shop.repository.ShopRepository;
 import nailroad.domain.user.entity.User;
 import nailroad.domain.user.enums.AuthProvider;
@@ -64,6 +70,8 @@ class ShopRegistrationPersistenceTest {
 	private TransactionTemplate transactionTemplate;
 	@Autowired
 	private ShopRepository shops;
+	@Autowired
+	private ShopPriceRepository prices;
 	@MockitoBean
 	private AddressClient coordinateClient;
 
@@ -72,6 +80,7 @@ class ShopRegistrationPersistenceTest {
 
 	@AfterEach
 	void cleanUp() {
+		prices.deleteAll();
 		shops.deleteAll();
 		transactionTemplate.executeWithoutResult(status -> entityManager.createQuery("delete from User").executeUpdate());
 	}
@@ -128,6 +137,26 @@ class ShopRegistrationPersistenceTest {
 
 		assertEquals(AuthErrorCode.USER_NOT_FOUND, exception.getErrorCode());
 		assertEquals(0, shops.count());
+	}
+
+	// 이벤트가 jsonb로 저장·조회되고, 가격 정보를 다시 보내면 기존 가격이 요청 내용으로 교체되는지 확인한다.
+	@Test
+	void persistsEventsAndReplacesPrices() {
+		User user = user("owner");
+		Shop shop = shops.saveAndFlush(Shop.builder().user(user).shopName(request.shopName())
+			.approvalStatus(ShopApprovalStatus.APPROVED).status(ShopStatus.PAUSED).build());
+		List<ShopEvent> events = List.of(new ShopEvent("첫방문 할인", ShopEventDiscountType.PERCENT, 10, "중복 불가"));
+
+		service.update(user.getId(), shop.getId(), new ShopUpdateRequest(null, null, null, null, null,
+			"편안한 매장입니다.", events, List.of(new ShopUpdateRequest.Price("기본 젤네일", 68000))));
+		service.update(user.getId(), shop.getId(), new ShopUpdateRequest(null, null, null, null, null,
+			null, null, List.of(new ShopUpdateRequest.Price("자석젤", 78000), new ShopUpdateRequest.Price("원컬러", 55000))));
+
+		Shop saved = shops.findById(shop.getId()).orElseThrow();
+		assertEquals("편안한 매장입니다.", saved.getIntroduction());
+		assertEquals(events, saved.getEvents());
+		assertEquals(List.of("자석젤", "원컬러"), prices.findAllByShop_IdOrderByIdAsc(shop.getId()).stream()
+			.map(ShopPrice::getServiceName).toList());
 	}
 
 	private User user(String providerId) {
