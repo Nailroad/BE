@@ -52,8 +52,11 @@ public class ShopService {
 	@Transactional
 	public ShopUpdateResponse update(Long userId, Long shopId, ShopUpdateRequest request) {
 		requireUserId(userId);
-		Shop shop = shopRepository.findById(shopId)
-			.orElseThrow(() -> new CustomException(ShopErrorCode.NOT_FOUND));
+		// 가격 목록을 지우고 다시 저장하는 동안 같은 샵의 다른 수정 요청이 끼어들지 않도록 샵 행을 잠근다.
+		Shop shop = entityManager.find(Shop.class, shopId, LockModeType.PESSIMISTIC_WRITE);
+		if (shop == null) {
+			throw new CustomException(ShopErrorCode.NOT_FOUND);
+		}
 		if (!userId.equals(shop.getUser().getId())) {
 			throw new CustomException(ShopErrorCode.NOT_OWNER);
 		}

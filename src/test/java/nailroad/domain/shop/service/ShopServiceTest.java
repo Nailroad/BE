@@ -154,7 +154,7 @@ class ShopServiceTest {
 			.businessHour(Map.of(DayOfWeek.MONDAY, new Shop.DayHours(true, null, null)))
 			.build();
 		ReflectionTestUtils.setField(shop, "id", 13L);
-		when(shops.findById(13L)).thenReturn(Optional.of(shop));
+		when(entityManager.find(Shop.class, 13L, LockModeType.PESSIMISTIC_WRITE)).thenReturn(shop);
 		return shop;
 	}
 }
