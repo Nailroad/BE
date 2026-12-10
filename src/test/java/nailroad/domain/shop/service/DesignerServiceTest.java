@@ -1,5 +1,6 @@
 package nailroad.domain.shop.service;
 
+import java.util.List;
 import java.util.Optional;
 import nailroad.domain.image.service.CloudFrontImageUrlService;
 import nailroad.domain.shop.code.DesignerErrorCode;
@@ -40,7 +41,7 @@ class DesignerServiceTest {
 	private final User owner = mock(User.class);
 	private final Shop shop = Shop.builder().user(owner).build();
 	private final DesignerRegistrationRequest request = new DesignerRegistrationRequest(
-		"민서", "designers/5d250e5f-17e5-45cb-86b5-d2e25aa92e09.jpg", "네일 아트 소개", "젤네일");
+		"민서", "designers/5d250e5f-17e5-45cb-86b5-d2e25aa92e09.jpg", "네일 아트 소개", List.of("젤네일", "아트"));
 	private final DesignerUpdateRequest updateRequest = new DesignerUpdateRequest("민서 아트", null, null, null);
 
 	// 소유한 샵에 디자이너 프로필을 저장하고 생성된 ID를 반환하는지 확인한다.

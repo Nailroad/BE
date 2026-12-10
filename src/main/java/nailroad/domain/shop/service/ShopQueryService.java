@@ -67,15 +67,15 @@ public class ShopQueryService {
 		Shop shop = shopRepository.findPublicShop(shopId)
 			.orElseThrow(() -> new CustomException(ShopErrorCode.NOT_FOUND));
 		List<DetailResponse.Price> prices = shopPriceRepository.findAllByShop_IdOrderByIdAsc(shopId).stream()
-			.map(price -> new DetailResponse.Price(price.getId(), price.getServiceCategory(),
-				price.getServiceName(), price.getServicePrice()))
+			.map(DetailResponse.Price::from)
 			.toList();
 		Summary reviewSummary = shopReviewRepository.summarizeByShopIds(List.of(shopId)).stream()
 			.findFirst().orElse(null);
 		boolean isLiked = findLikedShopIds(userId, List.of(shopId)).contains(shopId);
 		return new DetailResponse(shop.getId(), shop.getShopName(), shop.getShopPhone(), shop.getShopAddress(),
 			shop.getDetailAddress(), shop.getLatitude(), shop.getLongitude(), shop.getLocation(), shop.getStatus(),
-			shop.getBusinessHour(), shop.getFacility(), readImageUrls(shop.getShopImage()), prices,
+			shop.getBusinessHour(), shop.getFacility(), readImageUrls(shop.getShopImage()),
+			shop.getIntroduction(), shop.getEvents(), prices,
 			reviewSummary == null ? null : reviewSummary.getAverageRating(),
 			reviewSummary == null ? 0 : reviewSummary.getReviewCount(), isLiked);
 	}
