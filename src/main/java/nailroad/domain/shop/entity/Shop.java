@@ -4,7 +4,10 @@ import com.fasterxml.jackson.annotation.JsonFormat;
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import jakarta.persistence.*;
 import jakarta.validation.constraints.AssertTrue;
+import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Positive;
+import jakarta.validation.constraints.Size;
 
 import java.math.BigDecimal;
 import java.time.DayOfWeek;
@@ -16,6 +19,7 @@ import lombok.Builder;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import nailroad.domain.shop.enums.ShopApprovalStatus;
+import nailroad.domain.shop.enums.ShopEventDiscountType;
 import nailroad.domain.shop.enums.ShopFacility;
 import nailroad.domain.shop.enums.ShopStatus;
 import nailroad.domain.user.entity.User;
@@ -87,6 +91,13 @@ public class Shop extends BaseEntity {
 	@Column(name = "location")
 	private String location;
 
+	@Column(name = "introduction", length = 200)
+	private String introduction;
+
+	@JdbcTypeCode(SqlTypes.JSON)
+	@Column(name = "events", columnDefinition = "jsonb")
+	private List<ShopEvent> events;
+
 	@Builder
 	public Shop(
 		User user,
@@ -121,11 +132,17 @@ public class Shop extends BaseEntity {
 	}
 
 	public void updateBasicInfo(
-		String shopPhone, Map<DayOfWeek, DayHours> businessHours,
-		ShopStatus status, List<ShopFacility> facilities, List<String> imageKeys
+		String shopPhone, Map<DayOfWeek, DayHours> businessHours, ShopStatus status,
+		List<ShopFacility> facilities, List<String> imageKeys, String introduction, List<ShopEvent> events
 	) {
 		if (shopPhone != null) {
 			this.shopPhone = shopPhone;
+		}
+		if (introduction != null) {
+			this.introduction = introduction;
+		}
+		if (events != null) {
+			this.events = List.copyOf(events);
 		}
 		if (businessHours != null) {
 			this.businessHour = Map.copyOf(businessHours);
@@ -153,6 +170,10 @@ public class Shop extends BaseEntity {
 		return facility == null ? List.of() : List.copyOf(facility);
 	}
 
+	public List<ShopEvent> getEvents() {
+		return events == null ? List.of() : List.copyOf(events);
+	}
+
 	public record DayHours(
 		@NotNull Boolean closed,
 		@JsonFormat(shape = JsonFormat.Shape.STRING, pattern = "HH:mm") LocalTime opensAt,
@@ -165,6 +186,22 @@ public class Shop extends BaseEntity {
 				return true;
 			}
 			return closed ? opensAt == null && closesAt == null : opensAt != null && closesAt != null;
+		}
+	}
+
+	public record ShopEvent(
+		@NotBlank @Size(max = 255) String name,
+		@NotNull ShopEventDiscountType discountType,
+		@NotNull @Positive Integer discountValue,
+		@Size(max = 50) String description
+	) {
+		@JsonIgnore
+		@AssertTrue(message = "퍼센트 할인은 1~100 사이로 입력해 주세요.")
+		public boolean isDiscountValueValid() {
+			if (discountType != ShopEventDiscountType.PERCENT || discountValue == null) {
+				return true;
+			}
+			return discountValue <= 100;
 		}
 	}
 }

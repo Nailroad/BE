@@ -6,6 +6,8 @@ import java.time.DayOfWeek;
 import java.util.List;
 import java.util.Map;
 import nailroad.domain.shop.entity.Shop.DayHours;
+import nailroad.domain.shop.entity.Shop.ShopEvent;
+import nailroad.domain.shop.entity.ShopPrice;
 import nailroad.domain.shop.enums.ShopFacility;
 import nailroad.domain.shop.enums.ShopStatus;
 
@@ -51,13 +53,19 @@ public final class ShopQueryResponse {
 		Map<DayOfWeek, DayHours> businessHours,
 		List<ShopFacility> facilities,
 		List<String> imageUrls,
+		String introduction,
+		List<ShopEvent> events,
 		List<Price> prices,
 		Double averageRating,
 		long reviewCount,
 		boolean isLiked
 	) {
 
-		public record Price(Long shopPriceId, String serviceCategory, String serviceName, Integer servicePrice) {
+		public record Price(Long shopPriceId, String serviceName, Integer servicePrice) {
+
+			public static Price from(ShopPrice price) {
+				return new Price(price.getId(), price.getServiceName(), price.getServicePrice());
+			}
 		}
 	}
 }

@@ -1,7 +1,6 @@
 package nailroad.domain.shop.enums;
 
 public enum ShopStatus {
-	OPERATING,
-	PAUSED,
-	TEMPORARILY_CLOSED
+	OPERATING, // 영업중
+	PAUSED     // 휴무중
 }

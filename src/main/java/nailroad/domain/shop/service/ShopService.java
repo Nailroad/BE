@@ -2,6 +2,7 @@ package nailroad.domain.shop.service;
 
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.LockModeType;
+import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import lombok.RequiredArgsConstructor;
@@ -10,13 +11,16 @@ import nailroad.domain.auth.exception.AuthException;
 import nailroad.domain.shop.code.ShopErrorCode;
 import nailroad.domain.shop.dto.request.ShopRegistrationRequest;
 import nailroad.domain.shop.dto.request.ShopUpdateRequest;
+import nailroad.domain.shop.dto.response.ShopQueryResponse.DetailResponse;
 import nailroad.domain.shop.dto.response.ShopRegistrationResponse;
 import nailroad.domain.shop.dto.response.ShopUpdateResponse;
 import nailroad.domain.shop.entity.Shop;
+import nailroad.domain.shop.entity.ShopPrice;
 import nailroad.domain.shop.enums.ShopApprovalStatus;
 import nailroad.domain.shop.enums.ShopStatus;
 import nailroad.domain.shop.integration.AddressClient;
 import nailroad.domain.shop.integration.AddressClient.Coordinates;
+import nailroad.domain.shop.repository.ShopPriceRepository;
 import nailroad.domain.shop.repository.ShopRepository;
 import nailroad.domain.user.entity.User;
 import nailroad.global.code.GlobalErrorCode;
@@ -34,6 +38,7 @@ public class ShopService {
 
 	private final EntityManager entityManager;
 	private final ShopRepository shopRepository;
+	private final ShopPriceRepository shopPriceRepository;
 	private final AddressClient coordinateClient;
 	private final TransactionTemplate transactionTemplate;
 
@@ -64,9 +69,27 @@ public class ShopService {
 		}
 
 		shop.updateBasicInfo(request.shopPhone(), request.businessHours(), request.status(),
-			request.facilities(), request.imageKeys());
+			request.facilities(), request.imageKeys(), request.introduction(), request.events());
+		if (request.prices() != null) {
+			replacePrices(shop, request.prices());
+		}
+		List<DetailResponse.Price> prices = shopPriceRepository.findAllByShop_IdOrderByIdAsc(shopId).stream()
+			.map(DetailResponse.Price::from)
+			.toList();
 		return new ShopUpdateResponse(shop.getId(), shop.getShopPhone(), shop.getBusinessHour(),
-			shop.getStatus(), shop.getFacility(), shop.getShopImage());
+			shop.getStatus(), shop.getFacility(), shop.getShopImage(), shop.getIntroduction(), shop.getEvents(), prices);
+	}
+
+	// 가격 정보는 요청 순서대로 다시 저장해 ID 오름차순이 곧 노출 순서가 되도록 한다.
+	private void replacePrices(Shop shop, List<ShopUpdateRequest.Price> prices) {
+		shopPriceRepository.deleteAllByShopId(shop.getId());
+		shopPriceRepository.saveAll(prices.stream()
+			.map(price -> ShopPrice.builder()
+				.shop(shop)
+				.serviceName(price.serviceName())
+				.servicePrice(price.servicePrice())
+				.build())
+			.toList());
 	}
 
 	private void requireUserId(Long userId) {
