@@ -19,7 +19,7 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @RequiredArgsConstructor
 @RequestMapping("/api/v1/owner/reservations")
-@Tag(name = "Owner Reservation", description = "사장님 예약 API (사장님 계정만 사용할 수 있습니다)")
+@Tag(name = "Owner", description = "사장님 API (사장님 계정만 사용할 수 있습니다)")
 public class OwnerReservationController {
 
 	private final OwnerReservationService ownerReservationService;
