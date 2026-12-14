@@ -28,12 +28,20 @@ public class Reservation extends BaseEntity {
 	private User user;
 
 	@ManyToOne(fetch = FetchType.LAZY, optional = false)
-	@JoinColumn(name = "estiamate_schedule_id", nullable = false)
+	@JoinColumn(name = "estimate_schedule_id", nullable = false)
 	private EstimateSchedule estimateSchedule;
 
 	@Enumerated(EnumType.STRING)
 	@Column(name = "status", nullable = false)
 	private ReservationStatus status;
+
+	/** 고객이 고른 시술 시작 시각 */
+	@Column(name = "starts_at", nullable = false)
+	private LocalDateTime startsAt;
+
+	/** 시술 시작 시각에 견적의 예상 소요 시간을 더한 시각 */
+	@Column(name = "ends_at", nullable = false)
+	private LocalDateTime endsAt;
 
 	@Column(name = "confirmed_at")
 	private LocalDateTime confirmedAt;
@@ -45,9 +53,17 @@ public class Reservation extends BaseEntity {
 	private String cancelReason;
 
 	@Builder
-	public Reservation(User user, EstimateSchedule estimateSchedule, ReservationStatus status) {
+	public Reservation(
+		User user,
+		EstimateSchedule estimateSchedule,
+		ReservationStatus status,
+		LocalDateTime startsAt,
+		LocalDateTime endsAt
+	) {
 		this.user = user;
 		this.estimateSchedule = estimateSchedule;
 		this.status = status;
+		this.startsAt = startsAt;
+		this.endsAt = endsAt;
 	}
 }
