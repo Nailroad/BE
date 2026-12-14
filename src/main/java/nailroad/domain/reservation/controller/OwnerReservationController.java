@@ -26,12 +26,12 @@ public class OwnerReservationController {
 
 	@GetMapping
 	@Operation(summary = "사장님 예약 목록 조회", description = """
-		내 샵의 예약을 모든 상태 그대로, 상태가 최근에 바뀐 순서로 조회합니다.
-		다음 페이지는 응답의 nextCursor를 cursor에 그대로 담아 요청합니다. nextCursor가 null이면 마지막 페이지입니다.
+		내 샵의 예약을 모든 상태 그대로, 최근에 신청한 순서로 조회합니다.
+		다음 페이지는 응답의 nextCursor(마지막 예약 ID)를 cursor에 담아 요청합니다. nextCursor가 null이면 마지막 페이지입니다.
 		""")
 	public ApiResponse<ListResponse> getList(
 		@Parameter(hidden = true) @AuthenticationPrincipal User user,
-		@Parameter(description = "이전 응답의 nextCursor. 첫 페이지는 비워 둡니다.") @RequestParam(required = false) String cursor,
+		@Parameter(description = "이전 응답의 nextCursor에 담긴 마지막 예약 ID. 첫 페이지는 비워 둡니다.") @RequestParam(required = false) Long cursor,
 		@Parameter(description = "한 번에 조회할 예약 수 (기본 20, 최대 100)") @RequestParam(required = false) Integer size
 	) {
 		return ApiResponse.onSuccess("예약 목록을 조회했습니다.", ownerReservationService.getList(user.getId(), cursor, size));

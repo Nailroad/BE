@@ -16,7 +16,7 @@ public final class OwnerReservationQueryResponse {
 		List<Item> items,
 		int size,
 		boolean hasNext,
-		@Schema(description = "다음 페이지 요청의 cursor에 그대로 전달할 값. 마지막 페이지면 null") String nextCursor
+		@Schema(description = "다음 페이지 요청의 cursor에 전달할 마지막 예약 ID. 마지막 페이지면 null") Long nextCursor
 	) {
 
 		@Schema(name = "OwnerReservationListItem")

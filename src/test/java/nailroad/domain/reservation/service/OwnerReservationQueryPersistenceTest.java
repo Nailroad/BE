@@ -106,23 +106,24 @@ class OwnerReservationQueryPersistenceTest {
 			.forEach(entity -> entityManager.createQuery("delete from " + entity).executeUpdate()));
 	}
 
-	// 내 샵의 예약만, 상태가 최근에 바뀐 순서로 목록 항목의 값과 함께 조회되는지 확인한다.
+	// 내 샵의 예약만, 최근에 신청한 순서로 목록 항목의 값과 함께 조회되는지 확인한다.
+	// 상태가 나중에 바뀐 예약이 있어도 순서는 신청 순서를 따른다.
 	@Test
-	void listsOwnShopReservationsByRecentChange() {
-		Reservation older = reservation(customer("김민지"), ReservationStatus.REQUESTED, CHANGED_AT.minusHours(2));
-		Reservation newest = reservation(customer("이서연"), ReservationStatus.DEPOSIT_PENDING, CHANGED_AT);
-		Reservation middle = reservation(customer("박지우"), ReservationStatus.CONFIRMED, CHANGED_AT.minusHours(1));
+	void listsOwnShopReservationsNewestFirst() {
+		Reservation first = reservation(customer("김민지"), ReservationStatus.DEPOSIT_PENDING, CHANGED_AT);
+		Reservation second = reservation(customer("박지우"), ReservationStatus.CONFIRMED, CHANGED_AT.minusHours(1));
+		Reservation third = reservation(customer("이서연"), ReservationStatus.REQUESTED, CHANGED_AT.minusHours(2));
 		reservationOfOtherShop(CHANGED_AT.plusHours(1));
 
 		ListResponse list = service.getList(owner.getId(), null, null);
 
-		assertEquals(List.of(newest.getId(), middle.getId(), older.getId()), ids(list));
-		ListResponse.Item first = list.items().getFirst();
-		assertEquals(ReservationStatus.DEPOSIT_PENDING, first.status());
-		assertEquals("이서연", first.customerName());
-		assertEquals(CDN + "/estimates/nail.jpg", first.imageUrl());
-		assertEquals(SCHEDULE_STARTS_AT, first.startsAt());
-		assertEquals(CHANGED_AT, first.updatedAt());
+		assertEquals(List.of(third.getId(), second.getId(), first.getId()), ids(list));
+		ListResponse.Item newest = list.items().getFirst();
+		assertEquals(ReservationStatus.REQUESTED, newest.status());
+		assertEquals("이서연", newest.customerName());
+		assertEquals(CDN + "/estimates/nail.jpg", newest.imageUrl());
+		assertEquals(SCHEDULE_STARTS_AT, newest.startsAt());
+		assertEquals(CHANGED_AT.minusHours(2), newest.updatedAt());
 		assertFalse(list.hasNext());
 		assertNull(list.nextCursor());
 	}
@@ -147,20 +148,17 @@ class OwnerReservationQueryPersistenceTest {
 		assertFalse(list.hasNext());
 	}
 
-	// 커서를 넘겨 다음 페이지를 이어 받으면, 상태 변경 시각이 같은 예약도 빠지거나 겹치지 않는지 확인한다.
+	// 커서(마지막 예약 ID)를 넘겨 다음 페이지를 이어 받으면, 예약이 빠지거나 겹치지 않는지 확인한다.
 	@Test
 	void pagesWithCursorWithoutGapsOrDuplicates() {
 		User customer = customer("김민지");
-		Long latest = reservation(customer, ReservationStatus.REQUESTED, CHANGED_AT).getId();
-		// 같은 시각에 바뀐 예약 3건을 페이지 경계에 걸치게 둔다. 같은 시각이면 나중에 만든 예약이 먼저 나온다.
-		Long sameTimeFirst = reservation(customer, ReservationStatus.REQUESTED, CHANGED_AT.minusMinutes(10)).getId();
-		Long sameTimeSecond = reservation(customer, ReservationStatus.REQUESTED, CHANGED_AT.minusMinutes(10)).getId();
-		Long sameTimeThird = reservation(customer, ReservationStatus.REQUESTED, CHANGED_AT.minusMinutes(10)).getId();
-		Long oldest = reservation(customer, ReservationStatus.REQUESTED, CHANGED_AT.minusMinutes(20)).getId();
-		List<Long> expected = List.of(latest, sameTimeThird, sameTimeSecond, sameTimeFirst, oldest);
+		List<Long> expected = new ArrayList<>();
+		for (int index = 0; index < 5; index++) {
+			expected.addFirst(reservation(customer, ReservationStatus.REQUESTED, CHANGED_AT).getId());
+		}
 
 		List<Long> collected = new ArrayList<>();
-		String cursor = null;
+		Long cursor = null;
 		int pages = 0;
 		do {
 			ListResponse page = service.getList(owner.getId(), cursor, 2);
@@ -174,7 +172,7 @@ class OwnerReservationQueryPersistenceTest {
 		assertEquals(3, pages);
 	}
 
-	// 페이지 크기가 범위를 벗어나거나 커서를 읽을 수 없으면 잘못된 요청으로 거절하는지 확인한다.
+	// 페이지 크기가 범위를 벗어나거나 커서가 1보다 작으면 잘못된 요청으로 거절하는지 확인한다.
 	@ParameterizedTest
 	@ValueSource(ints = {0, 101})
 	void rejectsOutOfRangeSize(int size) {
@@ -185,8 +183,8 @@ class OwnerReservationQueryPersistenceTest {
 	}
 
 	@ParameterizedTest
-	@ValueSource(strings = {"not-a-cursor", "", "MjAyNi0xMi0xMFQxMDowMA", "MQ"})
-	void rejectsMalformedCursor(String cursor) {
+	@ValueSource(longs = {0, -1})
+	void rejectsInvalidCursor(long cursor) {
 		CustomException exception = assertThrows(CustomException.class,
 			() -> service.getList(owner.getId(), cursor, null));
 
