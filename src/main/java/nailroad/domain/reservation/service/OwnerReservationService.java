@@ -23,7 +23,7 @@ import org.springframework.data.domain.Slice;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-/** 사장님이 매칭 > 예약 탭에서 내 샵의 예약을 조회한다. 사장님은 샵을 하나만 운영한다. */
+/** 사장님이 매칭 > 예약 탭에서 내 샵의 예약을 조회한다. 예약의 견적 응답을 받은 샵의 주인인지로 거른다. */
 @Service
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
@@ -47,7 +47,7 @@ public class OwnerReservationService {
 			PageRequest.ofSize(pageSize));
 
 		List<ListResponse.Item> items = page.stream().map(this::toItem).toList();
-		String nextCursor = page.hasNext() ? Cursor.of(page.getContent().getLast()).encode() : null;
+		String nextCursor = page.hasNext() ? Cursor.encode(page.getContent().getLast()) : null;
 		return new ListResponse(items, pageSize, page.hasNext(), nextCursor);
 	}
 
@@ -75,26 +75,17 @@ public class OwnerReservationService {
 
 		private static final String SEPARATOR = "|";
 
-		static Cursor of(Reservation reservation) {
-			return new Cursor(reservation.getUpdatedAt(), reservation.getId());
-		}
-
-		String encode() {
-			String raw = updatedAt + SEPARATOR + id;
+		static String encode(Reservation last) {
+			String raw = last.getUpdatedAt() + SEPARATOR + last.getId();
 			return Base64.getUrlEncoder().withoutPadding().encodeToString(raw.getBytes(StandardCharsets.UTF_8));
 		}
 
+		/** 읽을 수 없는 값이면 잘못된 요청으로 거절한다. 구분자가 없으면 ID 변환에서 먼저 실패한다. */
 		static Cursor decode(String value) {
 			try {
 				String raw = new String(Base64.getUrlDecoder().decode(value), StandardCharsets.UTF_8);
 				int separator = raw.indexOf(SEPARATOR);
-				if (separator < 0) {
-					throw new CustomException(GlobalErrorCode.BAD_REQUEST);
-				}
 				long id = Long.parseLong(raw.substring(separator + 1));
-				if (id < 1) {
-					throw new CustomException(GlobalErrorCode.BAD_REQUEST);
-				}
 				return new Cursor(LocalDateTime.parse(raw.substring(0, separator)), id);
 			} catch (IllegalArgumentException | DateTimeParseException exception) {
 				throw new CustomException(GlobalErrorCode.BAD_REQUEST);

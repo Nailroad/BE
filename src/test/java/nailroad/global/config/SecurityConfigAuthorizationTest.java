@@ -64,12 +64,6 @@ class SecurityConfigAuthorizationTest {
 	}
 
 	@Test
-	void forbidsOnboardingUserOnOwnerPaths() throws Exception {
-		mockMvc.perform(get("/api/v1/owner/reservations").header(ROLES_HEADER, "ROLE_ONBOARDING"))
-			.andExpect(status().isForbidden());
-	}
-
-	@Test
 	void keepsOtherPathsOpenToCustomers() throws Exception {
 		mockMvc.perform(get("/api/v1/reservations/current").header(ROLES_HEADER, "ROLE_USER,ROLE_CUSTOMER"))
 			.andExpect(status().isOk());

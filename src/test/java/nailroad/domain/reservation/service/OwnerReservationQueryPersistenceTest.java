@@ -151,18 +151,13 @@ class OwnerReservationQueryPersistenceTest {
 	@Test
 	void pagesWithCursorWithoutGapsOrDuplicates() {
 		User customer = customer("김민지");
-		List<Long> expected = new ArrayList<>();
-		// 같은 시각에 바뀐 예약 3건을 페이지 경계에 걸치게 둔다.
-		expected.add(reservation(customer, ReservationStatus.REQUESTED, CHANGED_AT).getId());
-		expected.add(reservation(customer, ReservationStatus.REQUESTED, CHANGED_AT.minusMinutes(10)).getId());
-		expected.add(reservation(customer, ReservationStatus.REQUESTED, CHANGED_AT.minusMinutes(10)).getId());
-		expected.add(reservation(customer, ReservationStatus.REQUESTED, CHANGED_AT.minusMinutes(10)).getId());
-		expected.add(reservation(customer, ReservationStatus.REQUESTED, CHANGED_AT.minusMinutes(20)).getId());
-		// 같은 시각이면 나중에 만든 예약이 먼저 나온다.
-		List<Long> sameTime = new ArrayList<>(expected.subList(1, 4));
-		sameTime.sort((left, right) -> Long.compare(right, left));
-		expected.subList(1, 4).clear();
-		expected.addAll(1, sameTime);
+		Long latest = reservation(customer, ReservationStatus.REQUESTED, CHANGED_AT).getId();
+		// 같은 시각에 바뀐 예약 3건을 페이지 경계에 걸치게 둔다. 같은 시각이면 나중에 만든 예약이 먼저 나온다.
+		Long sameTimeFirst = reservation(customer, ReservationStatus.REQUESTED, CHANGED_AT.minusMinutes(10)).getId();
+		Long sameTimeSecond = reservation(customer, ReservationStatus.REQUESTED, CHANGED_AT.minusMinutes(10)).getId();
+		Long sameTimeThird = reservation(customer, ReservationStatus.REQUESTED, CHANGED_AT.minusMinutes(10)).getId();
+		Long oldest = reservation(customer, ReservationStatus.REQUESTED, CHANGED_AT.minusMinutes(20)).getId();
+		List<Long> expected = List.of(latest, sameTimeThird, sameTimeSecond, sameTimeFirst, oldest);
 
 		List<Long> collected = new ArrayList<>();
 		String cursor = null;
