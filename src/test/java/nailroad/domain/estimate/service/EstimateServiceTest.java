@@ -5,13 +5,17 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.DayOfWeek;
 import java.time.Instant;
@@ -19,10 +23,12 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.time.ZoneId;
+import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import nailroad.domain.design.code.DesignErrorCode;
 import nailroad.domain.design.entity.Design;
 import nailroad.domain.design.repository.DesignRepository;
@@ -61,6 +67,8 @@ class EstimateServiceTest {
 	/** 2026-12-01(화) 15:00 KST */
 	private static final LocalDateTime NOW = LocalDateTime.of(2026, 12, 1, 15, 0);
 	private static final LocalDate TOMORROW = NOW.toLocalDate().plusDays(1);
+	private static final BigDecimal LAT = new BigDecimal("37.4979000");
+	private static final BigDecimal LNG = new BigDecimal("127.0276000");
 	private static final String UPLOADED_KEY = "estimates/7/123e4567-e89b-12d3-a456-426614174000.jpg";
 
 	private final EstimateRepository estimateRepository = mock(EstimateRepository.class);
@@ -104,10 +112,10 @@ class EstimateServiceTest {
 		assertEquals(CUSTOMER_ID, estimate.getUser().getId());
 		assertEquals("손톱이 짧아요", estimate.getCustomerRequest());
 
-		ArgumentCaptor<EstimateResponse> responseCaptor = ArgumentCaptor.forClass(EstimateResponse.class);
-		verify(estimateResponseRepository).save(responseCaptor.capture());
-		assertSame(shop, responseCaptor.getValue().getShop());
-		assertEquals(EstimateResponseStatus.PENDING, responseCaptor.getValue().getStatus());
+		List<EstimateResponse> responses = savedResponses();
+		assertEquals(1, responses.size());
+		assertSame(shop, responses.getFirst().getShop());
+		assertEquals(EstimateResponseStatus.PENDING, responses.getFirst().getStatus());
 
 		assertEquals(new EstimateCreateResponse(100L, estimate.getExpiresAt(), 1), response);
 		verify(shopRepository).findPublicShop(SHOP_ID);
@@ -243,14 +251,105 @@ class EstimateServiceTest {
 		assertError(EstimateErrorCode.TARGET_REQUIRED, withoutShop);
 	}
 
-	// 여러 샵 요청은 아직 지원하지 않는다고 응답하는지 확인합니다.
+	// 반경 안 샵들에 한 번에 보내고, 선택 위치·반경을 저장하며, 발송한 샵 수를 돌려주는지 확인합니다.
 	@Test
-	void regionRequestIsNotSupportedYet() {
-		EstimateCreateRequest region = new EstimateCreateRequest(999L, null, EstimateRequestType.REGION,
-			null, null, null, null, 3, List.of(PreferredSlot.anyTime(NOW.toLocalDate())), false, RemovalType.NONE, null);
+	void sendsRegionEstimateToEveryAvailableShopNearby() {
+		Shop a = regionShop(21L, everyDay(10, 20));
+		Shop b = regionShop(22L, everyDay(10, 20));
+		givenCandidates(a, b);
 
-		assertError(EstimateErrorCode.REGION_NOT_SUPPORTED, region);
-		verifyNoInteractions(designRepository, shopRepository, estimateRepository, userRepository);
+		EstimateCreateResponse response = service.create(CUSTOMER_ID,
+			regionRequest(LAT, LNG, 3, List.of(PreferredSlot.anyTime(TOMORROW))));
+
+		Estimate estimate = savedEstimate();
+		assertEquals(EstimateRequestType.REGION, estimate.getRequestType());
+		assertEquals(LAT, estimate.getLatitude());
+		assertEquals(LNG, estimate.getLongitude());
+		assertEquals("강남역", estimate.getSelectedLocation());
+		assertEquals(3, estimate.getRadiusKm());
+		assertEquals(List.of(a, b), savedResponses().stream().map(EstimateResponse::getShop).toList());
+		assertEquals(2, response.requestedShopCount());
+	}
+
+	// 희망 일정 어느 것과도 영업시간이 겹치지 않는 샵은 빼는지 확인합니다.
+	@Test
+	void skipsShopsWhoseHoursMatchNoPreferredSlot() {
+		Shop open = regionShop(21L, everyDay(10, 20));
+		Shop eveningOnly = regionShop(22L, everyDay(18, 23));
+		givenCandidates(open, eveningOnly);
+
+		service.create(CUSTOMER_ID, regionRequest(LAT, LNG, 3, List.of(range(TOMORROW, 11, 14))));
+
+		assertEquals(List.of(open), savedResponses().stream().map(EstimateResponse::getShop).toList());
+	}
+
+	// 이 고객의 활성 요청이 이미 2건인 샵은 빼고 나머지에만 보내는지 확인합니다.
+	@Test
+	void skipsShopsAlreadyHoldingTwoActiveRequests() {
+		Shop a = regionShop(21L, everyDay(10, 20));
+		Shop full = regionShop(22L, everyDay(10, 20));
+		givenCandidates(a, full);
+		when(estimateResponseRepository.findShopIdsAtActiveLimit(CUSTOMER_ID, List.of(21L, 22L), NOW, 2))
+			.thenReturn(Set.of(22L));
+
+		EstimateCreateResponse response = service.create(CUSTOMER_ID,
+			regionRequest(LAT, LNG, 3, List.of(PreferredSlot.anyTime(TOMORROW))));
+
+		assertEquals(List.of(a), savedResponses().stream().map(EstimateResponse::getShop).toList());
+		assertEquals(1, response.requestedShopCount());
+	}
+
+	// 보낼 샵이 없으면(후보 없음 / 전부 한도 초과) 거절하고 아무것도 저장하지 않는지 확인합니다.
+	@Test
+	void rejectsWhenNoShopIsLeftToReceiveTheRequest() {
+		List<PreferredSlot> slots = List.of(PreferredSlot.anyTime(TOMORROW));
+
+		givenCandidates();
+		assertError(EstimateErrorCode.NO_AVAILABLE_SHOP, regionRequest(LAT, LNG, 3, slots));
+		verify(estimateResponseRepository, never()).findShopIdsAtActiveLimit(any(), any(), any(), anyLong());
+
+		givenCandidates(regionShop(21L, everyDay(10, 20)));
+		when(estimateResponseRepository.findShopIdsAtActiveLimit(CUSTOMER_ID, List.of(21L), NOW, 2))
+			.thenReturn(Set.of(21L));
+		assertError(EstimateErrorCode.NO_AVAILABLE_SHOP, regionRequest(LAT, LNG, 3, slots));
+	}
+
+	// 위치가 없으면 TARGET_REQUIRED, 반경이 없거나 1/3/5가 아니면 INVALID_RADIUS로 거절하는지 확인합니다.
+	@Test
+	void requiresLocationAndAllowedRadius() {
+		List<PreferredSlot> slots = List.of(PreferredSlot.anyTime(TOMORROW));
+
+		assertError(EstimateErrorCode.TARGET_REQUIRED, regionRequest(null, LNG, 3, slots));
+		assertError(EstimateErrorCode.TARGET_REQUIRED, regionRequest(LAT, null, 3, slots));
+		assertError(EstimateErrorCode.INVALID_RADIUS, regionRequest(LAT, LNG, null, slots));
+		assertError(EstimateErrorCode.INVALID_RADIUS, regionRequest(LAT, LNG, 2, slots));
+		verify(shopRepository, never()).findEstimateCandidates(any(), any(), any(), anyInt(), any(), any(), any(), any());
+	}
+
+	private EstimateCreateRequest regionRequest(BigDecimal lat, BigDecimal lng, Integer radiusKm,
+			List<PreferredSlot> slots) {
+		return new EstimateCreateRequest(DESIGN_ID, null, EstimateRequestType.REGION, null,
+			lat, lng, "강남역", radiusKm, slots, false, RemovalType.NONE, null);
+	}
+
+	private void givenCandidates(Shop... shops) {
+		when(shopRepository.findEstimateCandidates(eq(CUSTOMER_ID), any(), any(), anyInt(), any(), any(), any(), any()))
+			.thenReturn(List.of(shops));
+	}
+
+	private static Shop regionShop(long id, Map<DayOfWeek, DayHours> hours) {
+		Shop shop = shop(ShopApprovalStatus.APPROVED, ShopStatus.OPERATING, hours);
+		ReflectionTestUtils.setField(shop, "id", id);
+		return shop;
+	}
+
+	@SuppressWarnings("unchecked")
+	private List<EstimateResponse> savedResponses() {
+		ArgumentCaptor<Iterable<EstimateResponse>> captor = ArgumentCaptor.forClass(Iterable.class);
+		verify(estimateResponseRepository).saveAll(captor.capture());
+		List<EstimateResponse> responses = new ArrayList<>();
+		captor.getValue().forEach(responses::add);
+		return responses;
 	}
 
 	private EstimateCreateRequest request(Long designId, String imageKey, List<PreferredSlot> slots) {
@@ -325,7 +424,7 @@ class EstimateServiceTest {
 
 		when(estimateResponseRepository.countActiveByUserAndShop(CUSTOMER_ID, SHOP_ID, NOW)).thenReturn(1L);
 		service.create(CUSTOMER_ID, request(DESIGN_ID, null, List.of(PreferredSlot.anyTime(TOMORROW))));
-		verify(estimateResponseRepository).save(any(EstimateResponse.class));
+		verify(estimateResponseRepository).saveAll(anyList());
 	}
 
 	private static User user(long id) {
@@ -341,7 +440,8 @@ class EstimateServiceTest {
 	private void assertError(BaseErrorCode expected, long userId, EstimateCreateRequest request) {
 		CustomException exception = assertThrows(CustomException.class, () -> service.create(userId, request));
 		assertEquals(expected, exception.getErrorCode());
-		verify(estimateResponseRepository, never()).save(any());
+		verify(estimateRepository, never()).save(any());
+		verify(estimateResponseRepository, never()).saveAll(any());
 	}
 
 	private Estimate savedEstimate() {

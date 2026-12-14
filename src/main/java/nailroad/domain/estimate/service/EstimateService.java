@@ -1,5 +1,6 @@
 package nailroad.domain.estimate.service;
 
+import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -45,6 +46,9 @@ public class EstimateService {
 	private static final int DAILY_REQUEST_LIMIT = 5;
 	/** 같은 고객이 같은 샵에 동시에 가질 수 있는 활성 요청 수 */
 	private static final int ACTIVE_REQUESTS_PER_SHOP_LIMIT = 2;
+	private static final Set<Integer> ALLOWED_RADIUS_KM = Set.of(1, 3, 5);
+	/** 위도 1도의 거리(km). 실제(약 111.32)보다 조금 작게 잡아 사각형이 반경보다 작아지지 않게 한다. */
+	private static final double KM_PER_DEGREE = 111.0;
 
 	private final EstimateRepository estimateRepository;
 	private final EstimateResponseRepository estimateResponseRepository;
@@ -66,10 +70,6 @@ public class EstimateService {
 
 	@Transactional
 	public EstimateCreateResponse create(Long userId, EstimateCreateRequest request) {
-		if (request.requestType() == EstimateRequestType.REGION) {
-			// 여러 샵 요청은 반경 내 샵 조회 API와 함께 구현한다.
-			throw new CustomException(EstimateErrorCode.REGION_NOT_SUPPORTED);
-		}
 		// 같은 고객의 동시 요청이 횟수 제한을 함께 통과하지 않도록 회원 행을 잠그고 센다.
 		User user = userRepository.findByIdForUpdate(userId)
 			.orElseThrow(() -> new CustomException(GlobalErrorCode.UNAUTHORIZED));
@@ -81,6 +81,21 @@ public class EstimateService {
 
 		checkDailyLimit(userId, now);
 
+		// 발송 대상이 없으면 여기서 예외가 나고 아무것도 저장되지 않으므로, 하루 요청 횟수에도 들어가지 않는다.
+		List<Shop> targets = request.requestType() == EstimateRequestType.SINGLE
+			? List.of(findSingleTarget(userId, request, now))
+			: findRegionTargets(userId, request, now);
+
+		Estimate estimate = estimateRepository.save(toEstimate(user, design, imageKey, request, now));
+		estimateResponseRepository.saveAll(targets.stream()
+			.map(shop -> EstimateResponse.builder()
+				.estimate(estimate).shop(shop).status(EstimateResponseStatus.PENDING).build())
+			.toList());
+		return new EstimateCreateResponse(estimate.getId(), estimate.getExpiresAt(), targets.size());
+	}
+
+	/** 지정샵: 샵당 활성 요청 한도를 넘으면 거절하고, 모든 일정이 영업시간 안에 있어야 한다. */
+	private Shop findSingleTarget(Long userId, EstimateCreateRequest request, LocalDateTime now) {
 		Shop shop = findRequestableShop(userId, request.shopId());
 		if (estimateResponseRepository.countActiveByUserAndShop(userId, shop.getId(), now)
 				>= ACTIVE_REQUESTS_PER_SHOP_LIMIT) {
@@ -90,21 +105,64 @@ public class EstimateService {
 		if (!ShopBusinessHourMatcher.withinAll(shop.getBusinessHour(), request.preferredSlots())) {
 			throw new CustomException(EstimateErrorCode.OUTSIDE_BUSINESS_HOURS);
 		}
+		return shop;
+	}
 
-		Estimate estimate = estimateRepository.save(Estimate.builder()
+	/**
+	 * 여러 샵: 반경 안의 영업 중인 샵 중에서
+	 * 일정 하나라도 영업시간과 겹치고, 이 고객의 활성 요청이 2건 미만인 샵에 보낸다.
+	 */
+	private List<Shop> findRegionTargets(Long userId, EstimateCreateRequest request, LocalDateTime now) {
+		if (request.latitude() == null || request.longitude() == null) {
+			throw new CustomException(EstimateErrorCode.TARGET_REQUIRED);
+		}
+		if (request.radiusKm() == null || !ALLOWED_RADIUS_KM.contains(request.radiusKm())) {
+			throw new CustomException(EstimateErrorCode.INVALID_RADIUS);
+		}
+		double lat = request.latitude().doubleValue();
+		double latDelta = request.radiusKm() / KM_PER_DEGREE;
+		double lngDelta = request.radiusKm() / (KM_PER_DEGREE * Math.cos(Math.toRadians(lat)));
+
+		List<Shop> candidates = shopRepository.findEstimateCandidates(userId,
+				request.latitude(), request.longitude(), request.radiusKm(),
+				BigDecimal.valueOf(lat - latDelta), BigDecimal.valueOf(lat + latDelta),
+				request.longitude().subtract(BigDecimal.valueOf(lngDelta)),
+				request.longitude().add(BigDecimal.valueOf(lngDelta)))
+			.stream()
+			.filter(shop -> ShopBusinessHourMatcher.overlapsAny(shop.getBusinessHour(), request.preferredSlots()))
+			.toList();
+		if (candidates.isEmpty()) {
+			throw new CustomException(EstimateErrorCode.NO_AVAILABLE_SHOP);
+		}
+
+		Set<Long> full = estimateResponseRepository.findShopIdsAtActiveLimit(userId,
+			candidates.stream().map(Shop::getId).toList(), now, ACTIVE_REQUESTS_PER_SHOP_LIMIT);
+		List<Shop> targets = candidates.stream().filter(shop -> !full.contains(shop.getId())).toList();
+		if (targets.isEmpty()) {
+			throw new CustomException(EstimateErrorCode.NO_AVAILABLE_SHOP);
+		}
+		return targets;
+	}
+
+	/** 여러 샵 요청일 때만 선택 위치와 반경을 저장한다. */
+	private Estimate toEstimate(User user, Design design, String imageKey,
+			EstimateCreateRequest request, LocalDateTime now) {
+		boolean region = request.requestType() == EstimateRequestType.REGION;
+		return Estimate.builder()
 			.user(user)
 			.design(design)
 			.estimateImageUrl(imageKey)
-			.requestType(EstimateRequestType.SINGLE)
+			.requestType(request.requestType())
 			.preferredSlots(request.preferredSlots())
 			.expiresAt(expiresAt(now, request.preferredSlots()))
 			.extensionRequired(request.extensionRequired())
 			.removalType(request.removalType())
 			.customerRequest(blankToNull(request.customerRequest()))
-			.build());
-		estimateResponseRepository.save(EstimateResponse.builder()
-			.estimate(estimate).shop(shop).status(EstimateResponseStatus.PENDING).build());
-		return new EstimateCreateResponse(estimate.getId(), estimate.getExpiresAt(), 1);
+			.latitude(region ? request.latitude() : null)
+			.longitude(region ? request.longitude() : null)
+			.selectedLocation(region ? blankToNull(request.selectedLocation()) : null)
+			.radiusKm(region ? request.radiusKm() : null)
+			.build();
 	}
 
 	/**
