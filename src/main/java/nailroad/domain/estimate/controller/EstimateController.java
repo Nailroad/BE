@@ -30,10 +30,10 @@ public class EstimateController {
 
 	@PostMapping
 	@ResponseStatus(HttpStatus.CREATED)
-	@Operation(summary = "견적 요청 등록 (지정샵)", description = """
-		디자인 상세에서 요청하면 designId를, 매칭(직접 업로드)으로 요청하면 ESTIMATE 용도로 발급받은 imageKey를 보냅니다.
-		지정샵(SINGLE)은 shopId가 필요합니다. 희망 일정은 내일 이후 날짜만 가능하며, 시간 지정은 1시간 단위입니다.
-		지정샵은 모든 일정이 샵 영업시간(GET /api/v1/shops/{shopId}의 businessHours) 안에 있어야 합니다.
+	@Operation(summary = "견적 요청 등록 (지정샵 / 여러 샵)", description = """
+		designId(디자인 상세) 또는 imageKey(직접 업로드) 중 하나를 보냅니다. 희망 일정은 내일부터 14일 후까지, 1시간 단위입니다.
+		SINGLE은 shopId가 필요하고, 모든 일정이 샵 영업시간 안에 있어야 합니다.
+		REGION은 latitude, longitude, radiusKm(1/3/5)가 필요하고, 반경 안에서 영업시간이 맞는 샵들에 보냅니다.
 		""")
 	public ApiResponse<EstimateCreateResponse> create(
 		@Parameter(hidden = true) @AuthenticationPrincipal User user,
