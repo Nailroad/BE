@@ -80,13 +80,16 @@ public class OwnerReservationService {
 			return Base64.getUrlEncoder().withoutPadding().encodeToString(raw.getBytes(StandardCharsets.UTF_8));
 		}
 
-		/** 읽을 수 없는 값이면 잘못된 요청으로 거절한다. 구분자가 없으면 ID 변환에서 먼저 실패한다. */
+		/** "시각|ID" 형식이 아니거나 읽을 수 없는 값이면 잘못된 요청으로 거절한다. */
 		static Cursor decode(String value) {
 			try {
 				String raw = new String(Base64.getUrlDecoder().decode(value), StandardCharsets.UTF_8);
 				int separator = raw.indexOf(SEPARATOR);
-				long id = Long.parseLong(raw.substring(separator + 1));
-				return new Cursor(LocalDateTime.parse(raw.substring(0, separator)), id);
+				if (separator <= 0 || separator == raw.length() - 1) {
+					throw new CustomException(GlobalErrorCode.BAD_REQUEST);
+				}
+				return new Cursor(LocalDateTime.parse(raw.substring(0, separator)),
+					Long.parseLong(raw.substring(separator + 1)));
 			} catch (IllegalArgumentException | DateTimeParseException exception) {
 				throw new CustomException(GlobalErrorCode.BAD_REQUEST);
 			}

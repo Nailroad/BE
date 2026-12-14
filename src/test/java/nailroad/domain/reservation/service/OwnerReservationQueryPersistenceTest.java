@@ -185,7 +185,7 @@ class OwnerReservationQueryPersistenceTest {
 	}
 
 	@ParameterizedTest
-	@ValueSource(strings = {"not-a-cursor", "", "MjAyNi0xMi0xMFQxMDowMA"})
+	@ValueSource(strings = {"not-a-cursor", "", "MjAyNi0xMi0xMFQxMDowMA", "MQ"})
 	void rejectsMalformedCursor(String cursor) {
 		CustomException exception = assertThrows(CustomException.class,
 			() -> service.getList(owner.getId(), cursor, null));
