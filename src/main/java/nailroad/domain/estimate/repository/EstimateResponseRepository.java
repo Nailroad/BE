@@ -1,6 +1,8 @@
 package nailroad.domain.estimate.repository;
 
 import java.time.LocalDateTime;
+import java.util.Collection;
+import java.util.Set;
 import nailroad.domain.estimate.entity.EstimateResponse;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
@@ -23,4 +25,18 @@ public interface EstimateResponseRepository extends JpaRepository<EstimateRespon
 		""")
 	long countActiveByUserAndShop(@Param("userId") Long userId, @Param("shopId") Long shopId,
 		@Param("now") LocalDateTime now);
+
+	/** 후보 샵 중 이 고객의 활성 견적 요청이 limit건 이상인 샵 ID. 여러 샵 요청에서 발송 대상을 거를 때 쓴다. */
+	@Query("""
+		select response.shop.id from EstimateResponse response
+		where response.estimate.user.id = :userId
+		  and response.shop.id in :shopIds
+		  and (response.status = nailroad.domain.estimate.enums.EstimateResponseStatus.PROPOSED
+		       or (response.status = nailroad.domain.estimate.enums.EstimateResponseStatus.PENDING
+		           and response.estimate.expiresAt > :now))
+		group by response.shop.id
+		having count(response) >= :limit
+		""")
+	Set<Long> findShopIdsAtActiveLimit(@Param("userId") Long userId, @Param("shopIds") Collection<Long> shopIds,
+		@Param("now") LocalDateTime now, @Param("limit") long limit);
 }
