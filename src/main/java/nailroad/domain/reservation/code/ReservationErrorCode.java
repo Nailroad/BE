@@ -20,7 +20,8 @@ public enum ReservationErrorCode implements BaseErrorCode {
 		"샵에서 예약을 거절한 견적이라 다시 신청할 수 없습니다."),
 	TIME_TAKEN(HttpStatus.CONFLICT, "RESERVATION_TIME_TAKEN409", "이미 예약된 시간입니다. 다른 시간을 선택해 주세요."),
 	ACTIVE_RESERVATION_EXISTS(HttpStatus.CONFLICT, "RESERVATION_ACTIVE_EXISTS409",
-		"이미 진행 중인 예약이 있습니다. 예약이 끝나거나 취소된 뒤 다시 신청해 주세요.");
+		"이미 진행 중인 예약이 있습니다. 예약이 끝나거나 취소된 뒤 다시 신청해 주세요."),
+	RESERVATION_NOT_FOUND(HttpStatus.NOT_FOUND, "RESERVATION_NOT_FOUND404", "예약을 찾을 수 없습니다.");
 
 	private final HttpStatus status;
 	private final String code;

@@ -2,8 +2,11 @@ package nailroad.domain.reservation.repository;
 
 import java.time.LocalDateTime;
 import java.util.Collection;
+import java.util.Optional;
 import nailroad.domain.reservation.entity.Reservation;
 import nailroad.domain.reservation.enums.ReservationStatus;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Slice;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -46,4 +49,32 @@ public interface ReservationRepository extends JpaRepository<Reservation, Long> 
 		""")
 	boolean existsByEstimateResponseIdAndStatus(@Param("estimateResponseId") Long estimateResponseId,
 		@Param("status") ReservationStatus status);
+
+	/** 이 사장님 샵의 예약을 최근에 신청한 순서로, 커서(예약 ID)보다 먼저 신청한 것만 조회한다. */
+	@Query("""
+		SELECT reservation
+		FROM Reservation reservation
+		JOIN FETCH reservation.user
+		JOIN FETCH reservation.estimateSchedule schedule
+		JOIN FETCH schedule.estimateResponse response
+		JOIN FETCH response.estimate
+		WHERE response.shop.user.id = :ownerId
+		  AND reservation.id < :cursor
+		ORDER BY reservation.id DESC
+		""")
+	Slice<Reservation> findOwnerPage(@Param("ownerId") Long ownerId, @Param("cursor") long cursor, Pageable pageable);
+
+	/** 이 사장님 샵의 예약이면 상세 화면에 필요한 견적·디자이너와 함께 조회한다. */
+	@Query("""
+		SELECT reservation
+		FROM Reservation reservation
+		JOIN FETCH reservation.user
+		JOIN FETCH reservation.estimateSchedule schedule
+		JOIN FETCH schedule.designer
+		JOIN FETCH schedule.estimateResponse response
+		JOIN FETCH response.estimate
+		WHERE reservation.id = :reservationId
+		  AND response.shop.user.id = :ownerId
+		""")
+	Optional<Reservation> findOwnerDetail(@Param("ownerId") Long ownerId, @Param("reservationId") Long reservationId);
 }
