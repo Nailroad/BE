@@ -57,7 +57,7 @@ public class OwnerReservationController {
 	@PatchMapping("/{reservationId}/approve")
 	@Operation(summary = "예약 승인", description = """
 		예약 대기(REQUESTED) 중인 내 샵의 예약을 승인합니다. 예약은 입금 대기(DEPOSIT_PENDING)가 되고,
-		고객은 승인 후 6시간 안에 예약금을 입금해야 합니다.
+		고객은 승인 후 2시간 안에 예약금을 입금해야 합니다.
 		신청 후 24시간이 지났거나 시술 시작 시각이 지난 예약은 처리할 수 없습니다.
 		""")
 	public ApiResponse<Void> approve(

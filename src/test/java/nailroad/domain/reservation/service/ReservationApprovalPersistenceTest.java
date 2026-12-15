@@ -125,7 +125,7 @@ class ReservationApprovalPersistenceTest {
 			.forEach(entity -> entityManager.createQuery("delete from " + entity).executeUpdate()));
 	}
 
-	// 승인하면 입금 대기가 되고, 예약금 20,000원과 승인 후 6시간인 입금 기한이 저장되는지 확인한다.
+	// 승인하면 입금 대기가 되고, 예약금 20,000원과 승인 후 2시간인 입금 기한이 저장되는지 확인한다.
 	@Test
 	void approvesRequestedReservation() {
 		Reservation reservation = reservation(ReservationStatus.REQUESTED, NOW.minusHours(1), STARTS_AT);
@@ -135,7 +135,7 @@ class ReservationApprovalPersistenceTest {
 		assertEquals(ReservationStatus.DEPOSIT_PENDING, reload(reservation).getStatus());
 		ReservationPayment payment = payments.findById(reservation.getId()).orElseThrow();
 		assertEquals(20_000, payment.getDepositPrice());
-		assertEquals(NOW.plusHours(6), payment.getDepositDueAt());
+		assertEquals(NOW.plusHours(2), payment.getDepositDueAt());
 	}
 
 	// 거절하면 예약 불가가 되고, 앞뒤 공백을 뺀 거절 사유가 저장되는지 확인한다.

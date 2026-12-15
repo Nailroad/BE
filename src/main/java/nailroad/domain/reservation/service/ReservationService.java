@@ -38,7 +38,7 @@ public class ReservationService {
 	/** 고객이 신청한 뒤 사장님이 승인하거나 거절할 수 있는 기간. 지나면 자동 취소 대상이다. */
 	static final Duration DECISION_VALID_DURATION = Duration.ofHours(24);
 	/** 사장님이 승인한 뒤 고객의 예약금 입금이 확인되어야 하는 기간 */
-	static final Duration DEPOSIT_VALID_DURATION = Duration.ofHours(6);
+	static final Duration DEPOSIT_VALID_DURATION = Duration.ofHours(2);
 
 	private final UserRepository userRepository;
 	private final ReservationRepository reservationRepository;
@@ -103,7 +103,7 @@ public class ReservationService {
 		return new ReservationCreateResponse(reservation.getId());
 	}
 
-	/** 사장님이 예약을 승인한다. 예약은 입금 대기가 되고, 고객은 6시간 안에 예약금을 입금해야 한다. */
+	/** 사장님이 예약을 승인한다. 예약은 입금 대기가 되고, 고객은 2시간 안에 예약금을 입금해야 한다. */
 	@Transactional
 	public void approve(Long ownerId, Long reservationId) {
 		LocalDateTime now = LocalDateTime.now(clock);
