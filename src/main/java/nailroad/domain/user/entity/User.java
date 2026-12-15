@@ -9,13 +9,18 @@ import lombok.Builder;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import nailroad.domain.user.enums.PreferredStyleCode;
+import nailroad.domain.user.enums.AccountType;
+import nailroad.domain.user.enums.AuthProvider;
 import nailroad.global.common.BaseEntity;
 
 @Getter
 @Entity
 @Table(
 	name = "\"user\"",
-	uniqueConstraints = @UniqueConstraint(columnNames = {"auth_provider", "provider_user_id"})
+	uniqueConstraints = {
+		@UniqueConstraint(columnNames = {"auth_provider", "provider_user_id"}),
+		@UniqueConstraint(name = "uk_user_phone", columnNames = {"phone"})
+	}
 )
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class User extends BaseEntity {
@@ -28,14 +33,22 @@ public class User extends BaseEntity {
 	@Column(name = "provider_user_id", nullable = false)
 	private String providerUserId;
 
+	@Enumerated(EnumType.STRING)
 	@Column(name = "auth_provider", nullable = false)
-	private String authProvider;
+	private AuthProvider authProvider;
 
 	@Column(name = "name")
 	private String name;
 
 	@Column(name = "phone")
 	private String phone;
+
+	@Enumerated(EnumType.STRING)
+	@Column(name = "account_type")
+	private AccountType accountType;
+
+	@Column(name = "onboarding_completed_at")
+	private LocalDateTime onboardingCompletedAt;
 
 	@Column(name = "longitude", precision = 10, scale = 7)
 	private BigDecimal longitude;
@@ -53,29 +66,66 @@ public class User extends BaseEntity {
 	@Column(name = "preferred_style_codes")
 	private PreferredStyleCode preferredStyleCodes;
 
-	@Column(name = "push_enabled")
-	private Boolean pushEnabled;
+	@Column(name = "push_enabled", nullable = false)
+	private boolean pushEnabled;
 
 	@Builder
 	public User(
 		String providerUserId,
-		String authProvider,
+		AuthProvider authProvider,
 		String name,
 		String phone,
+		AccountType accountType,
 		BigDecimal longitude,
 		BigDecimal latitude,
 		String email,
 		PreferredStyleCode preferredStyleCodes,
-		Boolean pushEnabled
+		boolean pushEnabled
 	) {
 		this.providerUserId = providerUserId;
 		this.authProvider = authProvider;
 		this.name = name;
 		this.phone = phone;
+		this.accountType = accountType;
 		this.longitude = longitude;
 		this.latitude = latitude;
 		this.email = email;
 		this.preferredStyleCodes = preferredStyleCodes;
 		this.pushEnabled = pushEnabled;
+	}
+
+	public void changePushEnabled(boolean pushEnabled) {
+		this.pushEnabled = pushEnabled;
+	}
+
+	/** 회원가입 마지막 단계에서 유형·전화번호를 한 번에 확정한다. 이후에는 변경할 수 없다. */
+	/** 응답(onboardingComplete)과 권한(ROLE_ONBOARDING) 판단에 같은 기준을 쓴다. */
+	public boolean isOnboardingComplete() {
+		return onboardingCompletedAt != null && accountType != null;
+	}
+
+	/** 개인정보를 지우고 카카오 식별값을 바꿔, 같은 카카오 계정으로 다시 로그인하면 새 계정으로 가입되게 한다. */
+	public void withdraw(LocalDateTime withdrawnAt) {
+		if (deletedAt != null) {
+			throw new IllegalStateException("User already withdrawn");
+		}
+		this.deletedAt = withdrawnAt;
+		this.providerUserId = "withdrawn:" + id;
+		this.name = null;
+		this.phone = null;
+		this.email = null;
+		this.longitude = null;
+		this.latitude = null;
+		this.preferredStyleCodes = null;
+		this.pushEnabled = false;
+	}
+
+	public void completeOnboarding(AccountType accountType, String phone, LocalDateTime completedAt) {
+		if (accountType == null || onboardingCompletedAt != null) {
+			throw new IllegalStateException("Onboarding cannot be completed");
+		}
+		this.accountType = accountType;
+		this.phone = phone;
+		this.onboardingCompletedAt = completedAt;
 	}
 }

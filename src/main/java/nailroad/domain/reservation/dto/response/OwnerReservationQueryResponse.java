@@ -1,0 +1,51 @@
+package nailroad.domain.reservation.dto.response;
+
+import io.swagger.v3.oas.annotations.media.Schema;
+import java.time.LocalDateTime;
+import java.util.List;
+import nailroad.domain.estimate.enums.RemovalType;
+import nailroad.domain.reservation.enums.ReservationStatus;
+
+public final class OwnerReservationQueryResponse {
+
+	private OwnerReservationQueryResponse() {
+	}
+
+	@Schema(name = "OwnerReservationListResponse")
+	public record ListResponse(
+		List<Item> items,
+		int size,
+		boolean hasNext,
+		@Schema(description = "다음 페이지 요청의 cursor에 전달할 마지막 예약 ID. 마지막 페이지면 null") Long nextCursor
+	) {
+
+		@Schema(name = "OwnerReservationListItem")
+		public record Item(
+			Long reservationId,
+			@Schema(description = "예약 상태. 거절(REJECTED)·취소(CANCELLED, CANCELLED_UNPAID)는 화면에서 취소/거절로 묶어 보여줍니다.")
+			ReservationStatus status,
+			String customerName,
+			@Schema(description = "고객이 견적을 요청한 이미지") String imageUrl,
+			@Schema(description = "시술 시작 시각") LocalDateTime startsAt,
+			@Schema(description = "예약 상태가 마지막으로 바뀐 시각. \"10분 전\" 표시에 사용합니다.") LocalDateTime updatedAt
+		) {
+		}
+	}
+
+	@Schema(name = "OwnerReservationDetailResponse")
+	public record DetailResponse(
+		Long reservationId,
+		ReservationStatus status,
+		String customerName,
+		@Schema(description = "고객이 견적을 요청한 이미지") String imageUrl,
+		@Schema(description = "연장 여부") Boolean extensionRequired,
+		@Schema(description = "제거 여부 (NONE: 제거 없음, SAME_SALON: 자샵 제거, DIFFERENT_SALON: 타샵 제거)")
+		RemovalType removalType,
+		@Schema(description = "시술 시작 시각") LocalDateTime startsAt,
+		String designerName,
+		@Schema(description = "예상 가격(원)") Integer price,
+		@Schema(description = "예상 소요 시간(분)") Integer durationMinutes,
+		@Schema(description = "시술 참고사항") String customerRequest
+	) {
+	}
+}
