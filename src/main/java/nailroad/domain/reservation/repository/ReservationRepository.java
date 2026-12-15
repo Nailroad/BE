@@ -1,5 +1,6 @@
 package nailroad.domain.reservation.repository;
 
+import jakarta.persistence.LockModeType;
 import java.time.LocalDateTime;
 import java.util.Collection;
 import java.util.List;
@@ -9,6 +10,7 @@ import nailroad.domain.reservation.enums.ReservationStatus;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Slice;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -78,6 +80,17 @@ public interface ReservationRepository extends JpaRepository<Reservation, Long> 
 		  AND response.shop.user.id = :ownerId
 		""")
 	Optional<Reservation> findOwnerDetail(@Param("ownerId") Long ownerId, @Param("reservationId") Long reservationId);
+
+	/** 이 사장님 샵의 예약이면 잠그고 조회한다. 같은 예약을 동시에 처리해도 한 번만 반영되게 한다. */
+	@Lock(LockModeType.PESSIMISTIC_WRITE)
+	@Query("""
+		SELECT reservation
+		FROM Reservation reservation
+		WHERE reservation.id = :reservationId
+		  AND reservation.estimateSchedule.estimateResponse.shop.user.id = :ownerId
+		""")
+	Optional<Reservation> findOwnerReservationForUpdate(@Param("ownerId") Long ownerId,
+		@Param("reservationId") Long reservationId);
 
 	/** 고객의 진행 중인 예약을 조회한다. 진행 중인 상태이거나, 확정됐지만 시술 종료 시각이 지나지 않은 예약이다. */
 	@Query("""

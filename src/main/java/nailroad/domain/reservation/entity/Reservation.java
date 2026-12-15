@@ -52,6 +52,9 @@ public class Reservation extends BaseEntity {
 	@Column(name = "cancel_reason")
 	private String cancelReason;
 
+	@Column(name = "reject_reason")
+	private String rejectReason;
+
 	@Builder
 	public Reservation(
 		User user,
@@ -65,5 +68,16 @@ public class Reservation extends BaseEntity {
 		this.status = status;
 		this.startsAt = startsAt;
 		this.endsAt = endsAt;
+	}
+
+	/** 사장님이 승인해 고객의 예약금 입금을 기다린다. */
+	public void approve() {
+		this.status = ReservationStatus.DEPOSIT_PENDING;
+	}
+
+	/** 사장님이 거절한다. 사유는 선택이다. */
+	public void reject(String reason) {
+		this.status = ReservationStatus.REJECTED;
+		this.rejectReason = reason;
 	}
 }
