@@ -14,14 +14,18 @@ import nailroad.domain.reservation.code.ReservationErrorCode;
 import nailroad.domain.reservation.dto.request.ReservationCreateRequest;
 import nailroad.domain.reservation.dto.response.ReservationCreateResponse;
 import nailroad.domain.reservation.entity.Reservation;
+import nailroad.domain.reservation.entity.ReservationPayment;
 import nailroad.domain.reservation.enums.ReservationStatus;
+import nailroad.domain.reservation.repository.ReservationPaymentRepository;
 import nailroad.domain.reservation.repository.ReservationRepository;
 import nailroad.domain.shop.repository.DesignerRepository;
 import nailroad.domain.user.entity.User;
 import nailroad.domain.user.repository.UserRepository;
 import nailroad.global.exception.CustomException;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.util.StringUtils;
 
 @Service
 @RequiredArgsConstructor
@@ -31,12 +35,20 @@ public class ReservationService {
 	static final int START_TIME_STEP_MINUTES = 30;
 	/** 사장님이 견적을 보낸 뒤 고객이 그 견적으로 예약을 신청할 수 있는 기간 */
 	static final Duration PROPOSAL_VALID_DURATION = Duration.ofHours(24);
+	/** 고객이 신청한 뒤 사장님이 승인하거나 거절할 수 있는 기간. 지나면 자동 취소 대상이다. */
+	static final Duration DECISION_VALID_DURATION = Duration.ofHours(24);
+	/** 사장님이 승인한 뒤 고객의 예약금 입금이 확인되어야 하는 기간 */
+	static final Duration DEPOSIT_VALID_DURATION = Duration.ofHours(6);
 
 	private final UserRepository userRepository;
 	private final ReservationRepository reservationRepository;
+	private final ReservationPaymentRepository reservationPaymentRepository;
 	private final EstimateScheduleRepository estimateScheduleRepository;
 	private final DesignerRepository designerRepository;
 	private final Clock clock;
+
+	@Value("${app.reservation.deposit-price}")
+	private int depositPrice;
 
 	/**
 	 * 사장님이 제안한 일정 안에서 고객이 고른 시작 시간으로 예약을 신청한다.
@@ -91,11 +103,48 @@ public class ReservationService {
 		return new ReservationCreateResponse(reservation.getId());
 	}
 
+	/** 사장님이 예약을 승인한다. 예약은 입금 대기가 되고, 고객은 6시간 안에 예약금을 입금해야 한다. */
+	@Transactional
+	public void approve(Long ownerId, Long reservationId) {
+		LocalDateTime now = LocalDateTime.now(clock);
+		Reservation reservation = findRequestedForOwner(ownerId, reservationId, now);
+		reservation.approve();
+		reservationPaymentRepository.save(ReservationPayment.builder()
+			.reservation(reservation)
+			.depositPrice(depositPrice)
+			.depositDueAt(now.plus(DEPOSIT_VALID_DURATION))
+			.build());
+	}
+
+	/** 사장님이 예약을 거절한다. 사유는 선택이다. */
+	@Transactional
+	public void reject(Long ownerId, Long reservationId, String reason) {
+		Reservation reservation = findRequestedForOwner(ownerId, reservationId, LocalDateTime.now(clock));
+		reservation.reject(StringUtils.hasText(reason) ? reason.strip() : null);
+	}
+
 	private void validateStartTimeStep(LocalDateTime startsAt) {
 		if (startsAt.getMinute() % START_TIME_STEP_MINUTES != 0 || startsAt.getSecond() != 0
 			|| startsAt.getNano() != 0) {
 			throw new CustomException(ReservationErrorCode.INVALID_START_TIME);
 		}
+	}
+
+	/**
+	 * 내 샵의 예약 대기 중인 예약을 잠그고 가져온다. 같은 예약을 동시에 처리해도 한 번만 반영된다.
+	 * 신청 후 24시간이 지났거나 시술이 시작됐으면 처리할 수 없다.
+	 */
+	private Reservation findRequestedForOwner(Long ownerId, Long reservationId, LocalDateTime now) {
+		Reservation reservation = reservationRepository.findOwnerReservationForUpdate(ownerId, reservationId)
+			.orElseThrow(() -> new CustomException(ReservationErrorCode.RESERVATION_NOT_FOUND));
+		if (reservation.getStatus() != ReservationStatus.REQUESTED) {
+			throw new CustomException(ReservationErrorCode.INVALID_STATUS);
+		}
+		if (!now.isBefore(reservation.getCreatedAt().plus(DECISION_VALID_DURATION))
+			|| !now.isBefore(reservation.getStartsAt())) {
+			throw new CustomException(ReservationErrorCode.DECISION_EXPIRED);
+		}
+		return reservation;
 	}
 
 	/** 사장님이 보낸 견적(PROPOSED)이고, 보낸 지 24시간이 지나지 않았는지 확인한다. */
