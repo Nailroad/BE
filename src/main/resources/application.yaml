@@ -50,6 +50,10 @@ app:
       bank-name: ${DEPOSIT_ACCOUNT_BANK_NAME:}
       account-number: ${DEPOSIT_ACCOUNT_NUMBER:}
       account-holder: ${DEPOSIT_ACCOUNT_HOLDER:}
+  # 관리자 페이지 계정. 회원과 분리된 계정 하나이며, 비밀번호는 BCrypt로 암호화한 값을 넣는다.
+  admin:
+    login-id: ${ADMIN_LOGIN_ID:}
+    password-hash: ${ADMIN_PASSWORD_HASH:}
   jwt:
     secret: ${JWT_SECRET}
   s3:
