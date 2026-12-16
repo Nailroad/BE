@@ -175,13 +175,13 @@ class UserWithdrawalPersistenceTest {
 		assertBlocked(customer, UserErrorCode.ACTIVE_RESERVATION_EXISTS);
 	}
 
-	// 방문이 끝났거나 취소·거절된 예약만 있으면 탈퇴할 수 있고, 예약 이력은 남는지 확인한다.
+	// 시술이 끝났거나 취소·거절된 예약만 있으면 탈퇴할 수 있고, 예약 이력은 남는지 확인한다.
 	@Test
 	void allowsWithdrawalWithOnlyFinishedReservations() {
 		User customer = user(null);
 		LocalDateTime lastWeek = LocalDateTime.now().minusDays(7);
-		reservation(customer, ReservationStatus.CONFIRMED, lastWeek);
-		reservation(customer, ReservationStatus.CHANGED, lastWeek);
+		reservation(customer, ReservationStatus.COMPLETED, lastWeek);
+		reservation(customer, ReservationStatus.COMPLETED, lastWeek);
 		reservation(customer, ReservationStatus.CANCELLED, LocalDateTime.now().plusDays(1));
 		reservation(customer, ReservationStatus.CANCELLED_UNPAID, LocalDateTime.now().plusDays(1));
 		reservation(customer, ReservationStatus.REJECTED, LocalDateTime.now().plusDays(1));

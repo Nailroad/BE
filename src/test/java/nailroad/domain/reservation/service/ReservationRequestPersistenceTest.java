@@ -262,9 +262,9 @@ class ReservationRequestPersistenceTest {
 			() -> service.request(customer.getId(), request(schedule, at("13:00"))));
 	}
 
-	// 이전 예약이 거절·취소되었으면 다른 견적으로 다시 신청할 수 있는지 확인한다.
+	// 이전 예약이 거절·취소되었거나 시술이 끝났으면 다른 견적으로 다시 신청할 수 있는지 확인한다.
 	@ParameterizedTest
-	@EnumSource(value = ReservationStatus.class, names = {"REJECTED", "CANCELLED", "CANCELLED_UNPAID"})
+	@EnumSource(value = ReservationStatus.class, names = {"REJECTED", "CANCELLED", "CANCELLED_UNPAID", "COMPLETED"})
 	void allowsAfterPreviousReservationClosed(ReservationStatus status) {
 		existingReservation(customer, otherEstimateSchedule(), status, at("12:00"));
 
@@ -273,15 +273,14 @@ class ReservationRequestPersistenceTest {
 		assertEquals(2, reservations.count());
 	}
 
-	// 확정된 예약은 시술 종료 시각이 지나야 끝난 것으로 보고, 그때부터 새로 신청할 수 있는지 확인한다.
+	// 확정 예약은 시술 종료 시각이 지났어도 자동 처리로 시술 완료가 되기 전까지는 진행 중으로 보는지 확인한다.
 	@ParameterizedTest
 	@EnumSource(value = ReservationStatus.class, names = {"CONFIRMED", "CHANGED"})
-	void allowsAfterConfirmedServiceEnded(ReservationStatus status) {
+	void rejectsUntilConfirmedReservationIsCompleted(ReservationStatus status) {
 		existingReservation(customer, otherEstimateSchedule(), status, NOW.minusMinutes(DURATION_MINUTES));
 
-		service.request(customer.getId(), request(schedule, at("13:00")));
-
-		assertEquals(2, reservations.count());
+		assertRejected(ReservationErrorCode.ACTIVE_RESERVATION_EXISTS,
+			() -> service.request(customer.getId(), request(schedule, at("13:00"))));
 	}
 
 	// 다른 고객의 진행 중인 예약은 (시간이 겹치지 않으면) 신청을 막지 않는지 확인한다.
@@ -337,7 +336,7 @@ class ReservationRequestPersistenceTest {
 		List<Throwable> failures = requestConcurrently(
 			() -> service.request(customer.getId(), request(schedule, at("12:00"))),
 			() -> service.request(customer.getId(), request(otherSchedule, at("13:00").plusDays(1))),
-			answer -> doAnswer(answer).when(reservations).existsActiveByUserId(any(), any(), any(), any()));
+			answer -> doAnswer(answer).when(reservations).existsByUser_IdAndStatusIn(any(), any()));
 
 		assertEquals(1, reservations.count());
 		assertEquals(1, failures.size());

@@ -8,13 +8,14 @@ import lombok.Builder;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import nailroad.domain.estimate.entity.EstimateSchedule;
+import nailroad.domain.reservation.enums.CancelledBy;
 import nailroad.domain.reservation.enums.ReservationStatus;
 import nailroad.domain.user.entity.User;
 import nailroad.global.common.BaseEntity;
 
 @Getter
 @Entity
-@Table(name = "reservation")
+@Table(name = "reservation", indexes = @Index(name = "idx_reservation_status", columnList = "status"))
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class Reservation extends BaseEntity {
 
@@ -49,6 +50,10 @@ public class Reservation extends BaseEntity {
 	@Column(name = "cancelled_at")
 	private LocalDateTime cancelledAt;
 
+	@Enumerated(EnumType.STRING)
+	@Column(name = "cancelled_by")
+	private CancelledBy cancelledBy;
+
 	@Column(name = "cancel_reason")
 	private String cancelReason;
 
@@ -79,5 +84,19 @@ public class Reservation extends BaseEntity {
 	public void reject(String reason) {
 		this.status = ReservationStatus.REJECTED;
 		this.rejectReason = reason;
+	}
+
+	/** 예약을 취소한다. 미입금 취소는 CANCELLED_UNPAID, 그 외는 CANCELLED 상태를 넘긴다. */
+	public void cancel(ReservationStatus cancelledStatus, CancelledBy cancelledBy, String reason,
+		LocalDateTime cancelledAt) {
+		this.status = cancelledStatus;
+		this.cancelledBy = cancelledBy;
+		this.cancelReason = reason;
+		this.cancelledAt = cancelledAt;
+	}
+
+	/** 시술 종료 시각이 지난 확정 예약을 시술 완료로 바꾼다. */
+	public void complete() {
+		this.status = ReservationStatus.COMPLETED;
 	}
 }

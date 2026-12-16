@@ -3,7 +3,9 @@ package nailroad.domain.reservation.service;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.LocalDateTime;
+import java.util.List;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import nailroad.domain.auth.code.AuthErrorCode;
 import nailroad.domain.auth.exception.AuthException;
 import nailroad.domain.estimate.entity.EstimateResponse;
@@ -15,6 +17,7 @@ import nailroad.domain.reservation.dto.request.ReservationCreateRequest;
 import nailroad.domain.reservation.dto.response.ReservationCreateResponse;
 import nailroad.domain.reservation.entity.Reservation;
 import nailroad.domain.reservation.entity.ReservationPayment;
+import nailroad.domain.reservation.enums.CancelledBy;
 import nailroad.domain.reservation.enums.ReservationStatus;
 import nailroad.domain.reservation.repository.ReservationPaymentRepository;
 import nailroad.domain.reservation.repository.ReservationRepository;
@@ -27,6 +30,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class ReservationService {
@@ -39,6 +43,10 @@ public class ReservationService {
 	static final Duration DECISION_VALID_DURATION = Duration.ofHours(24);
 	/** 사장님이 승인한 뒤 고객의 예약금 입금이 확인되어야 하는 기간 */
 	static final Duration DEPOSIT_VALID_DURATION = Duration.ofHours(2);
+	/** 자동 취소할 때 화면에 보여줄 사유 */
+	static final String DECISION_EXPIRED_REASON = "샵에서 24시간 안에 예약을 승인하지 않아 자동으로 취소되었습니다.";
+	static final String DEPOSIT_EXPIRED_REASON = "입금 기한이 지나 자동으로 취소되었습니다.";
+	static final String NOT_CONFIRMED_REASON = "시술 시작 전까지 예약이 확정되지 않아 자동으로 취소되었습니다.";
 
 	private final UserRepository userRepository;
 	private final ReservationRepository reservationRepository;
@@ -81,15 +89,14 @@ public class ReservationService {
 		if (reservationRepository.existsByEstimateResponseIdAndStatus(response.getId(), ReservationStatus.REJECTED)) {
 			throw new CustomException(ReservationErrorCode.REJECTED_PROPOSAL);
 		}
-		if (reservationRepository.existsActiveByUserId(userId, ReservationStatus.IN_PROGRESS_STATUSES,
-			ReservationStatus.SCHEDULED_STATUSES, now)) {
+		if (reservationRepository.existsByUser_IdAndStatusIn(userId, ReservationStatus.ACTIVE_STATUSES)) {
 			throw new CustomException(ReservationErrorCode.ACTIVE_RESERVATION_EXISTS);
 		}
 		// 같은 디자이너의 신청도 한 번에 하나씩 처리해, 서로 다른 고객이 동시에 신청해도 겹치는 예약이 하나만 만들어지게 한다.
 		// 교착을 피하려고 잠금 순서는 항상 회원 → 디자이너로 둔다.
 		Long designerId = schedule.getDesigner().getId();
 		designerRepository.findByIdForUpdate(designerId);
-		if (reservationRepository.existsOverlappingByDesignerId(designerId, ReservationStatus.TIME_OCCUPYING_STATUSES,
+		if (reservationRepository.existsOverlappingByDesignerId(designerId, ReservationStatus.ACTIVE_STATUSES,
 			startsAt, endsAt)) {
 			throw new CustomException(ReservationErrorCode.TIME_TAKEN);
 		}
@@ -123,6 +130,36 @@ public class ReservationService {
 		Reservation reservation = findRequestedForOwner(ownerId, reservationId);
 		validateDecisionWindow(reservation, LocalDateTime.now(clock));
 		reservation.reject(StringUtils.hasText(reason) ? reason.strip() : null);
+	}
+
+	/**
+	 * 기한이 지난 예약을 자동으로 취소하고, 시술이 끝난 확정 예약을 시술 완료로 바꾼다.
+	 * 승인·입금 기한을 먼저 처리해, 두 기한이 함께 지났으면 먼저 지난 단계의 사유로 취소한다.
+	 * 사장님 처리와 겹치지 않도록 대상 예약을 잠그고 바꾼다.
+	 */
+	@Transactional
+	public void processOverdue() {
+		LocalDateTime now = LocalDateTime.now(clock);
+		int undecided = cancelBySystem(reservationRepository.findRequestedBeforeForUpdate(
+			ReservationStatus.REQUESTED, now.minus(DECISION_VALID_DURATION)),
+			ReservationStatus.CANCELLED, DECISION_EXPIRED_REASON, now);
+		int unpaid = cancelBySystem(reservationRepository.findDepositOverdueForUpdate(
+			ReservationStatus.DEPOSIT_PENDING, now), ReservationStatus.CANCELLED_UNPAID, DEPOSIT_EXPIRED_REASON, now);
+		int unconfirmed = cancelBySystem(reservationRepository.findStartedForUpdate(
+			ReservationStatus.UNCONFIRMED_STATUSES, now), ReservationStatus.CANCELLED, NOT_CONFIRMED_REASON, now);
+		List<Reservation> ended = reservationRepository.findEndedForUpdate(ReservationStatus.SCHEDULED_STATUSES, now);
+		ended.forEach(Reservation::complete);
+		if (undecided + unpaid + unconfirmed + ended.size() > 0) {
+			log.info("예약 자동 처리: 미승인 취소 {}건, 미입금 취소 {}건, 미확정 취소 {}건, 시술 완료 {}건",
+				undecided, unpaid, unconfirmed, ended.size());
+		}
+	}
+
+	/** 시스템이 사유와 함께 예약들을 취소하고, 취소한 건수를 돌려준다. */
+	private int cancelBySystem(List<Reservation> reservations, ReservationStatus cancelledStatus, String reason,
+		LocalDateTime now) {
+		reservations.forEach(reservation -> reservation.cancel(cancelledStatus, CancelledBy.SYSTEM, reason, now));
+		return reservations.size();
 	}
 
 	private void validateStartTimeStep(LocalDateTime startsAt) {
