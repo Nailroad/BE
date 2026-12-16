@@ -2,6 +2,7 @@ package nailroad.domain.reservation.repository;
 
 import java.time.LocalDateTime;
 import java.util.Collection;
+import java.util.List;
 import java.util.Optional;
 import nailroad.domain.reservation.entity.Reservation;
 import nailroad.domain.reservation.enums.ReservationStatus;
@@ -77,4 +78,58 @@ public interface ReservationRepository extends JpaRepository<Reservation, Long> 
 		  AND response.shop.user.id = :ownerId
 		""")
 	Optional<Reservation> findOwnerDetail(@Param("ownerId") Long ownerId, @Param("reservationId") Long reservationId);
+
+	/** 고객의 진행 중인 예약을 조회한다. 진행 중인 상태이거나, 확정됐지만 시술 종료 시각이 지나지 않은 예약이다. */
+	@Query("""
+		SELECT reservation
+		FROM Reservation reservation
+		JOIN FETCH reservation.estimateSchedule schedule
+		JOIN FETCH schedule.estimateResponse response
+		JOIN FETCH response.estimate
+		JOIN FETCH response.shop
+		WHERE reservation.user.id = :userId
+		  AND (reservation.status IN :inProgressStatuses
+		    OR (reservation.status IN :scheduledStatuses AND reservation.endsAt > :now))
+		ORDER BY reservation.id DESC
+		""")
+	List<Reservation> findCurrentByUserId(@Param("userId") Long userId,
+		@Param("inProgressStatuses") Collection<ReservationStatus> inProgressStatuses,
+		@Param("scheduledStatuses") Collection<ReservationStatus> scheduledStatuses,
+		@Param("now") LocalDateTime now, Pageable pageable);
+
+	/**
+	 * 고객의 지난 예약을 최근에 신청한 순서로, 커서(예약 ID)보다 먼저 신청한 것만 조회한다.
+	 * 거절·취소된 예약이거나, 확정됐고 시술 종료 시각이 지난 예약이다.
+	 */
+	@Query("""
+		SELECT reservation
+		FROM Reservation reservation
+		JOIN FETCH reservation.estimateSchedule schedule
+		JOIN FETCH schedule.estimateResponse response
+		JOIN FETCH response.estimate
+		JOIN FETCH response.shop
+		WHERE reservation.user.id = :userId
+		  AND (reservation.status IN :closedStatuses
+		    OR (reservation.status IN :scheduledStatuses AND reservation.endsAt <= :now))
+		  AND reservation.id < :cursor
+		ORDER BY reservation.id DESC
+		""")
+	Slice<Reservation> findPastPageByUserId(@Param("userId") Long userId,
+		@Param("closedStatuses") Collection<ReservationStatus> closedStatuses,
+		@Param("scheduledStatuses") Collection<ReservationStatus> scheduledStatuses,
+		@Param("now") LocalDateTime now, @Param("cursor") long cursor, Pageable pageable);
+
+	/** 이 고객의 예약이면 상세 화면에 필요한 견적·샵과 함께 조회한다. */
+	@Query("""
+		SELECT reservation
+		FROM Reservation reservation
+		JOIN FETCH reservation.estimateSchedule schedule
+		JOIN FETCH schedule.estimateResponse response
+		JOIN FETCH response.estimate
+		JOIN FETCH response.shop
+		WHERE reservation.id = :reservationId
+		  AND reservation.user.id = :userId
+		""")
+	Optional<Reservation> findCustomerDetail(@Param("userId") Long userId,
+		@Param("reservationId") Long reservationId);
 }

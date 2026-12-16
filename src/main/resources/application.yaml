@@ -44,6 +44,12 @@ app:
         api-key: ${COOLSMS_API_KEY:}
         api-secret: ${COOLSMS_API_SECRET:}
         sender: ${COOLSMS_SENDER:}
+  reservation:
+    # 고객이 예약금을 입금할 운영 계좌. 입금 대기 예약에 함께 내려준다.
+    deposit-account:
+      bank-name: ${DEPOSIT_ACCOUNT_BANK_NAME:}
+      account-number: ${DEPOSIT_ACCOUNT_NUMBER:}
+      account-holder: ${DEPOSIT_ACCOUNT_HOLDER:}
   jwt:
     secret: ${JWT_SECRET}
   s3:

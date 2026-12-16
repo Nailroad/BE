@@ -6,15 +6,22 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import nailroad.domain.reservation.dto.request.ReservationCreateRequest;
+import nailroad.domain.reservation.dto.response.CustomerReservationQueryResponse.CurrentResponse;
+import nailroad.domain.reservation.dto.response.CustomerReservationQueryResponse.DetailResponse;
+import nailroad.domain.reservation.dto.response.CustomerReservationQueryResponse.PastListResponse;
 import nailroad.domain.reservation.dto.response.ReservationCreateResponse;
+import nailroad.domain.reservation.service.CustomerReservationService;
 import nailroad.domain.reservation.service.ReservationService;
 import nailroad.domain.user.entity.User;
 import nailroad.global.response.ApiResponse;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -25,6 +32,7 @@ import org.springframework.web.bind.annotation.RestController;
 public class ReservationController {
 
 	private final ReservationService reservationService;
+	private final CustomerReservationService customerReservationService;
 
 	@PostMapping
 	@ResponseStatus(HttpStatus.CREATED)
@@ -43,5 +51,42 @@ public class ReservationController {
 		@Valid @RequestBody ReservationCreateRequest request
 	) {
 		return ApiResponse.onCreated(reservationService.request(user.getId(), request));
+	}
+
+	@GetMapping("/current")
+	@Operation(summary = "진행 중인 예약 조회", description = """
+		매칭 > 예약 탭 위쪽 카드에 보여줄 진행 중인 예약을 조회합니다. 고객은 진행 중인 예약을 하나만 가지며, 없으면 result가 null입니다.
+		확정된 예약은 시술 종료 시각이 지나면 지난 예약으로 내려갑니다.
+		입금 대기(DEPOSIT_PENDING)일 때만 예약금/입금 기한/입금 계좌(deposit)를 함께 내려줍니다.
+		""")
+	public ApiResponse<CurrentResponse> getCurrent(@Parameter(hidden = true) @AuthenticationPrincipal User user) {
+		return ApiResponse.onSuccess("진행 중인 예약을 조회했습니다.", customerReservationService.getCurrent(user.getId()));
+	}
+
+	@GetMapping("/past")
+	@Operation(summary = "지난 예약 목록 조회", description = """
+		시술이 끝난 예약(COMPLETED)과 거절/취소된 예약을 최근에 신청한 순서로 조회합니다.
+		다음 페이지는 응답의 nextCursor(마지막 예약 ID)를 cursor에 담아 요청합니다. nextCursor가 null이면 마지막 페이지입니다.
+		""")
+	public ApiResponse<PastListResponse> getPast(
+		@Parameter(hidden = true) @AuthenticationPrincipal User user,
+		@Parameter(description = "이전 응답의 nextCursor에 담긴 마지막 예약 ID. 첫 페이지는 비워 둡니다.") @RequestParam(required = false) Long cursor,
+		@Parameter(description = "한 번에 조회할 예약 수 (기본 20, 최대 100)") @RequestParam(required = false) Integer size
+	) {
+		return ApiResponse.onSuccess("지난 예약 목록을 조회했습니다.",
+			customerReservationService.getPast(user.getId(), cursor, size));
+	}
+
+	@GetMapping("/{reservationId}")
+	@Operation(summary = "예약 상세 조회", description = """
+		내 예약의 상세를 조회합니다. 다른 고객의 예약이면 찾을 수 없다고 응답합니다.
+		입금 대기(DEPOSIT_PENDING)일 때만 예약금/입금 기한/입금 계좌(deposit)를 함께 내려줍니다.
+		""")
+	public ApiResponse<DetailResponse> getDetail(
+		@Parameter(hidden = true) @AuthenticationPrincipal User user,
+		@PathVariable Long reservationId
+	) {
+		return ApiResponse.onSuccess("예약 상세를 조회했습니다.",
+			customerReservationService.getDetail(user.getId(), reservationId));
 	}
 }
