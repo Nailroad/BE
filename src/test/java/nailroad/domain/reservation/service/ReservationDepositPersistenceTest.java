@@ -56,7 +56,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
-/** 관리자의 예약금 입금 확인과 입금 대기 목록을 확인한다. */
+/** 관리자의 예약금 입금 확인과 입금 대기 목록, 사장님의 최종 확정을 확인한다. */
 @SpringJUnitConfig(ReservationDepositPersistenceTest.PersistenceConfig.class)
 @DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
 @TestPropertySource(properties = {
@@ -178,6 +178,80 @@ class ReservationDepositPersistenceTest {
 		assertEquals(false, items.getLast().earlyPartner());
 	}
 
+	// 사장님이 확정하면 예약 확정이 되고 확정 시각이 저장되는지 확인한다.
+	@Test
+	void confirmsDepositConfirmedReservation() {
+		Reservation reservation = reservation(shop, designer, ReservationStatus.DEPOSIT_CONFIRMED, STARTS_AT);
+
+		service.confirm(owner.getId(), reservation.getId());
+
+		Reservation confirmed = reload(reservation);
+		assertEquals(ReservationStatus.CONFIRMED, confirmed.getStatus());
+		assertEquals(NOW, confirmed.getConfirmedAt());
+	}
+
+	// 확정하면 같은 고객의 다른 대기·제안 견적만 닫고, 예약한 견적과 이미 끝난 견적, 다른 고객의 견적은 그대로 두는지 확인한다.
+	@Test
+	void closesCustomersOtherOpenEstimatesOnConfirm() {
+		Reservation reservation = reservation(shop, designer, ReservationStatus.DEPOSIT_CONFIRMED, STARTS_AT);
+		EstimateResponse reserved = reservation.getEstimateSchedule().getEstimateResponse();
+		EstimateResponse pending = estimateResponse(customer, EstimateResponseStatus.PENDING);
+		EstimateResponse proposed = estimateResponse(customer, EstimateResponseStatus.PROPOSED);
+		EstimateResponse declined = estimateResponse(customer, EstimateResponseStatus.DECLINED);
+		EstimateResponse othersProposal = estimateResponse(user("박서연", AccountType.CUSTOMER),
+			EstimateResponseStatus.PROPOSED);
+
+		service.confirm(owner.getId(), reservation.getId());
+
+		assertEquals(EstimateResponseStatus.PROPOSED, statusOf(reserved));
+		assertEquals(EstimateResponseStatus.AUTO_CLOSED, statusOf(pending));
+		assertEquals(EstimateResponseStatus.AUTO_CLOSED, statusOf(proposed));
+		assertEquals(EstimateResponseStatus.DECLINED, statusOf(declined));
+		assertEquals(EstimateResponseStatus.PROPOSED, statusOf(othersProposal));
+	}
+
+	// 송금 완료가 아닌 예약은 확정할 수 없고, 다른 견적도 닫지 않는지 확인한다.
+	@ParameterizedTest
+	@EnumSource(value = ReservationStatus.class, names = "DEPOSIT_CONFIRMED", mode = EnumSource.Mode.EXCLUDE)
+	void refusesToConfirmUnlessDepositConfirmed(ReservationStatus status) {
+		Reservation reservation = reservation(shop, designer, status, STARTS_AT);
+		EstimateResponse pending = estimateResponse(customer, EstimateResponseStatus.PENDING);
+
+		assertRefused(reservation, status, ReservationErrorCode.INVALID_STATUS,
+			() -> service.confirm(owner.getId(), reservation.getId()));
+		assertEquals(EstimateResponseStatus.PENDING, statusOf(pending));
+	}
+
+	// 시술 시작 시각이 되면 확정할 수 없는지 확인한다.
+	@Test
+	void refusesToConfirmOnceServiceStarts() {
+		Reservation reservation = reservation(shop, designer, ReservationStatus.DEPOSIT_CONFIRMED, NOW);
+
+		assertRefused(reservation, ReservationStatus.DEPOSIT_CONFIRMED, ReservationErrorCode.CONFIRM_EXPIRED,
+			() -> service.confirm(owner.getId(), reservation.getId()));
+	}
+
+	// 시술 시작 직전에는 확정할 수 있는지 확인한다.
+	@Test
+	void confirmsJustBeforeServiceStarts() {
+		Reservation reservation = reservation(shop, designer, ReservationStatus.DEPOSIT_CONFIRMED,
+			NOW.plusMinutes(30));
+
+		service.confirm(owner.getId(), reservation.getId());
+
+		assertEquals(ReservationStatus.CONFIRMED, reload(reservation).getStatus());
+	}
+
+	// 다른 샵의 예약은 찾을 수 없다고 응답하는지 확인한다.
+	@Test
+	void refusesToConfirmReservationOfOtherShop() {
+		User otherOwner = user("다른 사장님", AccountType.SHOP_OWNER);
+		Reservation reservation = reservation(shop, designer, ReservationStatus.DEPOSIT_CONFIRMED, STARTS_AT);
+
+		assertRefused(reservation, ReservationStatus.DEPOSIT_CONFIRMED, ReservationErrorCode.RESERVATION_NOT_FOUND,
+			() -> service.confirm(otherOwner.getId(), reservation.getId()));
+	}
+
 	/** 처리를 거부하고, 예약 상태가 바뀌지 않았는지 확인한다. */
 	private void assertRefused(Reservation reservation, ReservationStatus unchangedStatus, BaseErrorCode errorCode,
 		Executable action) {
@@ -196,6 +270,11 @@ class ReservationDepositPersistenceTest {
 			status -> entityManager.find(ReservationPayment.class, reservation.getId())));
 	}
 
+	private EstimateResponseStatus statusOf(EstimateResponse response) {
+		return Objects.requireNonNull(transactionTemplate.execute(
+			status -> entityManager.find(EstimateResponse.class, response.getId()).getStatus()));
+	}
+
 	private User user(String name, AccountType accountType) {
 		return persist(User.builder().authProvider(AuthProvider.KAKAO).providerUserId("user-" + UUID.randomUUID())
 			.name(name).accountType(accountType).build());
@@ -210,6 +289,13 @@ class ReservationDepositPersistenceTest {
 		transactionTemplate.executeWithoutResult(status -> entityManager
 			.createQuery("update Shop s set s.earlyPartner = true where s.id = :id")
 			.setParameter("id", target.getId()).executeUpdate());
+	}
+
+	/** 고객의 견적 요청과, 그 요청에 해당 상태로 응답한 다른 샵의 견적 응답을 만든다. */
+	private EstimateResponse estimateResponse(User estimateOwner, EstimateResponseStatus status) {
+		Shop otherShop = shop(user("응답 사장님", AccountType.SHOP_OWNER), "응답샵");
+		return persist(EstimateResponse.builder().estimate(estimate(estimateOwner)).shop(otherShop).status(status)
+			.build());
 	}
 
 	private Estimate estimate(User estimateOwner) {

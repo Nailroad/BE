@@ -11,6 +11,7 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Slice;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -75,6 +76,23 @@ public interface ReservationRepository extends JpaRepository<Reservation, Long> 
 	@Lock(LockModeType.PESSIMISTIC_WRITE)
 	@Query("SELECT reservation FROM Reservation reservation WHERE reservation.id = :reservationId")
 	Optional<Reservation> findByIdForUpdate(@Param("reservationId") Long reservationId);
+
+	/**
+	 * 고객의 진행 중인 견적 응답(대기·제안)을, 예약한 견적 응답만 빼고 모두 자동 종료한다.
+	 * 견적 도메인에 고객 견적 닫기 메서드가 생기면 그것으로 바꾼다.
+	 */
+	@Modifying
+	@Query("""
+		UPDATE EstimateResponse response
+		SET response.status = nailroad.domain.estimate.enums.EstimateResponseStatus.AUTO_CLOSED
+		WHERE response.status IN (nailroad.domain.estimate.enums.EstimateResponseStatus.PENDING,
+		                          nailroad.domain.estimate.enums.EstimateResponseStatus.PROPOSED)
+		  AND response.id <> :reservedResponseId
+		  AND response.estimate.id IN (
+		    SELECT estimate.id FROM Estimate estimate WHERE estimate.user.id = :userId)
+		""")
+	void closeOtherEstimateResponses(@Param("userId") Long userId,
+		@Param("reservedResponseId") Long reservedResponseId);
 
 	/** 이 사장님 샵의 예약이면 잠그고 조회한다. 같은 예약을 동시에 처리해도 한 번만 반영되게 한다. */
 	@Lock(LockModeType.PESSIMISTIC_WRITE)
