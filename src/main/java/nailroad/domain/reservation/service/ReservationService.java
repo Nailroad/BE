@@ -3,7 +3,9 @@ package nailroad.domain.reservation.service;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.LocalDateTime;
+import java.util.List;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import nailroad.domain.auth.code.AuthErrorCode;
 import nailroad.domain.auth.exception.AuthException;
 import nailroad.domain.estimate.entity.EstimateResponse;
@@ -14,15 +16,21 @@ import nailroad.domain.reservation.code.ReservationErrorCode;
 import nailroad.domain.reservation.dto.request.ReservationCreateRequest;
 import nailroad.domain.reservation.dto.response.ReservationCreateResponse;
 import nailroad.domain.reservation.entity.Reservation;
+import nailroad.domain.reservation.entity.ReservationPayment;
+import nailroad.domain.reservation.enums.CancelledBy;
 import nailroad.domain.reservation.enums.ReservationStatus;
+import nailroad.domain.reservation.repository.ReservationPaymentRepository;
 import nailroad.domain.reservation.repository.ReservationRepository;
 import nailroad.domain.shop.repository.DesignerRepository;
 import nailroad.domain.user.entity.User;
 import nailroad.domain.user.repository.UserRepository;
 import nailroad.global.exception.CustomException;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.util.StringUtils;
 
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class ReservationService {
@@ -31,12 +39,24 @@ public class ReservationService {
 	static final int START_TIME_STEP_MINUTES = 30;
 	/** 사장님이 견적을 보낸 뒤 고객이 그 견적으로 예약을 신청할 수 있는 기간 */
 	static final Duration PROPOSAL_VALID_DURATION = Duration.ofHours(24);
+	/** 고객이 신청한 뒤 사장님이 승인하거나 거절할 수 있는 기간. 지나면 자동 취소 대상이다. */
+	static final Duration DECISION_VALID_DURATION = Duration.ofHours(24);
+	/** 사장님이 승인한 뒤 고객의 예약금 입금이 확인되어야 하는 기간 */
+	static final Duration DEPOSIT_VALID_DURATION = Duration.ofHours(2);
+	/** 자동 취소할 때 화면에 보여줄 사유 */
+	static final String DECISION_EXPIRED_REASON = "샵에서 24시간 안에 예약을 승인하지 않아 자동으로 취소되었습니다.";
+	static final String DEPOSIT_EXPIRED_REASON = "입금 기한이 지나 자동으로 취소되었습니다.";
+	static final String NOT_CONFIRMED_REASON = "시술 시작 전까지 예약이 확정되지 않아 자동으로 취소되었습니다.";
 
 	private final UserRepository userRepository;
 	private final ReservationRepository reservationRepository;
+	private final ReservationPaymentRepository reservationPaymentRepository;
 	private final EstimateScheduleRepository estimateScheduleRepository;
 	private final DesignerRepository designerRepository;
 	private final Clock clock;
+
+	@Value("${app.reservation.deposit-price}")
+	private int depositPrice;
 
 	/**
 	 * 사장님이 제안한 일정 안에서 고객이 고른 시작 시간으로 예약을 신청한다.
@@ -69,15 +89,14 @@ public class ReservationService {
 		if (reservationRepository.existsByEstimateResponseIdAndStatus(response.getId(), ReservationStatus.REJECTED)) {
 			throw new CustomException(ReservationErrorCode.REJECTED_PROPOSAL);
 		}
-		if (reservationRepository.existsActiveByUserId(userId, ReservationStatus.IN_PROGRESS_STATUSES,
-			ReservationStatus.SCHEDULED_STATUSES, now)) {
+		if (reservationRepository.existsByUser_IdAndStatusIn(userId, ReservationStatus.ACTIVE_STATUSES)) {
 			throw new CustomException(ReservationErrorCode.ACTIVE_RESERVATION_EXISTS);
 		}
 		// 같은 디자이너의 신청도 한 번에 하나씩 처리해, 서로 다른 고객이 동시에 신청해도 겹치는 예약이 하나만 만들어지게 한다.
 		// 교착을 피하려고 잠금 순서는 항상 회원 → 디자이너로 둔다.
 		Long designerId = schedule.getDesigner().getId();
 		designerRepository.findByIdForUpdate(designerId);
-		if (reservationRepository.existsOverlappingByDesignerId(designerId, ReservationStatus.TIME_OCCUPYING_STATUSES,
+		if (reservationRepository.existsOverlappingByDesignerId(designerId, ReservationStatus.ACTIVE_STATUSES,
 			startsAt, endsAt)) {
 			throw new CustomException(ReservationErrorCode.TIME_TAKEN);
 		}
@@ -91,10 +110,83 @@ public class ReservationService {
 		return new ReservationCreateResponse(reservation.getId());
 	}
 
+	/** 사장님이 예약을 승인한다. 예약은 입금 대기가 되고, 고객은 2시간 안에 예약금을 입금해야 한다. */
+	@Transactional
+	public void approve(Long ownerId, Long reservationId) {
+		Reservation reservation = findRequestedForOwner(ownerId, reservationId);
+		LocalDateTime now = LocalDateTime.now(clock);
+		validateDecisionWindow(reservation, now);
+		reservation.approve();
+		reservationPaymentRepository.save(ReservationPayment.builder()
+			.reservation(reservation)
+			.depositPrice(depositPrice)
+			.depositDueAt(now.plus(DEPOSIT_VALID_DURATION))
+			.build());
+	}
+
+	/** 사장님이 예약을 거절한다. 사유는 선택이다. */
+	@Transactional
+	public void reject(Long ownerId, Long reservationId, String reason) {
+		Reservation reservation = findRequestedForOwner(ownerId, reservationId);
+		validateDecisionWindow(reservation, LocalDateTime.now(clock));
+		reservation.reject(StringUtils.hasText(reason) ? reason.strip() : null);
+	}
+
+	/**
+	 * 기한이 지난 예약을 자동으로 취소하고, 시술이 끝난 확정 예약을 시술 완료로 바꾼다.
+	 * 승인·입금 기한을 먼저 처리해, 두 기한이 함께 지났으면 먼저 지난 단계의 사유로 취소한다.
+	 * 사장님 처리와 겹치지 않도록 대상 예약을 잠그고 바꾼다.
+	 */
+	@Transactional
+	public void processOverdue() {
+		LocalDateTime now = LocalDateTime.now(clock);
+		int undecided = cancelBySystem(reservationRepository.findRequestedBeforeForUpdate(
+			ReservationStatus.REQUESTED, now.minus(DECISION_VALID_DURATION)),
+			ReservationStatus.CANCELLED, DECISION_EXPIRED_REASON, now);
+		int unpaid = cancelBySystem(reservationRepository.findDepositOverdueForUpdate(
+			ReservationStatus.DEPOSIT_PENDING, now), ReservationStatus.CANCELLED_UNPAID, DEPOSIT_EXPIRED_REASON, now);
+		int unconfirmed = cancelBySystem(reservationRepository.findStartedForUpdate(
+			ReservationStatus.UNCONFIRMED_STATUSES, now), ReservationStatus.CANCELLED, NOT_CONFIRMED_REASON, now);
+		List<Reservation> ended = reservationRepository.findEndedForUpdate(ReservationStatus.SCHEDULED_STATUSES, now);
+		ended.forEach(Reservation::complete);
+		if (undecided + unpaid + unconfirmed + ended.size() > 0) {
+			log.info("예약 자동 처리: 미승인 취소 {}건, 미입금 취소 {}건, 미확정 취소 {}건, 시술 완료 {}건",
+				undecided, unpaid, unconfirmed, ended.size());
+		}
+	}
+
+	/** 시스템이 사유와 함께 예약들을 취소하고, 취소한 건수를 돌려준다. */
+	private int cancelBySystem(List<Reservation> reservations, ReservationStatus cancelledStatus, String reason,
+		LocalDateTime now) {
+		reservations.forEach(reservation -> reservation.cancel(cancelledStatus, CancelledBy.SYSTEM, reason, now));
+		return reservations.size();
+	}
+
 	private void validateStartTimeStep(LocalDateTime startsAt) {
 		if (startsAt.getMinute() % START_TIME_STEP_MINUTES != 0 || startsAt.getSecond() != 0
 			|| startsAt.getNano() != 0) {
 			throw new CustomException(ReservationErrorCode.INVALID_START_TIME);
+		}
+	}
+
+	/** 내 샵의 예약 대기 중인 예약을 잠그고 가져온다. 같은 예약을 동시에 처리해도 한 번만 반영된다. */
+	private Reservation findRequestedForOwner(Long ownerId, Long reservationId) {
+		Reservation reservation = reservationRepository.findOwnerReservationForUpdate(ownerId, reservationId)
+			.orElseThrow(() -> new CustomException(ReservationErrorCode.RESERVATION_NOT_FOUND));
+		if (reservation.getStatus() != ReservationStatus.REQUESTED) {
+			throw new CustomException(ReservationErrorCode.INVALID_STATUS);
+		}
+		return reservation;
+	}
+
+	/**
+	 * 신청 후 24시간이 지났거나 시술이 시작됐으면 처리할 수 없다.
+	 * 잠금을 기다리는 동안 기한이 지날 수 있으므로, now는 잠금을 얻은 뒤에 읽은 시각이어야 한다.
+	 */
+	private void validateDecisionWindow(Reservation reservation, LocalDateTime now) {
+		if (!now.isBefore(reservation.getCreatedAt().plus(DECISION_VALID_DURATION))
+			|| !now.isBefore(reservation.getStartsAt())) {
+			throw new CustomException(ReservationErrorCode.DECISION_EXPIRED);
 		}
 	}
 

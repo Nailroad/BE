@@ -1,9 +1,7 @@
 package nailroad.domain.reservation.service;
 
 import jakarta.persistence.EntityManager;
-import java.time.Clock;
 import java.time.LocalDateTime;
-import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -23,7 +21,6 @@ import nailroad.domain.reservation.code.ReservationErrorCode;
 import nailroad.domain.reservation.dto.response.CustomerReservationQueryResponse.CurrentResponse;
 import nailroad.domain.reservation.dto.response.CustomerReservationQueryResponse.Deposit;
 import nailroad.domain.reservation.dto.response.CustomerReservationQueryResponse.DetailResponse;
-import nailroad.domain.reservation.dto.response.CustomerReservationQueryResponse.DisplayStatus;
 import nailroad.domain.reservation.dto.response.CustomerReservationQueryResponse.PastListResponse;
 import nailroad.domain.reservation.entity.Reservation;
 import nailroad.domain.reservation.entity.ReservationPayment;
@@ -80,7 +77,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class CustomerReservationQueryPersistenceTest {
 
 	private static final String CDN = "https://cdn.nailroad.test";
-	private static final ZoneId SEOUL = ZoneId.of("Asia/Seoul");
 	/** 지금: 12월 12일 14:00 */
 	private static final LocalDateTime NOW = LocalDateTime.of(2026, 12, 12, 14, 0);
 	/** 아직 시술 전인 예약의 시작 시각 */
@@ -91,12 +87,10 @@ class CustomerReservationQueryPersistenceTest {
 	private static final int PRICE = 68_000;
 	private static final LocalDateTime DEPOSIT_DUE_AT = NOW.plusHours(6);
 	private static final Deposit DEPOSIT = new Deposit(20_000, DEPOSIT_DUE_AT, "국민은행", "123-456-789012", "네일로드");
-	/** 시술 시각과 상관없이 지난 예약으로 가는 상태 */
-	private static final Set<ReservationStatus> CLOSED = Set.of(ReservationStatus.REJECTED,
-		ReservationStatus.CANCELLED, ReservationStatus.CANCELLED_UNPAID);
-	/** 시술 종료 시각이 지나면 지난 예약(COMPLETED)으로 가는 상태 */
-	private static final Set<ReservationStatus> SCHEDULED = Set.of(ReservationStatus.CONFIRMED,
-		ReservationStatus.CHANGED);
+	/** 진행 중인 예약으로 나오는 상태. 나머지(거절·취소·시술 완료)는 지난 예약으로 나온다. */
+	private static final Set<ReservationStatus> ACTIVE = Set.of(ReservationStatus.REQUESTED,
+		ReservationStatus.DEPOSIT_PENDING, ReservationStatus.DEPOSIT_CONFIRMED, ReservationStatus.CHANGE_REQUESTED,
+		ReservationStatus.CONFIRMED, ReservationStatus.CHANGED);
 
 	@DynamicPropertySource
 	static void isolateTestSchema(DynamicPropertyRegistry registry) {
@@ -139,7 +133,7 @@ class CustomerReservationQueryPersistenceTest {
 		CurrentResponse current = service.getCurrent(customer.getId());
 
 		assertEquals(reservation.getId(), current.reservationId());
-		assertEquals(DisplayStatus.REQUESTED, current.status());
+		assertEquals(ReservationStatus.REQUESTED, current.status());
 		assertEquals("손샘물", current.shopName());
 		assertEquals(CDN + "/estimates/nail.jpg", current.imageUrl());
 		assertEquals(UPCOMING, current.startsAt());
@@ -175,27 +169,24 @@ class CustomerReservationQueryPersistenceTest {
 		assertNull(service.getDetail(customer.getId(), reservation.getId()).deposit());
 	}
 
-	// 모든 예약은 진행 중 예약과 지난 예약 중 한 곳에만 나오는지 확인한다.
-	// 거절·취소는 바로 지난 예약이 되고, 확정 예약은 시술 종료 시각이 지나야 COMPLETED로 지난 예약이 된다.
+	// 모든 예약은 상태에 따라 진행 중 예약과 지난 예약 중 한 곳에만 나오는지 확인한다.
+	// 시술 시각은 보지 않는다. 시술이 끝난 확정 예약은 자동 처리로 COMPLETED가 된 뒤 지난 예약으로 간다.
 	@ParameterizedTest
 	@MethodSource("everyStatusBeforeAndAfterVisit")
 	void placesEveryReservationInCurrentOrPast(ReservationStatus status, LocalDateTime startsAt) {
 		Reservation reservation = reservation(customer, status, startsAt);
-		boolean ended = startsAt.equals(ENDED);
 
 		CurrentResponse current = service.getCurrent(customer.getId());
 		PastListResponse past = service.getPast(customer.getId(), null, null);
 
-		if (CLOSED.contains(status) || (ended && SCHEDULED.contains(status))) {
+		if (ACTIVE.contains(status)) {
+			assertEquals(reservation.getId(), current.reservationId());
+			assertEquals(status, current.status());
+			assertTrue(past.items().isEmpty());
+		} else {
 			assertNull(current);
 			assertEquals(List.of(reservation.getId()), ids(past));
-			DisplayStatus expected = SCHEDULED.contains(status)
-				? DisplayStatus.COMPLETED : DisplayStatus.valueOf(status.name());
-			assertEquals(expected, past.items().getFirst().status());
-		} else {
-			assertEquals(reservation.getId(), current.reservationId());
-			assertEquals(DisplayStatus.valueOf(status.name()), current.status());
-			assertTrue(past.items().isEmpty());
+			assertEquals(status, past.items().getFirst().status());
 		}
 	}
 
@@ -204,20 +195,10 @@ class CustomerReservationQueryPersistenceTest {
 			.flatMap(status -> Stream.of(Arguments.of(status, UPCOMING), Arguments.of(status, ENDED)));
 	}
 
-	// 확정 예약은 시술 종료 시각이 지금과 같아지는 순간 지난 예약이 되는지 확인한다.
-	@Test
-	void completesConfirmedReservationAtEndTime() {
-		Reservation reservation = reservation(customer, ReservationStatus.CONFIRMED,
-			NOW.minusMinutes(DURATION_MINUTES));
-
-		assertNull(service.getCurrent(customer.getId()));
-		assertEquals(List.of(reservation.getId()), ids(service.getPast(customer.getId(), null, null)));
-	}
-
 	// 지난 예약을 최근에 신청한 순서로, 목록 항목의 값과 함께 받는지 확인한다.
 	@Test
 	void listsPastReservationsNewestFirst() {
-		Reservation first = reservation(customer, ReservationStatus.CONFIRMED, ENDED);
+		Reservation first = reservation(customer, ReservationStatus.COMPLETED, ENDED);
 		Reservation second = reservation(customer, ReservationStatus.CANCELLED, UPCOMING);
 		Reservation third = reservation(customer, ReservationStatus.REJECTED, ENDED);
 		reservation(user("박지우", AccountType.CUSTOMER), ReservationStatus.CANCELLED, ENDED);
@@ -226,7 +207,7 @@ class CustomerReservationQueryPersistenceTest {
 
 		assertEquals(List.of(third.getId(), second.getId(), first.getId()), ids(past));
 		PastListResponse.Item completed = past.items().getLast();
-		assertEquals(DisplayStatus.COMPLETED, completed.status());
+		assertEquals(ReservationStatus.COMPLETED, completed.status());
 		assertEquals("손샘물", completed.shopName());
 		assertEquals("서울특별시 서대문구 이대로 21", completed.shopAddress());
 		assertEquals(CDN + "/estimates/nail.jpg", completed.imageUrl());
@@ -281,12 +262,12 @@ class CustomerReservationQueryPersistenceTest {
 	// 상세에서 시술 정보, 샵 이름, 예약 시각, 소요 시간, 상태를 모두 받는지 확인한다.
 	@Test
 	void returnsDetailOfOwnReservation() {
-		Reservation reservation = reservation(customer, ReservationStatus.CONFIRMED, ENDED);
+		Reservation reservation = reservation(customer, ReservationStatus.COMPLETED, ENDED);
 
 		DetailResponse detail = service.getDetail(customer.getId(), reservation.getId());
 
 		assertEquals(reservation.getId(), detail.reservationId());
-		assertEquals(DisplayStatus.COMPLETED, detail.status());
+		assertEquals(ReservationStatus.COMPLETED, detail.status());
 		assertEquals("손샘물", detail.shopName());
 		assertEquals(CDN + "/estimates/nail.jpg", detail.imageUrl());
 		assertEquals(false, detail.extensionRequired());
@@ -368,11 +349,6 @@ class CustomerReservationQueryPersistenceTest {
 		@Bean
 		CloudFrontImageUrlService cloudFrontImageUrlService() {
 			return new CloudFrontImageUrlService(CDN);
-		}
-
-		@Bean
-		Clock clock() {
-			return Clock.fixed(NOW.atZone(SEOUL).toInstant(), SEOUL);
 		}
 	}
 }

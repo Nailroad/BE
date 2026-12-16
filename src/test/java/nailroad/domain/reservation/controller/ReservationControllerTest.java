@@ -9,9 +9,9 @@ import nailroad.domain.reservation.dto.request.ReservationCreateRequest;
 import nailroad.domain.reservation.dto.response.CustomerReservationQueryResponse.CurrentResponse;
 import nailroad.domain.reservation.dto.response.CustomerReservationQueryResponse.Deposit;
 import nailroad.domain.reservation.dto.response.CustomerReservationQueryResponse.DetailResponse;
-import nailroad.domain.reservation.dto.response.CustomerReservationQueryResponse.DisplayStatus;
 import nailroad.domain.reservation.dto.response.CustomerReservationQueryResponse.PastListResponse;
 import nailroad.domain.reservation.dto.response.ReservationCreateResponse;
+import nailroad.domain.reservation.enums.ReservationStatus;
 import nailroad.domain.reservation.service.CustomerReservationService;
 import nailroad.domain.reservation.service.ReservationService;
 import nailroad.domain.user.entity.User;
@@ -122,7 +122,7 @@ class ReservationControllerTest {
 	@Test
 	void getsCurrentReservation() throws Exception {
 		when(customerReservationService.getCurrent(7L)).thenReturn(new CurrentResponse(11L,
-			DisplayStatus.DEPOSIT_PENDING, "손샘물", IMAGE_URL, STARTS_AT, 75,
+			ReservationStatus.DEPOSIT_PENDING, "손샘물", IMAGE_URL, STARTS_AT, 75,
 			new Deposit(20_000, LocalDateTime.of(2026, 12, 12, 20, 0), "국민은행", "123-456-789012", "네일로드")));
 
 		mockMvc.perform(get("/api/v1/reservations/current"))
@@ -147,7 +147,7 @@ class ReservationControllerTest {
 	@Test
 	void getsPastReservations() throws Exception {
 		when(customerReservationService.getPast(7L, 15L, 2)).thenReturn(new PastListResponse(List.of(
-			new PastListResponse.Item(11L, DisplayStatus.COMPLETED, "손샘물", "서울특별시 서대문구 이대로 21", IMAGE_URL,
+			new PastListResponse.Item(11L, ReservationStatus.COMPLETED, "손샘물", "서울특별시 서대문구 이대로 21", IMAGE_URL,
 				STARTS_AT, 68_000)), 2, true, 11L));
 
 		mockMvc.perform(get("/api/v1/reservations/past").param("cursor", "15").param("size", "2"))
@@ -163,7 +163,7 @@ class ReservationControllerTest {
 	@Test
 	void getsReservationDetail() throws Exception {
 		when(customerReservationService.getDetail(7L, 11L)).thenReturn(new DetailResponse(11L,
-			DisplayStatus.REQUESTED, "손샘물", IMAGE_URL, true, RemovalType.SAME_SALON, "짧게 해주세요.", STARTS_AT, 75,
+			ReservationStatus.REQUESTED, "손샘물", IMAGE_URL, true, RemovalType.SAME_SALON, "짧게 해주세요.", STARTS_AT, 75,
 			null));
 
 		mockMvc.perform(get("/api/v1/reservations/11"))

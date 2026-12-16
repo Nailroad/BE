@@ -12,6 +12,7 @@ import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
 import jakarta.persistence.UniqueConstraint;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import lombok.AccessLevel;
 import lombok.Builder;
@@ -58,10 +59,41 @@ public class EstimateResponse {
 	@Column(name = "duration_times")
 	private Integer durationTimes;
 
+	/**
+	 * 이 응답이 활성(진행 중)으로 남는 마지막 시각. 샵당 활성 요청 수는 이 시각으로 센다.
+	 * PENDING: 요청 만료 시각(estimate.expiresAt)과 같다.
+	 * PROPOSED: 사장님이 답변한 뒤 고객이 고를 수 있는 시각(답변 후 24시간, 마지막 희망 날짜 00:00 중 빠른 쪽).
+	 */
+	@Column(name = "expires_at")
+	private LocalDateTime expiresAt;
+
+	/** 사장님 견적서는 답변 후 24시간 안에 고객이 고르지 않으면 만료된다. */
+	public static final long PROPOSAL_VALID_HOURS = 24;
+
 	@Builder
-	public EstimateResponse(Estimate estimate, Shop shop, EstimateResponseStatus status) {
+	public EstimateResponse(Estimate estimate, Shop shop, EstimateResponseStatus status, LocalDateTime expiresAt) {
 		this.estimate = estimate;
 		this.shop = shop;
 		this.status = status;
+		this.expiresAt = expiresAt;
+	}
+
+	/**
+	 * 사장님이 견적서를 보낸다. 만료 시각은 답변 후 24시간과 마지막 희망 날짜 00:00 중 빠른 시각이다.
+	 * 시술일 당일 00:00이 되면 고를 수 있는 날짜가 남지 않기 때문이다.
+	 */
+	public void propose(int price, Integer durationTimes, String shopNote, LocalDateTime now) {
+		if (status != EstimateResponseStatus.PENDING) {
+			throw new IllegalStateException("대기 중인 견적 요청에만 견적서를 보낼 수 있습니다.");
+		}
+		LocalDateTime lastSelectableMoment = estimate.getPreferredSlots().stream()
+			.map(PreferredSlot::date).max(LocalDate::compareTo).orElseThrow().atStartOfDay();
+		LocalDateTime validUntil = now.plusHours(PROPOSAL_VALID_HOURS);
+		this.status = EstimateResponseStatus.PROPOSED;
+		this.price = price;
+		this.durationTimes = durationTimes;
+		this.shopNote = shopNote;
+		this.respondedAt = now;
+		this.expiresAt = validUntil.isBefore(lastSelectableMoment) ? validUntil : lastSelectableMoment;
 	}
 }

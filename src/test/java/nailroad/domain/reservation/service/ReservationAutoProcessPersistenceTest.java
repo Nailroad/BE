@@ -1,0 +1,254 @@
+package nailroad.domain.reservation.service;
+
+import jakarta.persistence.EntityManager;
+import java.time.Clock;
+import java.time.LocalDateTime;
+import java.time.ZoneId;
+import java.util.List;
+import java.util.Objects;
+import java.util.UUID;
+import nailroad.domain.design.entity.Design;
+import nailroad.domain.estimate.entity.Estimate;
+import nailroad.domain.estimate.entity.EstimateResponse;
+import nailroad.domain.estimate.entity.EstimateSchedule;
+import nailroad.domain.estimate.enums.EstimateRequestType;
+import nailroad.domain.estimate.enums.EstimateResponseStatus;
+import nailroad.domain.estimate.enums.RemovalType;
+import nailroad.domain.estimate.repository.EstimateScheduleRepository;
+import nailroad.domain.reservation.entity.Reservation;
+import nailroad.domain.reservation.entity.ReservationPayment;
+import nailroad.domain.reservation.enums.CancelledBy;
+import nailroad.domain.reservation.enums.ReservationStatus;
+import nailroad.domain.reservation.repository.ReservationRepository;
+import nailroad.domain.shop.entity.Designer;
+import nailroad.domain.shop.entity.Shop;
+import nailroad.domain.shop.enums.ShopApprovalStatus;
+import nailroad.domain.shop.repository.DesignerRepository;
+import nailroad.domain.user.entity.User;
+import nailroad.domain.user.enums.AccountType;
+import nailroad.domain.user.enums.AuthProvider;
+import nailroad.domain.user.repository.UserRepository;
+import nailroad.global.config.JpaAuditingConfig;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.autoconfigure.EnableAutoConfiguration;
+import org.springframework.boot.persistence.autoconfigure.EntityScan;
+import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Import;
+import org.springframework.data.jpa.repository.config.EnableJpaRepositories;
+import org.springframework.test.annotation.DirtiesContext;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.context.TestPropertySource;
+import org.springframework.test.context.junit.jupiter.SpringJUnitConfig;
+import org.springframework.transaction.support.TransactionTemplate;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
+
+@SpringJUnitConfig(ReservationAutoProcessPersistenceTest.PersistenceConfig.class)
+@DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
+@TestPropertySource(properties = {
+	"spring.datasource.url=${DB_URL}",
+	"spring.datasource.username=${DB_USERNAME}",
+	"spring.datasource.password=${DB_PASSWORD}",
+	"spring.jpa.hibernate.ddl-auto=create-drop",
+	"spring.jpa.properties.jakarta.persistence.create-database-schemas=true",
+	"app.reservation.deposit-price=20000"
+})
+class ReservationAutoProcessPersistenceTest {
+
+	private static final LocalDateTime NOW = LocalDateTime.of(2026, 12, 12, 14, 0);
+	/** 아직 시술 전인 예약의 시작 시각 */
+	private static final LocalDateTime UPCOMING = NOW.plusDays(1);
+	private static final int DURATION_MINUTES = 90;
+
+	@DynamicPropertySource
+	static void isolateTestSchema(DynamicPropertyRegistry registry) {
+		String schema = "reservation_auto_process_test_" + UUID.randomUUID().toString().replace("-", "");
+		registry.add("spring.jpa.properties.hibernate.default_schema", () -> schema);
+	}
+
+	@Autowired
+	private ReservationService service;
+	@Autowired
+	private EntityManager entityManager;
+	@Autowired
+	private TransactionTemplate transactionTemplate;
+
+	private User customer;
+	private Shop shop;
+	private Designer designer;
+
+	@BeforeEach
+	void setUp() {
+		customer = persist(User.builder().authProvider(AuthProvider.KAKAO).providerUserId("customer")
+			.name("김민지").accountType(AccountType.CUSTOMER).build());
+		User owner = persist(User.builder().authProvider(AuthProvider.KAKAO).providerUserId("owner")
+			.name("사장님").accountType(AccountType.SHOP_OWNER).build());
+		shop = persist(Shop.builder().user(owner).shopName("손샘물").shopAddress("서울특별시 서대문구 이대로 21")
+			.approvalStatus(ShopApprovalStatus.APPROVED).build());
+		designer = persist(Designer.builder().shop(shop).name("수연").build());
+	}
+
+	@AfterEach
+	void cleanUp() {
+		transactionTemplate.executeWithoutResult(status -> List.of("ReservationPayment", "Reservation",
+				"EstimateSchedule", "EstimateResponse", "Estimate", "Designer", "Shop", "User")
+			.forEach(entity -> entityManager.createQuery("delete from " + entity).executeUpdate()));
+	}
+
+	// 신청 후 24시간이 되는 순간 사장님이 처리하지 않은 예약은 시스템이 취소하고, 직전인 예약은 그대로 두는지 확인한다.
+	@Test
+	void cancelsRequestNotDecidedWithinTwentyFourHours() {
+		Reservation expired = reservation(ReservationStatus.REQUESTED, NOW.minusHours(24), UPCOMING);
+		Reservation waiting = reservation(ReservationStatus.REQUESTED, NOW.minusHours(24).plusMinutes(1), UPCOMING);
+
+		service.processOverdue();
+
+		assertCancelled(expired, ReservationStatus.CANCELLED, ReservationService.DECISION_EXPIRED_REASON);
+		assertUnchanged(waiting, ReservationStatus.REQUESTED);
+	}
+
+	// 입금 기한이 되는 순간 입금 확인이 안 된 예약은 미입금 취소하고, 기한 전인 예약은 그대로 두는지 확인한다.
+	@Test
+	void cancelsUnpaidReservationAtDepositDue() {
+		Reservation unpaid = reservation(ReservationStatus.DEPOSIT_PENDING, NOW.minusHours(3), UPCOMING);
+		payment(unpaid, NOW);
+		Reservation waiting = reservation(ReservationStatus.DEPOSIT_PENDING, NOW.minusHours(1), UPCOMING);
+		payment(waiting, NOW.plusMinutes(1));
+
+		service.processOverdue();
+
+		assertCancelled(unpaid, ReservationStatus.CANCELLED_UNPAID, ReservationService.DEPOSIT_EXPIRED_REASON);
+		assertUnchanged(waiting, ReservationStatus.DEPOSIT_PENDING);
+	}
+
+	// 시술 시작 시각까지 확정되지 않은 예약은 각 단계의 기한이 남아 있어도 취소하는지 확인한다.
+	@ParameterizedTest
+	@EnumSource(value = ReservationStatus.class, names = {"REQUESTED", "DEPOSIT_PENDING", "DEPOSIT_CONFIRMED"})
+	void cancelsUnconfirmedReservationAtServiceStart(ReservationStatus status) {
+		Reservation started = reservation(status, NOW.minusHours(1), NOW);
+		payment(started, NOW.plusHours(1));
+		Reservation upcoming = reservation(status, NOW.minusHours(1), NOW.plusMinutes(1));
+		payment(upcoming, NOW.plusHours(1));
+
+		service.processOverdue();
+
+		assertCancelled(started, ReservationStatus.CANCELLED, ReservationService.NOT_CONFIRMED_REASON);
+		assertUnchanged(upcoming, status);
+	}
+
+	// 신청 후 24시간도 지나고 시술도 시작된 예약은 먼저 지난 기한인 미승인 사유로 취소하는지 확인한다.
+	@Test
+	void cancelsWithDecisionReasonWhenBothDeadlinesPassed() {
+		Reservation reservation = reservation(ReservationStatus.REQUESTED, NOW.minusHours(25), NOW.minusHours(1));
+
+		service.processOverdue();
+
+		assertCancelled(reservation, ReservationStatus.CANCELLED, ReservationService.DECISION_EXPIRED_REASON);
+	}
+
+	// 확정 예약은 시술 종료 시각이 되는 순간 시술 완료가 되고, 끝나기 전인 예약은 그대로 두는지 확인한다.
+	@ParameterizedTest
+	@EnumSource(value = ReservationStatus.class, names = {"CONFIRMED", "CHANGED"})
+	void completesConfirmedReservationAtEndTime(ReservationStatus status) {
+		Reservation ended = reservation(status, NOW.minusDays(3), NOW.minusMinutes(DURATION_MINUTES));
+		Reservation inService = reservation(status, NOW.minusDays(3), NOW.minusMinutes(DURATION_MINUTES - 1));
+
+		service.processOverdue();
+
+		assertUnchanged(ended, ReservationStatus.COMPLETED);
+		assertUnchanged(inService, status);
+	}
+
+	// 이미 끝난 예약은 날짜가 지났어도 다시 처리하지 않는지 확인한다.
+	@ParameterizedTest
+	@EnumSource(value = ReservationStatus.class, names = {"REJECTED", "CANCELLED", "CANCELLED_UNPAID", "COMPLETED"})
+	void leavesClosedReservationUntouched(ReservationStatus status) {
+		Reservation reservation = reservation(status, NOW.minusDays(3), NOW.minusDays(1));
+
+		service.processOverdue();
+
+		assertUnchanged(reservation, status);
+	}
+
+	private void assertCancelled(Reservation reservation, ReservationStatus status, String reason) {
+		Reservation cancelled = reload(reservation);
+		assertEquals(status, cancelled.getStatus());
+		assertEquals(CancelledBy.SYSTEM, cancelled.getCancelledBy());
+		assertEquals(reason, cancelled.getCancelReason());
+		assertEquals(NOW, cancelled.getCancelledAt());
+	}
+
+	/** 상태가 기대한 값이고, 취소 정보는 비어 있는지 확인한다. */
+	private void assertUnchanged(Reservation reservation, ReservationStatus status) {
+		Reservation reloaded = reload(reservation);
+		assertEquals(status, reloaded.getStatus());
+		assertNull(reloaded.getCancelledBy());
+		assertNull(reloaded.getCancelledAt());
+	}
+
+	private Reservation reload(Reservation reservation) {
+		return Objects.requireNonNull(transactionTemplate.execute(
+			status -> entityManager.find(Reservation.class, reservation.getId())));
+	}
+
+	/**
+	 * 견적 응답 작성 API가 아직 없어 소요 시간은 쿼리로 넣는다.
+	 * 신청 시각(createdAt)은 저장 시점의 실제 시각이 들어가므로, 고정한 지금 시각 기준으로 쿼리로 다시 정한다.
+	 */
+	private Reservation reservation(ReservationStatus status, LocalDateTime requestedAt, LocalDateTime startsAt) {
+		Estimate estimate = persist(Estimate.builder().user(customer).estimateImageUrl("estimates/nail.jpg")
+			.requestType(EstimateRequestType.SINGLE).preferredSlots(List.of()).expiresAt(requestedAt.plusHours(24))
+			.extensionRequired(false).removalType(RemovalType.NONE).customerRequest("참고사항").build());
+		EstimateResponse response = persist(EstimateResponse.builder().estimate(estimate).shop(shop)
+			.status(EstimateResponseStatus.PENDING).build());
+		transactionTemplate.executeWithoutResult(tx -> entityManager.createQuery("""
+				update EstimateResponse r
+				set r.status = :status, r.price = 68000, r.durationTimes = :duration
+				where r.id = :id
+				""").setParameter("status", EstimateResponseStatus.PROPOSED).setParameter("duration", DURATION_MINUTES)
+			.setParameter("id", response.getId()).executeUpdate());
+		EstimateSchedule schedule = persist(EstimateSchedule.builder().estimateResponse(response)
+			.designer(designer).startsAt(startsAt).endsAt(startsAt.plusHours(3)).build());
+		Reservation reservation = persist(Reservation.builder().user(customer).estimateSchedule(schedule)
+			.status(status).startsAt(startsAt).endsAt(startsAt.plusMinutes(DURATION_MINUTES)).build());
+		transactionTemplate.executeWithoutResult(tx -> entityManager
+			.createQuery("update Reservation r set r.createdAt = :requestedAt where r.id = :id")
+			.setParameter("requestedAt", requestedAt).setParameter("id", reservation.getId()).executeUpdate());
+		return reservation;
+	}
+
+	private void payment(Reservation reservation, LocalDateTime depositDueAt) {
+		transactionTemplate.executeWithoutResult(status -> entityManager.persist(ReservationPayment.builder()
+			.reservation(entityManager.find(Reservation.class, reservation.getId()))
+			.depositPrice(20_000).depositDueAt(depositDueAt).build()));
+	}
+
+	private <T> T persist(T entity) {
+		return Objects.requireNonNull(transactionTemplate.execute(status -> {
+			entityManager.persist(entity);
+			return entity;
+		}));
+	}
+
+	@TestConfiguration(proxyBeanMethods = false)
+	@EnableAutoConfiguration
+	@EntityScan(basePackageClasses = {Reservation.class, Estimate.class, Shop.class, User.class, Design.class})
+	@EnableJpaRepositories(basePackageClasses = {ReservationRepository.class, EstimateScheduleRepository.class,
+		DesignerRepository.class, UserRepository.class})
+	@Import({ReservationService.class, JpaAuditingConfig.class})
+	static class PersistenceConfig {
+
+		@Bean
+		Clock clock() {
+			return Clock.fixed(NOW.atZone(ZoneId.of("Asia/Seoul")).toInstant(), ZoneId.of("Asia/Seoul"));
+		}
+	}
+}

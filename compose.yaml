@@ -40,6 +40,9 @@ services:
       AUTH_SUCCESS_REDIRECT: ${AUTH_SUCCESS_REDIRECT:-/api/v1/auth/login-complete}
       AUTH_FAILURE_REDIRECT: ${AUTH_FAILURE_REDIRECT:-/api/v1/auth/login-failed}
       PHONE_VERIFICATION_MODE: ${PHONE_VERIFICATION_MODE:-disabled}
+      DEPOSIT_ACCOUNT_BANK_NAME: ${DEPOSIT_ACCOUNT_BANK_NAME:-}
+      DEPOSIT_ACCOUNT_NUMBER: ${DEPOSIT_ACCOUNT_NUMBER:-}
+      DEPOSIT_ACCOUNT_HOLDER: ${DEPOSIT_ACCOUNT_HOLDER:-}
     healthcheck:
       test: ["CMD", "wget", "-q", "-T", "3", "-O", "/dev/null", "http://127.0.0.1:8080/actuator/health"]
       interval: 5s
