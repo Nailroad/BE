@@ -8,13 +8,14 @@ import lombok.Builder;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import nailroad.domain.estimate.entity.EstimateSchedule;
+import nailroad.domain.reservation.enums.CancelledBy;
 import nailroad.domain.reservation.enums.ReservationStatus;
 import nailroad.domain.user.entity.User;
 import nailroad.global.common.BaseEntity;
 
 @Getter
 @Entity
-@Table(name = "reservation")
+@Table(name = "reservation", indexes = @Index(name = "idx_reservation_status", columnList = "status"))
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class Reservation extends BaseEntity {
 
@@ -48,6 +49,10 @@ public class Reservation extends BaseEntity {
 
 	@Column(name = "cancelled_at")
 	private LocalDateTime cancelledAt;
+
+	@Enumerated(EnumType.STRING)
+	@Column(name = "cancelled_by")
+	private CancelledBy cancelledBy;
 
 	@Column(name = "cancel_reason")
 	private String cancelReason;
