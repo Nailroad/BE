@@ -1,15 +1,18 @@
 package nailroad.domain.estimate.service;
 
-import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.time.ZoneId;
+import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
+import java.util.function.Function;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 import nailroad.domain.design.code.DesignErrorCode;
 import nailroad.domain.design.entity.Design;
 import nailroad.domain.design.repository.DesignRepository;
@@ -45,10 +48,7 @@ public class EstimateService {
 	/** 고객당 하루(한국 시간 00:00 기준) 신규 요청 수 */
 	private static final int DAILY_REQUEST_LIMIT = 5;
 	/** 같은 고객이 같은 샵에 동시에 가질 수 있는 활성 요청 수 */
-	private static final int ACTIVE_REQUESTS_PER_SHOP_LIMIT = 2;
-	private static final Set<Integer> ALLOWED_RADIUS_KM = Set.of(1, 3, 5);
-	/** 위도 1도의 거리(km). 실제(약 111.32)보다 조금 작게 잡아 사각형이 반경보다 작아지지 않게 한다. */
-	private static final double KM_PER_DEGREE = 111.0;
+	static final int ACTIVE_REQUESTS_PER_SHOP_LIMIT = 2;
 
 	private final EstimateRepository estimateRepository;
 	private final EstimateResponseRepository estimateResponseRepository;
@@ -77,6 +77,7 @@ public class EstimateService {
 		LocalDateTime now = LocalDateTime.now(clock);
 		validateSlots(request.preferredSlots(), now.toLocalDate());
 		Design design = findDesign(request);
+		validateDesignShop(design, request);
 		String imageKey = design != null ? design.getDesignImageUrl() : validateUploadedKey(userId, request.imageKey());
 
 		checkDailyLimit(userId, now);
@@ -89,7 +90,8 @@ public class EstimateService {
 		Estimate estimate = estimateRepository.save(toEstimate(user, design, imageKey, request, now));
 		estimateResponseRepository.saveAll(targets.stream()
 			.map(shop -> EstimateResponse.builder()
-				.estimate(estimate).shop(shop).status(EstimateResponseStatus.PENDING).build())
+				.estimate(estimate).shop(shop).status(EstimateResponseStatus.PENDING)
+				.expiresAt(estimate.getExpiresAt()).build())
 			.toList());
 		return new EstimateCreateResponse(estimate.getId(), estimate.getExpiresAt(), targets.size());
 	}
@@ -109,37 +111,41 @@ public class EstimateService {
 	}
 
 	/**
-	 * 여러 샵: 반경 안의 영업 중인 샵 중에서
-	 * 일정 하나라도 영업시간과 겹치고, 이 고객의 활성 요청이 2건 미만인 샵에 보낸다.
+	 * 여러 샵: 고객이 후보 목록에서 고른 샵(shopIds)에 보낸다.
+	 * 목록을 본 뒤 상황이 바뀔 수 있으므로, 고른 샵마다 다음을 다시 확인하고 하나라도 어긋나면 요청 전체를 거절한다.
+	 * 고객이 직접 고른 샵을 서버가 몰래 빼면 보냈다고 생각한 샵에 요청이 가지 않기 때문이다.
+	 * <ul>
+	 *   <li>반경 안의 영업 중인 공개 샵이고 본인 샵이 아닐 것 (아니면 SELECTED_SHOP_NOT_AVAILABLE)</li>
+	 *   <li>희망 일정 하나라도 영업시간과 겹칠 것 (아니면 SELECTED_SHOP_CLOSED)</li>
+	 *   <li>이 고객의 활성 요청이 2건 미만일 것 (아니면 SHOP_ACTIVE_LIMIT_EXCEEDED)</li>
+	 * </ul>
 	 */
 	private List<Shop> findRegionTargets(Long userId, EstimateCreateRequest request, LocalDateTime now) {
-		if (request.latitude() == null || request.longitude() == null) {
+		EstimateSearchArea.validate(request.latitude(), request.longitude(), request.radiusKm());
+		if (request.shopIds() == null || request.shopIds().isEmpty()) {
 			throw new CustomException(EstimateErrorCode.TARGET_REQUIRED);
 		}
-		if (request.radiusKm() == null || !ALLOWED_RADIUS_KM.contains(request.radiusKm())) {
-			throw new CustomException(EstimateErrorCode.INVALID_RADIUS);
-		}
-		double lat = request.latitude().doubleValue();
-		double latDelta = request.radiusKm() / KM_PER_DEGREE;
-		double lngDelta = request.radiusKm() / (KM_PER_DEGREE * Math.cos(Math.toRadians(lat)));
+		List<Long> selectedIds = request.shopIds().stream().distinct().toList();
 
-		List<Shop> candidates = shopRepository.findEstimateCandidates(userId,
-				request.latitude(), request.longitude(), request.radiusKm(),
-				BigDecimal.valueOf(lat - latDelta), BigDecimal.valueOf(lat + latDelta),
-				request.longitude().subtract(BigDecimal.valueOf(lngDelta)),
-				request.longitude().add(BigDecimal.valueOf(lngDelta)))
+		Map<Long, Shop> candidates = shopRepository.findEstimateCandidatesInRadius(userId,
+				request.latitude(), request.longitude(), request.radiusKm())
 			.stream()
-			.filter(shop -> ShopBusinessHourMatcher.overlapsAny(shop.getBusinessHour(), request.preferredSlots()))
-			.toList();
-		if (candidates.isEmpty()) {
-			throw new CustomException(EstimateErrorCode.NO_AVAILABLE_SHOP);
+			.collect(Collectors.toMap(Shop::getId, Function.identity()));
+		List<Shop> targets = new ArrayList<>();
+		for (Long shopId : selectedIds) {
+			Shop shop = candidates.get(shopId);
+			if (shop == null) {
+				throw new CustomException(EstimateErrorCode.SELECTED_SHOP_NOT_AVAILABLE);
+			}
+			if (!ShopBusinessHourMatcher.overlapsAny(shop.getBusinessHour(), request.preferredSlots())) {
+				throw new CustomException(EstimateErrorCode.SELECTED_SHOP_CLOSED);
+			}
+			targets.add(shop);
 		}
 
-		Set<Long> full = estimateResponseRepository.findShopIdsAtActiveLimit(userId,
-			candidates.stream().map(Shop::getId).toList(), now, ACTIVE_REQUESTS_PER_SHOP_LIMIT);
-		List<Shop> targets = candidates.stream().filter(shop -> !full.contains(shop.getId())).toList();
-		if (targets.isEmpty()) {
-			throw new CustomException(EstimateErrorCode.NO_AVAILABLE_SHOP);
+		if (!estimateResponseRepository.findShopIdsAtActiveLimit(userId, selectedIds, now,
+				ACTIVE_REQUESTS_PER_SHOP_LIMIT).isEmpty()) {
+			throw new CustomException(EstimateErrorCode.SHOP_ACTIVE_LIMIT_EXCEEDED);
 		}
 		return targets;
 	}
@@ -224,6 +230,20 @@ public class EstimateService {
 		}
 		return designRepository.findById(request.designId())
 			.orElseThrow(() -> new CustomException(DesignErrorCode.DESIGN_NOT_FOUND));
+	}
+
+	/**
+	 * 디자인은 샵에 속하므로, 디자인 상세에서는 그 샵에만 지정샵으로 요청할 수 있다.
+	 * 직접 업로드(매칭) 요청은 지정샵과 여러 샵 모두 가능하다.
+	 */
+	private void validateDesignShop(Design design, EstimateCreateRequest request) {
+		if (design == null) {
+			return;
+		}
+		if (request.requestType() != EstimateRequestType.SINGLE
+				|| (request.shopId() != null && !request.shopId().equals(design.getShop().getId()))) {
+			throw new CustomException(EstimateErrorCode.DESIGN_SHOP_ONLY);
+		}
 	}
 
 	/** 업로드 이미지는 요청한 회원 경로(estimates/{userId}/)로 발급된 키만 허용한다. */

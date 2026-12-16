@@ -115,7 +115,8 @@ class EstimateTargetQueryPersistenceTest {
 		assertEquals(Stream.of(ids.get("north2.9"), ids.get("east2.9")).sorted().toList(), found);
 	}
 
-	// 활성 요청(PROPOSED, 만료 전 PENDING)이 2건인 샵만 돌려주고, 만료·거절·다른 고객 요청은 세지 않는지 확인합니다.
+	// 활성 요청(만료 전 PENDING / PROPOSED)이 2건인 샵만 돌려주고,
+	// 만료된 요청·만료된 사장님 견적서·거절·다른 고객 요청은 세지 않는지 확인합니다.
 	@Test
 	void returnsOnlyShopsWhereTheCustomerHoldsTwoActiveRequests() {
 		Map<String, Long> ids = transactionTemplate.execute(status -> {
@@ -124,34 +125,36 @@ class EstimateTargetQueryPersistenceTest {
 			User owner = persist(user("owner"));
 			Shop full = activeShop(owner);
 			Shop expired = activeShop(owner);
+			Shop proposalExpired = activeShop(owner);
 			Shop declined = activeShop(owner);
 			Shop othersOnly = activeShop(owner);
 
 			respond(customer, full, EstimateResponseStatus.PENDING, NOW.plusHours(3));
-			respond(customer, full, EstimateResponseStatus.PROPOSED, NOW.minusHours(1));
+			respond(customer, full, EstimateResponseStatus.PROPOSED, NOW.plusHours(20));
 			respond(customer, expired, EstimateResponseStatus.PENDING, NOW.plusHours(3));
 			respond(customer, expired, EstimateResponseStatus.PENDING, NOW.minusMinutes(1));
+			// 견적서를 받고 24시간 안에 고르지 않은 요청은 더 이상 활성이 아니다.
+			respond(customer, proposalExpired, EstimateResponseStatus.PROPOSED, NOW.plusHours(3));
+			respond(customer, proposalExpired, EstimateResponseStatus.PROPOSED, NOW.minusMinutes(1));
 			respond(customer, declined, EstimateResponseStatus.PROPOSED, NOW.plusHours(3));
 			respond(customer, declined, EstimateResponseStatus.DECLINED, NOW.plusHours(3));
 			respond(other, othersOnly, EstimateResponseStatus.PENDING, NOW.plusHours(3));
 			respond(other, othersOnly, EstimateResponseStatus.PENDING, NOW.plusHours(3));
 			return Map.of("customer", customer.getId(), "full", full.getId(), "expired", expired.getId(),
-				"declined", declined.getId(), "othersOnly", othersOnly.getId());
+				"proposalExpired", proposalExpired.getId(), "declined", declined.getId(),
+				"othersOnly", othersOnly.getId());
 		});
 
 		Set<Long> atLimit = estimateResponseRepository.findShopIdsAtActiveLimit(ids.get("customer"),
-			List.of(ids.get("full"), ids.get("expired"), ids.get("declined"), ids.get("othersOnly")), NOW, 2);
+			List.of(ids.get("full"), ids.get("expired"), ids.get("proposalExpired"), ids.get("declined"),
+				ids.get("othersOnly")), NOW, 2);
 
 		assertEquals(Set.of(ids.get("full")), atLimit);
 	}
 
-	/** 서비스와 같은 방식으로 사각형을 만들어 후보를 조회한다. */
+	/** 서비스가 쓰는 것과 같은 사각형 계산(default 메서드)으로 후보를 조회한다. */
 	private List<Shop> candidates(Long userId, int radiusKm) {
-		double latDelta = radiusKm / 111.0;
-		double lngDelta = radiusKm / (111.0 * Math.cos(Math.toRadians(LAT.doubleValue())));
-		return shopRepository.findEstimateCandidates(userId, LAT, LNG, radiusKm,
-			LAT.subtract(BigDecimal.valueOf(latDelta)), LAT.add(BigDecimal.valueOf(latDelta)),
-			LNG.subtract(BigDecimal.valueOf(lngDelta)), LNG.add(BigDecimal.valueOf(lngDelta)));
+		return shopRepository.findEstimateCandidatesInRadius(userId, LAT, LNG, radiusKm);
 	}
 
 	private static BigDecimal latKm(double km) {
@@ -178,13 +181,13 @@ class EstimateTargetQueryPersistenceTest {
 			.status(status).approvalStatus(approval).build()).getId();
 	}
 
-	/** 응답마다 견적을 따로 만든다(estimate_id + shop_id 유니크). */
+	/** 응답마다 견적을 따로 만든다(estimate_id + shop_id 유니크). 활성 여부는 응답의 만료 시각으로 정해진다. */
 	private void respond(User customer, Shop shop, EstimateResponseStatus status, LocalDateTime expiresAt) {
 		Estimate estimate = persist(Estimate.builder().user(customer).estimateImageUrl("estimates/x.jpg")
 			.requestType(EstimateRequestType.REGION)
 			.preferredSlots(List.of(PreferredSlot.anyTime(NOW.toLocalDate().plusDays(1))))
 			.expiresAt(expiresAt).removalType(RemovalType.NONE).build());
-		persist(EstimateResponse.builder().estimate(estimate).shop(shop).status(status).build());
+		persist(EstimateResponse.builder().estimate(estimate).shop(shop).status(status).expiresAt(expiresAt).build());
 	}
 
 	private User user(String prefix) {

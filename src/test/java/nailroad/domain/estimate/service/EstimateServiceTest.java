@@ -7,7 +7,6 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyList;
-import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -116,6 +115,7 @@ class EstimateServiceTest {
 		assertEquals(1, responses.size());
 		assertSame(shop, responses.getFirst().getShop());
 		assertEquals(EstimateResponseStatus.PENDING, responses.getFirst().getStatus());
+		assertEquals(estimate.getExpiresAt(), responses.getFirst().getExpiresAt());
 
 		assertEquals(new EstimateCreateResponse(100L, estimate.getExpiresAt(), 1), response);
 		verify(shopRepository).findPublicShop(SHOP_ID);
@@ -159,6 +159,46 @@ class EstimateServiceTest {
 		when(designRepository.findById(DESIGN_ID)).thenReturn(Optional.empty());
 
 		assertError(DesignErrorCode.DESIGN_NOT_FOUND, request(DESIGN_ID, null, List.of(PreferredSlot.anyTime(TOMORROW))));
+	}
+
+	// 디자인 견적은 디자인을 올린 샵이 아닌 다른 샵에 보내면 거절하고, 아무것도 저장하지 않는지 확인합니다.
+	@Test
+	void rejectsDesignEstimateToAnotherShop() {
+		long otherShopId = 4L;
+		Shop other = regionShop(otherShopId, everyDay(10, 20));
+		when(shopRepository.findPublicShop(otherShopId)).thenReturn(Optional.of(other));
+		EstimateCreateRequest toOtherShop = new EstimateCreateRequest(DESIGN_ID, null, EstimateRequestType.SINGLE,
+			otherShopId, null, null, null, null, null, List.of(PreferredSlot.anyTime(TOMORROW)), false, RemovalType.NONE,
+			null);
+
+		assertError(EstimateErrorCode.DESIGN_SHOP_ONLY, toOtherShop);
+		verify(estimateRepository, never()).save(any());
+	}
+
+	// 디자인 견적은 여러 샵(REGION)으로 보낼 수 없고, 후보 샵도 조회하지 않는지 확인합니다.
+	@Test
+	void rejectsDesignEstimateToRegion() {
+		EstimateCreateRequest designToRegion = new EstimateCreateRequest(DESIGN_ID, null, EstimateRequestType.REGION,
+			null, List.of(SHOP_ID), LAT, LNG, "강남역", 3, List.of(PreferredSlot.anyTime(TOMORROW)), false,
+			RemovalType.NONE, null);
+
+		assertError(EstimateErrorCode.DESIGN_SHOP_ONLY, designToRegion);
+		verify(shopRepository, never()).findEstimateCandidatesInRadius(any(), any(), any(), anyInt());
+		verify(estimateRepository, never()).save(any());
+	}
+
+	// 직접 업로드(매칭) 요청은 디자인과 상관없이 어느 샵에든 지정샵으로 보낼 수 있는지 확인합니다.
+	@Test
+	void allowsUploadedImageEstimateToAnyShop() {
+		long otherShopId = 4L;
+		Shop other = regionShop(otherShopId, everyDay(10, 20));
+		when(shopRepository.findPublicShop(otherShopId)).thenReturn(Optional.of(other));
+
+		service.create(CUSTOMER_ID, new EstimateCreateRequest(null, UPLOADED_KEY, EstimateRequestType.SINGLE,
+			otherShopId, null, null, null, null, null, List.of(PreferredSlot.anyTime(TOMORROW)), false,
+			RemovalType.NONE, null));
+
+		assertSame(other, savedResponses().getFirst().getShop());
 	}
 
 	// 당일이나 지난 날짜는 전화 예약 안내 에러로 거절하는지 확인합니다.
@@ -246,20 +286,21 @@ class EstimateServiceTest {
 	@Test
 	void requiresShopForSingleRequest() {
 		EstimateCreateRequest withoutShop = new EstimateCreateRequest(DESIGN_ID, null, EstimateRequestType.SINGLE,
-			null, null, null, null, null, List.of(PreferredSlot.anyTime(TOMORROW)), false, RemovalType.NONE, null);
+			null, null, null, null, null, null, List.of(PreferredSlot.anyTime(TOMORROW)), false, RemovalType.NONE, null);
 
 		assertError(EstimateErrorCode.TARGET_REQUIRED, withoutShop);
 	}
 
-	// 반경 안 샵들에 한 번에 보내고, 선택 위치·반경을 저장하며, 발송한 샵 수를 돌려주는지 확인합니다.
+	// 고객이 고른 샵에만 고른 순서대로(중복 제외) 보내고, 선택 위치·반경을 저장하며, 발송한 샵 수를 돌려주는지 확인합니다.
 	@Test
-	void sendsRegionEstimateToEveryAvailableShopNearby() {
+	void sendsRegionEstimateToTheShopsTheCustomerSelected() {
 		Shop a = regionShop(21L, everyDay(10, 20));
 		Shop b = regionShop(22L, everyDay(10, 20));
-		givenCandidates(a, b);
+		Shop notSelected = regionShop(23L, everyDay(10, 20));
+		givenCandidates(a, b, notSelected);
 
 		EstimateCreateResponse response = service.create(CUSTOMER_ID,
-			regionRequest(LAT, LNG, 3, List.of(PreferredSlot.anyTime(TOMORROW))));
+			regionRequest(List.of(22L, 21L, 22L), LAT, LNG, 3, List.of(PreferredSlot.anyTime(TOMORROW))));
 
 		Estimate estimate = savedEstimate();
 		assertEquals(EstimateRequestType.REGION, estimate.getRequestType());
@@ -267,73 +308,75 @@ class EstimateServiceTest {
 		assertEquals(LNG, estimate.getLongitude());
 		assertEquals("강남역", estimate.getSelectedLocation());
 		assertEquals(3, estimate.getRadiusKm());
-		assertEquals(List.of(a, b), savedResponses().stream().map(EstimateResponse::getShop).toList());
+		List<EstimateResponse> responses = savedResponses();
+		assertEquals(List.of(b, a), responses.stream().map(EstimateResponse::getShop).toList());
+		responses.forEach(saved -> assertEquals(estimate.getExpiresAt(), saved.getExpiresAt()));
 		assertEquals(2, response.requestedShopCount());
 	}
 
-	// 희망 일정 어느 것과도 영업시간이 겹치지 않는 샵은 빼는지 확인합니다.
+	// 고른 샵 중 하나라도 반경 안 후보(영업 중·공개·본인 샵 아님)가 아니면 요청 전체를 거절하는지 확인합니다.
 	@Test
-	void skipsShopsWhoseHoursMatchNoPreferredSlot() {
-		Shop open = regionShop(21L, everyDay(10, 20));
-		Shop eveningOnly = regionShop(22L, everyDay(18, 23));
-		givenCandidates(open, eveningOnly);
+	void rejectsWhenASelectedShopIsNoLongerACandidate() {
+		givenCandidates(regionShop(21L, everyDay(10, 20)));
 
-		service.create(CUSTOMER_ID, regionRequest(LAT, LNG, 3, List.of(range(TOMORROW, 11, 14))));
-
-		assertEquals(List.of(open), savedResponses().stream().map(EstimateResponse::getShop).toList());
+		assertError(EstimateErrorCode.SELECTED_SHOP_NOT_AVAILABLE,
+			regionRequest(List.of(21L, 99L), LAT, LNG, 3, List.of(PreferredSlot.anyTime(TOMORROW))));
+		verify(estimateRepository, never()).save(any());
 	}
 
-	// 이 고객의 활성 요청이 이미 2건인 샵은 빼고 나머지에만 보내는지 확인합니다.
+	// 고른 샵 중 하나라도 희망 일정 어느 것과도 영업시간이 겹치지 않으면 요청 전체를 거절하는지 확인합니다.
 	@Test
-	void skipsShopsAlreadyHoldingTwoActiveRequests() {
-		Shop a = regionShop(21L, everyDay(10, 20));
-		Shop full = regionShop(22L, everyDay(10, 20));
-		givenCandidates(a, full);
+	void rejectsWhenASelectedShopIsClosedOnEveryPreferredSlot() {
+		givenCandidates(regionShop(21L, everyDay(10, 20)), regionShop(22L, everyDay(18, 23)));
+
+		assertError(EstimateErrorCode.SELECTED_SHOP_CLOSED,
+			regionRequest(List.of(21L, 22L), LAT, LNG, 3, List.of(range(TOMORROW, 11, 14))));
+		verify(estimateRepository, never()).save(any());
+	}
+
+	// 고른 샵 중 하나라도 이 고객의 활성 요청이 이미 2건이면 요청 전체를 거절하는지 확인합니다.
+	@Test
+	void rejectsWhenASelectedShopAlreadyHoldsTwoActiveRequests() {
+		givenCandidates(regionShop(21L, everyDay(10, 20)), regionShop(22L, everyDay(10, 20)));
 		when(estimateResponseRepository.findShopIdsAtActiveLimit(CUSTOMER_ID, List.of(21L, 22L), NOW, 2))
 			.thenReturn(Set.of(22L));
 
-		EstimateCreateResponse response = service.create(CUSTOMER_ID,
-			regionRequest(LAT, LNG, 3, List.of(PreferredSlot.anyTime(TOMORROW))));
-
-		assertEquals(List.of(a), savedResponses().stream().map(EstimateResponse::getShop).toList());
-		assertEquals(1, response.requestedShopCount());
+		assertError(EstimateErrorCode.SHOP_ACTIVE_LIMIT_EXCEEDED,
+			regionRequest(List.of(21L, 22L), LAT, LNG, 3, List.of(PreferredSlot.anyTime(TOMORROW))));
+		verify(estimateRepository, never()).save(any());
 	}
 
-	// 보낼 샵이 없으면(후보 없음 / 전부 한도 초과) 거절하고 아무것도 저장하지 않는지 확인합니다.
+	// 여러 샵 요청에 고른 샵이 없으면 거절하는지 확인합니다.
 	@Test
-	void rejectsWhenNoShopIsLeftToReceiveTheRequest() {
+	void requiresSelectedShopsForRegionRequest() {
 		List<PreferredSlot> slots = List.of(PreferredSlot.anyTime(TOMORROW));
 
-		givenCandidates();
-		assertError(EstimateErrorCode.NO_AVAILABLE_SHOP, regionRequest(LAT, LNG, 3, slots));
-		verify(estimateResponseRepository, never()).findShopIdsAtActiveLimit(any(), any(), any(), anyLong());
-
-		givenCandidates(regionShop(21L, everyDay(10, 20)));
-		when(estimateResponseRepository.findShopIdsAtActiveLimit(CUSTOMER_ID, List.of(21L), NOW, 2))
-			.thenReturn(Set.of(21L));
-		assertError(EstimateErrorCode.NO_AVAILABLE_SHOP, regionRequest(LAT, LNG, 3, slots));
+		assertError(EstimateErrorCode.TARGET_REQUIRED, regionRequest(null, LAT, LNG, 3, slots));
+		assertError(EstimateErrorCode.TARGET_REQUIRED, regionRequest(List.of(), LAT, LNG, 3, slots));
+		verify(shopRepository, never()).findEstimateCandidatesInRadius(any(), any(), any(), anyInt());
 	}
 
 	// 위치가 없으면 TARGET_REQUIRED, 반경이 없거나 1/3/5가 아니면 INVALID_RADIUS로 거절하는지 확인합니다.
 	@Test
 	void requiresLocationAndAllowedRadius() {
 		List<PreferredSlot> slots = List.of(PreferredSlot.anyTime(TOMORROW));
+		List<Long> selected = List.of(21L);
 
-		assertError(EstimateErrorCode.TARGET_REQUIRED, regionRequest(null, LNG, 3, slots));
-		assertError(EstimateErrorCode.TARGET_REQUIRED, regionRequest(LAT, null, 3, slots));
-		assertError(EstimateErrorCode.INVALID_RADIUS, regionRequest(LAT, LNG, null, slots));
-		assertError(EstimateErrorCode.INVALID_RADIUS, regionRequest(LAT, LNG, 2, slots));
-		verify(shopRepository, never()).findEstimateCandidates(any(), any(), any(), anyInt(), any(), any(), any(), any());
+		assertError(EstimateErrorCode.TARGET_REQUIRED, regionRequest(selected, null, LNG, 3, slots));
+		assertError(EstimateErrorCode.TARGET_REQUIRED, regionRequest(selected, LAT, null, 3, slots));
+		assertError(EstimateErrorCode.INVALID_RADIUS, regionRequest(selected, LAT, LNG, null, slots));
+		assertError(EstimateErrorCode.INVALID_RADIUS, regionRequest(selected, LAT, LNG, 2, slots));
+		verify(shopRepository, never()).findEstimateCandidatesInRadius(any(), any(), any(), anyInt());
 	}
 
-	private EstimateCreateRequest regionRequest(BigDecimal lat, BigDecimal lng, Integer radiusKm,
-			List<PreferredSlot> slots) {
-		return new EstimateCreateRequest(DESIGN_ID, null, EstimateRequestType.REGION, null,
-			lat, lng, "강남역", radiusKm, slots, false, RemovalType.NONE, null);
+	private EstimateCreateRequest regionRequest(List<Long> shopIds, BigDecimal lat, BigDecimal lng,
+			Integer radiusKm, List<PreferredSlot> slots) {
+		return new EstimateCreateRequest(null, UPLOADED_KEY, EstimateRequestType.REGION, null,
+			shopIds, lat, lng, "강남역", radiusKm, slots, false, RemovalType.NONE, null);
 	}
 
 	private void givenCandidates(Shop... shops) {
-		when(shopRepository.findEstimateCandidates(eq(CUSTOMER_ID), any(), any(), anyInt(), any(), any(), any(), any()))
+		when(shopRepository.findEstimateCandidatesInRadius(eq(CUSTOMER_ID), any(), any(), anyInt()))
 			.thenReturn(List.of(shops));
 	}
 
@@ -353,7 +396,7 @@ class EstimateServiceTest {
 	}
 
 	private EstimateCreateRequest request(Long designId, String imageKey, List<PreferredSlot> slots) {
-		return new EstimateCreateRequest(designId, imageKey, EstimateRequestType.SINGLE, SHOP_ID,
+		return new EstimateCreateRequest(designId, imageKey, EstimateRequestType.SINGLE, SHOP_ID, null,
 			null, null, null, null, slots, false, RemovalType.SAME_SALON, " 손톱이 짧아요 ");
 	}
 
