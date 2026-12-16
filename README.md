@@ -47,6 +47,28 @@ GitHub Actions의 CI/CD 테스트에는 repository variable `AWS_REGION`, `S3_BU
 
 `./gradlew test`도 위 환경변수로 PostgreSQL에 연결합니다. 테스트에서는 스키마 자동 변경을 끕니다.
 
+## 운영 배포 필수 환경변수
+
+아래 값이 서버의 `.env`에 없으면 `compose-prod.yaml` 검증 단계에서 배포가 중단됩니다. 기존 컨테이너는 계속 실행되므로, 값을 추가한 뒤 다시 배포합니다. 로컬에서는 비워도 실행되지만, 관리자 로그인이 항상 실패하고 예약금 계좌는 빈 값으로 내려갑니다.
+
+| 변수 | 설명 |
+| --- | --- |
+| `ADMIN_LOGIN_ID` | 관리자 페이지 로그인 아이디 |
+| `ADMIN_PASSWORD_HASH` | 관리자 비밀번호의 BCrypt 해시. `$`가 들어 있으므로 작은따옴표로 감쌉니다. |
+| `DEPOSIT_ACCOUNT_BANK_NAME` | 예약금 입금 계좌 은행명 |
+| `DEPOSIT_ACCOUNT_NUMBER` | 예약금 입금 계좌번호 |
+| `DEPOSIT_ACCOUNT_HOLDER` | 예약금 입금 계좌 예금주 |
+
+`ADMIN_PASSWORD_HASH`는 다음 명령으로 만듭니다.
+
+```bash
+htpasswd -bnBC 10 "" '비밀번호' | tr -d ':\n'; echo
+```
+
+```dotenv
+ADMIN_PASSWORD_HASH='$2y$10$...'
+```
+
 ## 팀원
 
 | [구동현](https://github.com/9dongs) | [Seoyoung Park](https://github.com/Mymyseoyoung) |
