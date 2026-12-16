@@ -78,7 +78,8 @@ import static org.mockito.Mockito.mockingDetails;
 	"spring.datasource.username=${DB_USERNAME}",
 	"spring.datasource.password=${DB_PASSWORD}",
 	"spring.jpa.hibernate.ddl-auto=create-drop",
-	"spring.jpa.properties.jakarta.persistence.create-database-schemas=true"
+	"spring.jpa.properties.jakarta.persistence.create-database-schemas=true",
+	"app.reservation.deposit-price=20000"
 })
 class ReservationRequestPersistenceTest {
 

@@ -45,6 +45,8 @@ app:
         api-secret: ${COOLSMS_API_SECRET:}
         sender: ${COOLSMS_SENDER:}
   reservation:
+    # 사장님이 예약을 승인할 때 정하는 예약금(원)
+    deposit-price: 20000
     # 고객이 예약금을 입금할 운영 계좌. 입금 대기 예약에 함께 내려준다.
     deposit-account:
       bank-name: ${DEPOSIT_ACCOUNT_BANK_NAME:}
