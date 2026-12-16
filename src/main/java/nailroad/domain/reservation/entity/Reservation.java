@@ -85,4 +85,18 @@ public class Reservation extends BaseEntity {
 		this.status = ReservationStatus.REJECTED;
 		this.rejectReason = reason;
 	}
+
+	/** 예약을 취소한다. 미입금 취소는 CANCELLED_UNPAID, 그 외는 CANCELLED 상태를 넘긴다. */
+	public void cancel(ReservationStatus cancelledStatus, CancelledBy cancelledBy, String reason,
+		LocalDateTime cancelledAt) {
+		this.status = cancelledStatus;
+		this.cancelledBy = cancelledBy;
+		this.cancelReason = reason;
+		this.cancelledAt = cancelledAt;
+	}
+
+	/** 시술 종료 시각이 지난 확정 예약을 시술 완료로 바꾼다. */
+	public void complete() {
+		this.status = ReservationStatus.COMPLETED;
+	}
 }

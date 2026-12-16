@@ -20,6 +20,9 @@ public enum ReservationStatus {
 	 */
 	public static final Set<ReservationStatus> ACTIVE_STATUSES = Set.of(REQUESTED, DEPOSIT_PENDING,
 		DEPOSIT_CONFIRMED, CHANGE_REQUESTED, CONFIRMED, CHANGED);
+	/** 사장님이 아직 확정하지 않은 상태. 시술 시작 시각까지 확정되지 않으면 자동 취소한다. */
+	public static final Set<ReservationStatus> UNCONFIRMED_STATUSES = Set.of(REQUESTED, DEPOSIT_PENDING,
+		DEPOSIT_CONFIRMED);
 	/** 확정된 예약 상태. 시술 종료 시각이 지나면 시술 완료(COMPLETED)가 된다. */
 	public static final Set<ReservationStatus> SCHEDULED_STATUSES = Set.of(CONFIRMED, CHANGED);
 	/** 거절·취소되었거나 시술이 끝난 예약 상태 */
