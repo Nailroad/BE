@@ -106,8 +106,9 @@ public class ReservationService {
 	/** 사장님이 예약을 승인한다. 예약은 입금 대기가 되고, 고객은 2시간 안에 예약금을 입금해야 한다. */
 	@Transactional
 	public void approve(Long ownerId, Long reservationId) {
+		Reservation reservation = findRequestedForOwner(ownerId, reservationId);
 		LocalDateTime now = LocalDateTime.now(clock);
-		Reservation reservation = findRequestedForOwner(ownerId, reservationId, now);
+		validateDecisionWindow(reservation, now);
 		reservation.approve();
 		reservationPaymentRepository.save(ReservationPayment.builder()
 			.reservation(reservation)
@@ -119,7 +120,8 @@ public class ReservationService {
 	/** 사장님이 예약을 거절한다. 사유는 선택이다. */
 	@Transactional
 	public void reject(Long ownerId, Long reservationId, String reason) {
-		Reservation reservation = findRequestedForOwner(ownerId, reservationId, LocalDateTime.now(clock));
+		Reservation reservation = findRequestedForOwner(ownerId, reservationId);
+		validateDecisionWindow(reservation, LocalDateTime.now(clock));
 		reservation.reject(StringUtils.hasText(reason) ? reason.strip() : null);
 	}
 
@@ -130,21 +132,25 @@ public class ReservationService {
 		}
 	}
 
-	/**
-	 * 내 샵의 예약 대기 중인 예약을 잠그고 가져온다. 같은 예약을 동시에 처리해도 한 번만 반영된다.
-	 * 신청 후 24시간이 지났거나 시술이 시작됐으면 처리할 수 없다.
-	 */
-	private Reservation findRequestedForOwner(Long ownerId, Long reservationId, LocalDateTime now) {
+	/** 내 샵의 예약 대기 중인 예약을 잠그고 가져온다. 같은 예약을 동시에 처리해도 한 번만 반영된다. */
+	private Reservation findRequestedForOwner(Long ownerId, Long reservationId) {
 		Reservation reservation = reservationRepository.findOwnerReservationForUpdate(ownerId, reservationId)
 			.orElseThrow(() -> new CustomException(ReservationErrorCode.RESERVATION_NOT_FOUND));
 		if (reservation.getStatus() != ReservationStatus.REQUESTED) {
 			throw new CustomException(ReservationErrorCode.INVALID_STATUS);
 		}
+		return reservation;
+	}
+
+	/**
+	 * 신청 후 24시간이 지났거나 시술이 시작됐으면 처리할 수 없다.
+	 * 잠금을 기다리는 동안 기한이 지날 수 있으므로, now는 잠금을 얻은 뒤에 읽은 시각이어야 한다.
+	 */
+	private void validateDecisionWindow(Reservation reservation, LocalDateTime now) {
 		if (!now.isBefore(reservation.getCreatedAt().plus(DECISION_VALID_DURATION))
 			|| !now.isBefore(reservation.getStartsAt())) {
 			throw new CustomException(ReservationErrorCode.DECISION_EXPIRED);
 		}
-		return reservation;
 	}
 
 	/** 사장님이 보낸 견적(PROPOSED)이고, 보낸 지 24시간이 지나지 않았는지 확인한다. */

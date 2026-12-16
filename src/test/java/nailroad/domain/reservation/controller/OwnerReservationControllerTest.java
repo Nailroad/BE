@@ -149,7 +149,8 @@ class OwnerReservationControllerTest {
 		mockMvc.perform(patch("/api/v1/owner/reservations/11/reject")
 				.contentType(MediaType.APPLICATION_JSON)
 				.content("{\"reason\": \"" + "가".repeat(256) + "\"}"))
-			.andExpect(status().isBadRequest());
+			.andExpect(status().isBadRequest())
+			.andExpect(jsonPath("$.code").value("VALIDATION400"));
 
 		verify(reservationService, never()).reject(anyLong(), anyLong(), any());
 	}
