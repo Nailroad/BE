@@ -4,9 +4,12 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
+import java.math.BigDecimal;
 import lombok.RequiredArgsConstructor;
+import nailroad.domain.estimate.dto.EstimateCandidateShopResponse;
 import nailroad.domain.estimate.dto.EstimateCreateRequest;
 import nailroad.domain.estimate.dto.EstimateCreateResponse;
+import nailroad.domain.estimate.service.EstimateCandidateService;
 import nailroad.domain.estimate.service.EstimateService;
 import nailroad.domain.user.entity.User;
 import nailroad.global.code.GlobalErrorCode;
@@ -14,9 +17,11 @@ import nailroad.global.exception.CustomException;
 import nailroad.global.response.ApiResponse;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -27,13 +32,36 @@ import org.springframework.web.bind.annotation.RestController;
 public class EstimateController {
 
 	private final EstimateService estimateService;
+	private final EstimateCandidateService estimateCandidateService;
+
+	@GetMapping("/candidate-shops")
+	@Operation(summary = "여러 샵 견적 후보 샵 조회", description = """
+		선택 위치에서 반경(1/3/5km) 안의 영업 중인 샵을 가까운 순으로 돌려줍니다. 내 샵은 빠집니다.
+		이미 진행 중인 요청이 2건인 샵은 requestable=false로 표시됩니다.
+		고객이 이 목록에서 고른 샵 ID를 견적 요청 등록(REGION)의 shopIds로 보냅니다.
+		""")
+	public ApiResponse<EstimateCandidateShopResponse> findCandidateShops(
+		@Parameter(hidden = true) @AuthenticationPrincipal User user,
+		@Parameter(description = "선택 위치의 위도") @RequestParam(required = false) BigDecimal latitude,
+		@Parameter(description = "선택 위치의 경도") @RequestParam(required = false) BigDecimal longitude,
+		@Parameter(description = "검색 반경(km). 1, 3, 5 중 하나") @RequestParam(required = false) Integer radiusKm
+	) {
+		if (user == null) {
+			throw new CustomException(GlobalErrorCode.UNAUTHORIZED);
+		}
+		return ApiResponse.onSuccess("견적 후보 샵을 조회했습니다.",
+			estimateCandidateService.findCandidates(user.getId(), latitude, longitude, radiusKm));
+	}
 
 	@PostMapping
 	@ResponseStatus(HttpStatus.CREATED)
-	@Operation(summary = "견적 요청 등록 (지정샵)", description = """
-		디자인 상세에서 요청하면 designId를, 매칭(직접 업로드)으로 요청하면 ESTIMATE 용도로 발급받은 imageKey를 보냅니다.
-		지정샵(SINGLE)은 shopId가 필요합니다. 희망 일정은 내일 이후 날짜만 가능하며, 시간 지정은 1시간 단위입니다.
-		지정샵은 모든 일정이 샵 영업시간(GET /api/v1/shops/{shopId}의 businessHours) 안에 있어야 합니다.
+	@Operation(summary = "견적 요청 등록 (지정샵 / 여러 샵)", description = """
+		designId(디자인 상세) 또는 imageKey(직접 업로드) 중 하나를 보냅니다. 희망 일정은 내일부터 14일 후까지, 1시간 단위입니다.
+		SINGLE은 shopId가 필요하고, 모든 일정이 샵 영업시간 안에 있어야 합니다.
+		REGION은 latitude, longitude, radiusKm(1/3/5)와, 후보 샵 조회에서 고객이 고른 shopIds가 필요합니다.
+		서버는 고른 샵이 여전히 반경 안의 영업 중인 샵인지(409), 희망 일정 하나라도 영업시간과 겹치는지(400),
+		진행 중인 요청이 2건 미만인지(409) 다시 확인하고, 하나라도 어긋나면 요청 전체를 거절합니다.
+		디자인(designId)으로 요청할 때는 SINGLE만 가능하고, shopId는 디자인을 올린 샵이어야 합니다.
 		""")
 	public ApiResponse<EstimateCreateResponse> create(
 		@Parameter(hidden = true) @AuthenticationPrincipal User user,

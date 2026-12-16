@@ -7,14 +7,17 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
+import nailroad.domain.estimate.dto.EstimateCandidateShopResponse;
 import nailroad.domain.estimate.dto.EstimateCreateRequest;
 import nailroad.domain.estimate.dto.EstimateCreateResponse;
 import nailroad.domain.estimate.entity.PreferredSlot;
 import nailroad.domain.estimate.enums.EstimateRequestType;
 import nailroad.domain.estimate.enums.RemovalType;
+import nailroad.domain.estimate.service.EstimateCandidateService;
 import nailroad.domain.estimate.service.EstimateService;
 import nailroad.domain.user.entity.User;
 import nailroad.global.code.GlobalErrorCode;
@@ -25,11 +28,12 @@ import org.junit.jupiter.api.Test;
 class EstimateControllerTest {
 
 	private static final EstimateCreateRequest REQUEST = new EstimateCreateRequest(12L, null,
-		EstimateRequestType.SINGLE, 3L, null, null, null, null,
+		EstimateRequestType.SINGLE, 3L, null, null, null, null, null,
 		List.of(PreferredSlot.anyTime(LocalDate.of(2026, 12, 2))), false, RemovalType.NONE, null);
 
 	private final EstimateService service = mock(EstimateService.class);
-	private final EstimateController controller = new EstimateController(service);
+	private final EstimateCandidateService candidateService = mock(EstimateCandidateService.class);
+	private final EstimateController controller = new EstimateController(service, candidateService);
 	private final User user = mock(User.class);
 
 	// 인증된 사용자 ID로 견적 등록을 요청하고 생성 응답을 돌려주는지 확인합니다.
@@ -51,5 +55,21 @@ class EstimateControllerTest {
 
 		assertEquals(GlobalErrorCode.UNAUTHORIZED, exception.getErrorCode());
 		verifyNoInteractions(service);
+	}
+
+	// 후보 샵 조회도 인증된 사용자 ID로 요청하고, 인증이 없으면 조회하지 않는지 확인합니다.
+	@Test
+	void findsCandidateShopsForAuthenticatedUserOnly() {
+		EstimateCandidateShopResponse candidates = new EstimateCandidateShopResponse(List.of());
+		BigDecimal lat = new BigDecimal("37.4979000");
+		BigDecimal lng = new BigDecimal("127.0276000");
+		when(user.getId()).thenReturn(7L);
+		when(candidateService.findCandidates(7L, lat, lng, 3)).thenReturn(candidates);
+
+		assertSame(candidates, controller.findCandidateShops(user, lat, lng, 3).getResult());
+
+		CustomException exception = assertThrows(CustomException.class,
+			() -> controller.findCandidateShops(null, lat, lng, 3));
+		assertEquals(GlobalErrorCode.UNAUTHORIZED, exception.getErrorCode());
 	}
 }

@@ -2,6 +2,7 @@ package nailroad.domain.shop.repository;
 
 import java.math.BigDecimal;
 import java.util.Collection;
+import java.util.List;
 import java.util.Optional;
 import nailroad.domain.shop.entity.Shop;
 import nailroad.domain.shop.enums.ShopApprovalStatus;
@@ -101,6 +102,40 @@ public interface ShopRepository extends JpaRepository<Shop, Long> {
 
 	@Query(value = "SELECT s.* " + PUBLIC_SHOPS + "AND s.shop_id = :shopId", nativeQuery = true)
 	Optional<Shop> findPublicShop(@Param("shopId") Long shopId);
+
+	/** 위도 1도의 거리(km). 실제(약 111.32)보다 조금 작게 잡아 사각형이 반경보다 작아지지 않게 한다. */
+	double KM_PER_DEGREE = 111.0;
+
+	/** 선택 위치를 중심으로 반경을 덮는 위경도 사각형을 만들어 여러 샵 견적 후보를 조회한다. */
+	default List<Shop> findEstimateCandidatesInRadius(Long userId, BigDecimal latitude, BigDecimal longitude,
+			int radiusKm) {
+		double lat = latitude.doubleValue();
+		double latDelta = radiusKm / KM_PER_DEGREE;
+		double lngDelta = radiusKm / (KM_PER_DEGREE * Math.cos(Math.toRadians(lat)));
+		return findEstimateCandidates(userId, latitude, longitude, radiusKm,
+			BigDecimal.valueOf(lat - latDelta), BigDecimal.valueOf(lat + latDelta),
+			longitude.subtract(BigDecimal.valueOf(lngDelta)), longitude.add(BigDecimal.valueOf(lngDelta)));
+	}
+
+	/**
+	 * 여러 샵 견적 요청의 후보 샵. 공개 조회 조건을 만족하고 영업 중이며, 반경 안에 있는 샵(본인 샵 제외).
+	 * 위경도 사각형으로 먼저 좁힌 뒤 구면 거리로 정확히 거른다. 영업시간 비교는 서비스에서 한다.
+	 */
+	@Query(value = "SELECT s.* " + PUBLIC_SHOPS + """
+		AND s.status = 'OPERATING'
+		AND s.user_id <> :userId
+		AND s.latitude BETWEEN :south AND :north
+		AND s.longitude BETWEEN :west AND :east
+		AND 6371 * ACOS(LEAST(1.0,
+			SIN(RADIANS(s.latitude)) * SIN(RADIANS(:latitude))
+			+ COS(RADIANS(s.latitude)) * COS(RADIANS(:latitude)) * COS(RADIANS(s.longitude - :longitude))
+		)) <= :radiusKm
+		""", nativeQuery = true)
+	List<Shop> findEstimateCandidates(@Param("userId") Long userId,
+		@Param("latitude") BigDecimal latitude, @Param("longitude") BigDecimal longitude,
+		@Param("radiusKm") int radiusKm,
+		@Param("south") BigDecimal south, @Param("north") BigDecimal north,
+		@Param("west") BigDecimal west, @Param("east") BigDecimal east);
 
 	interface ListRow {
 		Long getShopId();
