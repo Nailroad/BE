@@ -2,6 +2,7 @@ package nailroad.domain.estimate.repository;
 
 import java.time.LocalDateTime;
 import java.util.Collection;
+import java.util.Optional;
 import java.util.Set;
 import nailroad.domain.estimate.entity.EstimateResponse;
 import nailroad.domain.estimate.enums.EstimateResponseStatus;
@@ -63,6 +64,16 @@ public interface EstimateResponseRepository extends JpaRepository<EstimateRespon
 	Slice<EstimateResponse> findShopPage(@Param("shopId") Long shopId, @Param("cursor") long cursor,
 		@Param("now") LocalDateTime now, @Param("statuses") Collection<EstimateResponseStatus> statuses,
 		@Param("includeOverdue") boolean includeOverdue, Pageable pageable);
+
+	/** 이 샵이 받은 견적 응답 하나를 견적·고객과 함께 가져온다. 다른 샵의 응답이면 비어 있다. */
+	@Query("""
+		select response from EstimateResponse response
+		join fetch response.estimate estimate
+		join fetch estimate.user
+		where response.id = :id
+		  and response.shop.id = :shopId
+		""")
+	Optional<EstimateResponse> findShopDetail(@Param("id") Long id, @Param("shopId") Long shopId);
 
 	/** 샵들 중 이 고객의 활성 견적 요청이 limit건 이상인 샵 ID. 후보 목록 표시와 여러 샵 요청 검증에 쓴다. 활성의 뜻은 위와 같다. */
 	@Query("""
