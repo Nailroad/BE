@@ -1,7 +1,5 @@
 package nailroad.domain.reservation.service;
 
-import java.time.Clock;
-import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Objects;
 import lombok.RequiredArgsConstructor;
@@ -12,7 +10,6 @@ import nailroad.domain.reservation.code.ReservationErrorCode;
 import nailroad.domain.reservation.dto.response.CustomerReservationQueryResponse.CurrentResponse;
 import nailroad.domain.reservation.dto.response.CustomerReservationQueryResponse.Deposit;
 import nailroad.domain.reservation.dto.response.CustomerReservationQueryResponse.DetailResponse;
-import nailroad.domain.reservation.dto.response.CustomerReservationQueryResponse.DisplayStatus;
 import nailroad.domain.reservation.dto.response.CustomerReservationQueryResponse.PastListResponse;
 import nailroad.domain.reservation.entity.Reservation;
 import nailroad.domain.reservation.enums.ReservationStatus;
@@ -38,7 +35,6 @@ public class CustomerReservationService {
 	private final ReservationRepository reservationRepository;
 	private final ReservationPaymentRepository reservationPaymentRepository;
 	private final CloudFrontImageUrlService imageUrlService;
-	private final Clock clock;
 
 	@Value("${app.reservation.deposit-account.bank-name:}")
 	private String depositBankName;
@@ -49,13 +45,10 @@ public class CustomerReservationService {
 
 	/** 고객은 진행 중인 예약을 하나만 가질 수 있다. 없으면 null이다. */
 	public CurrentResponse getCurrent(Long userId) {
-		LocalDateTime now = LocalDateTime.now(clock);
-		return reservationRepository.findCurrentByUserId(userId, ReservationStatus.IN_PROGRESS_STATUSES,
-				ReservationStatus.SCHEDULED_STATUSES, now, PageRequest.ofSize(1)).stream()
-			.findFirst()
+		return reservationRepository.findCurrentByUserId(userId, ReservationStatus.ACTIVE_STATUSES)
 			.map(reservation -> {
 				EstimateResponse response = reservation.getEstimateSchedule().getEstimateResponse();
-				return new CurrentResponse(reservation.getId(), displayStatus(reservation, now),
+				return new CurrentResponse(reservation.getId(), reservation.getStatus(),
 					response.getShop().getShopName(), imageUrl(response.getEstimate()), reservation.getStartsAt(),
 					response.getDurationTimes(), deposit(reservation));
 			})
@@ -67,12 +60,10 @@ public class CustomerReservationService {
 		if (pageSize < 1 || pageSize > MAX_PAGE_SIZE || (cursor != null && cursor < 1)) {
 			throw new CustomException(GlobalErrorCode.BAD_REQUEST);
 		}
-		LocalDateTime now = LocalDateTime.now(clock);
-		Slice<Reservation> page = reservationRepository.findPastPageByUserId(userId,
-			ReservationStatus.CLOSED_STATUSES, ReservationStatus.SCHEDULED_STATUSES, now,
+		Slice<Reservation> page = reservationRepository.findPastPageByUserId(userId, ReservationStatus.CLOSED_STATUSES,
 			Objects.requireNonNullElse(cursor, Long.MAX_VALUE), PageRequest.ofSize(pageSize));
 
-		List<PastListResponse.Item> items = page.stream().map(reservation -> toItem(reservation, now)).toList();
+		List<PastListResponse.Item> items = page.stream().map(this::toItem).toList();
 		Long nextCursor = page.hasNext() ? items.getLast().reservationId() : null;
 		return new PastListResponse(items, pageSize, page.hasNext(), nextCursor);
 	}
@@ -82,26 +73,17 @@ public class CustomerReservationService {
 			.orElseThrow(() -> new CustomException(ReservationErrorCode.RESERVATION_NOT_FOUND));
 		EstimateResponse response = reservation.getEstimateSchedule().getEstimateResponse();
 		Estimate estimate = response.getEstimate();
-		return new DetailResponse(reservation.getId(), displayStatus(reservation, LocalDateTime.now(clock)),
+		return new DetailResponse(reservation.getId(), reservation.getStatus(),
 			response.getShop().getShopName(), imageUrl(estimate), estimate.getExtensionRequired(),
 			estimate.getRemovalType(), estimate.getCustomerRequest(), reservation.getStartsAt(),
 			response.getDurationTimes(), deposit(reservation));
 	}
 
-	private PastListResponse.Item toItem(Reservation reservation, LocalDateTime now) {
+	private PastListResponse.Item toItem(Reservation reservation) {
 		EstimateResponse response = reservation.getEstimateSchedule().getEstimateResponse();
-		return new PastListResponse.Item(reservation.getId(), displayStatus(reservation, now),
+		return new PastListResponse.Item(reservation.getId(), reservation.getStatus(),
 			response.getShop().getShopName(), response.getShop().getShopAddress(),
 			imageUrl(response.getEstimate()), reservation.getStartsAt(), response.getPrice());
-	}
-
-	/** 시술 종료 시각이 지난 확정 예약은 시술 완료로 보여준다. */
-	private DisplayStatus displayStatus(Reservation reservation, LocalDateTime now) {
-		if (ReservationStatus.SCHEDULED_STATUSES.contains(reservation.getStatus())
-			&& !reservation.getEndsAt().isAfter(now)) {
-			return DisplayStatus.COMPLETED;
-		}
-		return DisplayStatus.valueOf(reservation.getStatus().name());
 	}
 
 	/** 입금 대기일 때만 예약금과 입금할 운영 계좌를 보여준다. */

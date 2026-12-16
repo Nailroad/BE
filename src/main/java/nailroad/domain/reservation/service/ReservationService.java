@@ -81,15 +81,14 @@ public class ReservationService {
 		if (reservationRepository.existsByEstimateResponseIdAndStatus(response.getId(), ReservationStatus.REJECTED)) {
 			throw new CustomException(ReservationErrorCode.REJECTED_PROPOSAL);
 		}
-		if (reservationRepository.existsActiveByUserId(userId, ReservationStatus.IN_PROGRESS_STATUSES,
-			ReservationStatus.SCHEDULED_STATUSES, now)) {
+		if (reservationRepository.existsByUser_IdAndStatusIn(userId, ReservationStatus.ACTIVE_STATUSES)) {
 			throw new CustomException(ReservationErrorCode.ACTIVE_RESERVATION_EXISTS);
 		}
 		// 같은 디자이너의 신청도 한 번에 하나씩 처리해, 서로 다른 고객이 동시에 신청해도 겹치는 예약이 하나만 만들어지게 한다.
 		// 교착을 피하려고 잠금 순서는 항상 회원 → 디자이너로 둔다.
 		Long designerId = schedule.getDesigner().getId();
 		designerRepository.findByIdForUpdate(designerId);
-		if (reservationRepository.existsOverlappingByDesignerId(designerId, ReservationStatus.TIME_OCCUPYING_STATUSES,
+		if (reservationRepository.existsOverlappingByDesignerId(designerId, ReservationStatus.ACTIVE_STATUSES,
 			startsAt, endsAt)) {
 			throw new CustomException(ReservationErrorCode.TIME_TAKEN);
 		}

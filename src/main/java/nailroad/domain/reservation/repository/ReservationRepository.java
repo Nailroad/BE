@@ -3,7 +3,6 @@ package nailroad.domain.reservation.repository;
 import jakarta.persistence.LockModeType;
 import java.time.LocalDateTime;
 import java.util.Collection;
-import java.util.List;
 import java.util.Optional;
 import nailroad.domain.reservation.entity.Reservation;
 import nailroad.domain.reservation.enums.ReservationStatus;
@@ -16,18 +15,8 @@ import org.springframework.data.repository.query.Param;
 
 public interface ReservationRepository extends JpaRepository<Reservation, Long> {
 
-	/** 진행 중인 상태이거나, 확정된 상태인데 아직 시술(방문)이 끝나지 않은 예약이 있는지 확인한다. */
-	@Query("""
-		SELECT COUNT(reservation) > 0
-		FROM Reservation reservation
-		WHERE reservation.user.id = :userId
-		  AND (reservation.status IN :inProgressStatuses
-		    OR (reservation.status IN :scheduledStatuses AND reservation.endsAt > :now))
-		""")
-	boolean existsActiveByUserId(@Param("userId") Long userId,
-		@Param("inProgressStatuses") Collection<ReservationStatus> inProgressStatuses,
-		@Param("scheduledStatuses") Collection<ReservationStatus> scheduledStatuses,
-		@Param("now") LocalDateTime now);
+	/** 고객에게 해당 상태(진행 중)의 예약이 있는지 확인한다. */
+	boolean existsByUser_IdAndStatusIn(Long userId, Collection<ReservationStatus> statuses);
 
 	/** 이 디자이너에게 해당 상태이면서 [startsAt, endsAt)와 시간이 겹치는 예약이 있는지 확인한다. 맞닿기만 하면 겹치지 않는다. */
 	@Query("""
@@ -92,7 +81,7 @@ public interface ReservationRepository extends JpaRepository<Reservation, Long> 
 	Optional<Reservation> findOwnerReservationForUpdate(@Param("ownerId") Long ownerId,
 		@Param("reservationId") Long reservationId);
 
-	/** 고객의 진행 중인 예약을 조회한다. 진행 중인 상태이거나, 확정됐지만 시술 종료 시각이 지나지 않은 예약이다. */
+	/** 고객의 진행 중인 예약을 조회한다. 예약 신청이 고객별로 잠겨 있어 진행 중인 예약은 하나뿐이다. */
 	@Query("""
 		SELECT reservation
 		FROM Reservation reservation
@@ -101,19 +90,12 @@ public interface ReservationRepository extends JpaRepository<Reservation, Long> 
 		JOIN FETCH response.estimate
 		JOIN FETCH response.shop
 		WHERE reservation.user.id = :userId
-		  AND (reservation.status IN :inProgressStatuses
-		    OR (reservation.status IN :scheduledStatuses AND reservation.endsAt > :now))
-		ORDER BY reservation.id DESC
+		  AND reservation.status IN :statuses
 		""")
-	List<Reservation> findCurrentByUserId(@Param("userId") Long userId,
-		@Param("inProgressStatuses") Collection<ReservationStatus> inProgressStatuses,
-		@Param("scheduledStatuses") Collection<ReservationStatus> scheduledStatuses,
-		@Param("now") LocalDateTime now, Pageable pageable);
+	Optional<Reservation> findCurrentByUserId(@Param("userId") Long userId,
+		@Param("statuses") Collection<ReservationStatus> statuses);
 
-	/**
-	 * 고객의 지난 예약을 최근에 신청한 순서로, 커서(예약 ID)보다 먼저 신청한 것만 조회한다.
-	 * 거절·취소된 예약이거나, 확정됐고 시술 종료 시각이 지난 예약이다.
-	 */
+	/** 고객의 지난 예약(해당 상태)을 최근에 신청한 순서로, 커서(예약 ID)보다 먼저 신청한 것만 조회한다. */
 	@Query("""
 		SELECT reservation
 		FROM Reservation reservation
@@ -122,15 +104,13 @@ public interface ReservationRepository extends JpaRepository<Reservation, Long> 
 		JOIN FETCH response.estimate
 		JOIN FETCH response.shop
 		WHERE reservation.user.id = :userId
-		  AND (reservation.status IN :closedStatuses
-		    OR (reservation.status IN :scheduledStatuses AND reservation.endsAt <= :now))
+		  AND reservation.status IN :statuses
 		  AND reservation.id < :cursor
 		ORDER BY reservation.id DESC
 		""")
 	Slice<Reservation> findPastPageByUserId(@Param("userId") Long userId,
-		@Param("closedStatuses") Collection<ReservationStatus> closedStatuses,
-		@Param("scheduledStatuses") Collection<ReservationStatus> scheduledStatuses,
-		@Param("now") LocalDateTime now, @Param("cursor") long cursor, Pageable pageable);
+		@Param("statuses") Collection<ReservationStatus> statuses, @Param("cursor") long cursor,
+		Pageable pageable);
 
 	/** 이 고객의 예약이면 상세 화면에 필요한 견적·샵과 함께 조회한다. */
 	@Query("""

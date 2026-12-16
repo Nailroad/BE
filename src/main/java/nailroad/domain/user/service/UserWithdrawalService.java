@@ -49,8 +49,7 @@ public class UserWithdrawalService {
 		if (shopRepository.existsByUser_IdAndApprovalStatusNot(userId, ShopApprovalStatus.REJECTED)) {
 			throw new CustomException(UserErrorCode.SHOP_EXISTS);
 		}
-		if (reservationRepository.existsActiveByUserId(userId, ReservationStatus.IN_PROGRESS_STATUSES,
-			ReservationStatus.SCHEDULED_STATUSES, now)) {
+		if (reservationRepository.existsByUser_IdAndStatusIn(userId, ReservationStatus.ACTIVE_STATUSES)) {
 			throw new CustomException(UserErrorCode.ACTIVE_RESERVATION_EXISTS);
 		}
 
