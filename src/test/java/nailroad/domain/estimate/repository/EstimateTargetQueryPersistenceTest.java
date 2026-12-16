@@ -1,6 +1,7 @@
 package nailroad.domain.estimate.repository;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import jakarta.persistence.EntityManager;
 import java.math.BigDecimal;
@@ -18,6 +19,7 @@ import java.util.stream.Stream;
 import nailroad.domain.estimate.entity.Estimate;
 import nailroad.domain.estimate.entity.EstimateResponse;
 import nailroad.domain.estimate.entity.PreferredSlot;
+import nailroad.domain.estimate.enums.EstimateListFilter;
 import nailroad.domain.estimate.enums.EstimateRequestType;
 import nailroad.domain.estimate.enums.EstimateResponseStatus;
 import nailroad.domain.estimate.enums.RemovalType;
@@ -36,6 +38,8 @@ import org.springframework.boot.autoconfigure.EnableAutoConfiguration;
 import org.springframework.boot.persistence.autoconfigure.EntityScan;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Import;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Slice;
 import org.springframework.data.jpa.repository.config.EnableJpaRepositories;
 import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.DynamicPropertyRegistry;
@@ -44,7 +48,7 @@ import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.context.junit.jupiter.SpringJUnitConfig;
 import org.springframework.transaction.support.TransactionTemplate;
 
-/** 여러 샵 견적 발송 대상을 고르는 두 쿼리(반경 내 후보 샵, 활성 요청 한도 샵)를 실제 PostgreSQL에서 확인한다. */
+/** 견적 쿼리(반경 내 후보 샵, 활성 요청 한도 샵, 샵 견적 목록)를 실제 PostgreSQL에서 확인한다. */
 @SpringJUnitConfig(EstimateTargetQueryPersistenceTest.PersistenceConfig.class)
 @DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
 @TestPropertySource(properties = {
@@ -152,6 +156,60 @@ class EstimateTargetQueryPersistenceTest {
 		assertEquals(Set.of(ids.get("full")), atLimit);
 	}
 
+	// 상태 탭별로 이 샵의 응답만 최신순으로 돌려주고,
+	// 응답 만료 시각이 지난 PENDING / PROPOSED는 만료/거절 탭으로 가는지 확인합니다.
+	@Test
+	void filtersShopEstimatesByDisplayedStatus() {
+		Map<String, Long> ids = transactionTemplate.execute(status -> {
+			User customer = persist(user("customer"));
+			User owner = persist(user("owner"));
+			Shop shop = activeShop(owner);
+			Shop otherShop = activeShop(owner);
+			Map<String, Long> saved = new HashMap<>();
+			saved.put("shop", shop.getId());
+			saved.put("livePending", respond(customer, shop, EstimateResponseStatus.PENDING, NOW.plusHours(3)));
+			saved.put("expiredPending", respond(customer, shop, EstimateResponseStatus.PENDING, NOW));
+			saved.put("proposed", respond(customer, shop, EstimateResponseStatus.PROPOSED, NOW.plusHours(20)));
+			saved.put("expiredProposal", respond(customer, shop, EstimateResponseStatus.PROPOSED, NOW));
+			saved.put("declined", respond(customer, shop, EstimateResponseStatus.DECLINED, NOW.plusHours(3)));
+			saved.put("autoClosed", respond(customer, shop, EstimateResponseStatus.AUTO_CLOSED, NOW.plusHours(3)));
+			respond(customer, otherShop, EstimateResponseStatus.PENDING, NOW.plusHours(3));
+			return saved;
+		});
+
+		assertEquals(List.of(ids.get("autoClosed"), ids.get("declined"), ids.get("expiredProposal"),
+			ids.get("proposed"), ids.get("expiredPending"), ids.get("livePending")),
+			shopPage(ids.get("shop"), EstimateListFilter.ALL));
+		assertEquals(List.of(ids.get("livePending")), shopPage(ids.get("shop"), EstimateListFilter.PENDING));
+		assertEquals(List.of(ids.get("proposed")), shopPage(ids.get("shop"), EstimateListFilter.PROPOSED));
+		assertEquals(List.of(ids.get("autoClosed"), ids.get("declined"), ids.get("expiredProposal"),
+			ids.get("expiredPending")), shopPage(ids.get("shop"), EstimateListFilter.CLOSED));
+	}
+
+	// 커서보다 작은 ID만 size만큼 가져오고, 다음 페이지가 있는지 알려주는지 확인합니다.
+	@Test
+	void pagesShopEstimatesByCursor() {
+		Map<String, Long> ids = transactionTemplate.execute(status -> {
+			User customer = persist(user("customer"));
+			Shop shop = activeShop(persist(user("owner")));
+			return Map.of("shop", shop.getId(),
+				"first", respond(customer, shop, EstimateResponseStatus.PENDING, NOW.plusHours(3)),
+				"second", respond(customer, shop, EstimateResponseStatus.PENDING, NOW.plusHours(3)),
+				"third", respond(customer, shop, EstimateResponseStatus.PENDING, NOW.plusHours(3)));
+		});
+
+		Slice<EstimateResponse> page = transactionTemplate.execute(status -> estimateResponseRepository.findShopPage(
+			ids.get("shop"), ids.get("third"), NOW, EstimateListFilter.ALL.getStatuses(), PageRequest.ofSize(1)));
+
+		assertEquals(List.of(ids.get("second")), page.map(EstimateResponse::getId).toList());
+		assertTrue(page.hasNext());
+	}
+
+	private List<Long> shopPage(Long shopId, EstimateListFilter filter) {
+		return transactionTemplate.execute(status -> estimateResponseRepository.findShopPage(shopId, Long.MAX_VALUE,
+			NOW, filter.getStatuses(), PageRequest.ofSize(20)).map(EstimateResponse::getId).toList());
+	}
+
 	/** 서비스가 쓰는 것과 같은 사각형 계산(default 메서드)으로 후보를 조회한다. */
 	private List<Shop> candidates(Long userId, int radiusKm) {
 		return shopRepository.findEstimateCandidatesInRadius(userId, LAT, LNG, radiusKm);
@@ -181,13 +239,14 @@ class EstimateTargetQueryPersistenceTest {
 			.status(status).approvalStatus(approval).build()).getId();
 	}
 
-	/** 응답마다 견적을 따로 만든다(estimate_id + shop_id 유니크). 활성 여부는 응답의 만료 시각으로 정해진다. */
-	private void respond(User customer, Shop shop, EstimateResponseStatus status, LocalDateTime expiresAt) {
+	/** 응답마다 견적을 따로 만든다(estimate_id + shop_id 유니크). 활성·만료 여부는 응답의 만료 시각으로 정해진다. */
+	private Long respond(User customer, Shop shop, EstimateResponseStatus status, LocalDateTime expiresAt) {
 		Estimate estimate = persist(Estimate.builder().user(customer).estimateImageUrl("estimates/x.jpg")
 			.requestType(EstimateRequestType.REGION)
 			.preferredSlots(List.of(PreferredSlot.anyTime(NOW.toLocalDate().plusDays(1))))
 			.expiresAt(expiresAt).removalType(RemovalType.NONE).build());
-		persist(EstimateResponse.builder().estimate(estimate).shop(shop).status(status).expiresAt(expiresAt).build());
+		return persist(EstimateResponse.builder().estimate(estimate).shop(shop).status(status).expiresAt(expiresAt)
+			.build()).getId();
 	}
 
 	private User user(String prefix) {
