@@ -133,6 +133,24 @@ public class ReservationService {
 	}
 
 	/**
+	 * 관리자가 고객의 예약금 입금을 확인하고 사장님께 송금했다. 예약은 송금 완료가 된다.
+	 * 입금 기한이 지났으면 자동 취소 전이라도 확인할 수 없다.
+	 */
+	@Transactional
+	public void confirmDeposit(Long reservationId) {
+		Reservation reservation = reservationRepository.findByIdForUpdate(reservationId)
+			.orElseThrow(() -> new CustomException(ReservationErrorCode.RESERVATION_NOT_FOUND));
+		requireStatus(reservation, ReservationStatus.DEPOSIT_PENDING);
+		ReservationPayment payment = reservationPaymentRepository.findById(reservationId).orElseThrow();
+		LocalDateTime now = LocalDateTime.now(clock);
+		if (!now.isBefore(payment.getDepositDueAt())) {
+			throw new CustomException(ReservationErrorCode.DEPOSIT_EXPIRED);
+		}
+		payment.verifyDeposit(now);
+		reservation.confirmDeposit();
+	}
+
+	/**
 	 * 기한이 지난 예약을 자동으로 취소하고, 시술이 끝난 확정 예약을 시술 완료로 바꾼다.
 	 * 승인·입금 기한을 먼저 처리해, 두 기한이 함께 지났으면 먼저 지난 단계의 사유로 취소한다.
 	 * 사장님 처리와 겹치지 않도록 대상 예약을 잠그고 바꾼다.
@@ -173,10 +191,14 @@ public class ReservationService {
 	private Reservation findRequestedForOwner(Long ownerId, Long reservationId) {
 		Reservation reservation = reservationRepository.findOwnerReservationForUpdate(ownerId, reservationId)
 			.orElseThrow(() -> new CustomException(ReservationErrorCode.RESERVATION_NOT_FOUND));
-		if (reservation.getStatus() != ReservationStatus.REQUESTED) {
+		requireStatus(reservation, ReservationStatus.REQUESTED);
+		return reservation;
+	}
+
+	private void requireStatus(Reservation reservation, ReservationStatus expectedStatus) {
+		if (reservation.getStatus() != expectedStatus) {
 			throw new CustomException(ReservationErrorCode.INVALID_STATUS);
 		}
-		return reservation;
 	}
 
 	/**
