@@ -10,6 +10,7 @@ import nailroad.domain.reservation.dto.response.CustomerReservationQueryResponse
 import nailroad.domain.reservation.dto.response.CustomerReservationQueryResponse.Deposit;
 import nailroad.domain.reservation.dto.response.CustomerReservationQueryResponse.DetailResponse;
 import nailroad.domain.reservation.dto.response.CustomerReservationQueryResponse.PastListResponse;
+import nailroad.domain.reservation.dto.response.ReservationCancelResponse;
 import nailroad.domain.reservation.dto.response.ReservationCreateResponse;
 import nailroad.domain.reservation.enums.ReservationStatus;
 import nailroad.domain.reservation.service.CustomerReservationService;
@@ -33,6 +34,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -183,5 +185,17 @@ class ReservationControllerTest {
 		mockMvc.perform(get("/api/v1/reservations/11"))
 			.andExpect(status().isNotFound())
 			.andExpect(jsonPath("$.code").value("RESERVATION_NOT_FOUND404"));
+	}
+
+	// PATCH /api/v1/reservations/{reservationId}/cancel이 요청 본문 없이 내 예약을 취소하고 환불 대상 여부를 응답하는지 확인한다.
+	@Test
+	void cancelsReservation() throws Exception {
+		when(reservationService.cancel(7L, 11L)).thenReturn(new ReservationCancelResponse(11L, false));
+
+		mockMvc.perform(patch("/api/v1/reservations/11/cancel"))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.message").value("예약을 취소했습니다."))
+			.andExpect(jsonPath("$.result.reservationId").value(11))
+			.andExpect(jsonPath("$.result.refundable").value(false));
 	}
 }

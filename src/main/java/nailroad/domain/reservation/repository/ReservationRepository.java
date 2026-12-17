@@ -105,6 +105,10 @@ public interface ReservationRepository extends JpaRepository<Reservation, Long> 
 	Optional<Reservation> findOwnerReservationForUpdate(@Param("ownerId") Long ownerId,
 		@Param("reservationId") Long reservationId);
 
+	/** 이 고객의 예약이면 잠그고 조회한다. 자동 취소나 사장님 처리와 겹쳐도 한쪽만 반영되게 한다. */
+	@Lock(LockModeType.PESSIMISTIC_WRITE)
+	Optional<Reservation> findByIdAndUser_Id(Long reservationId, Long userId);
+
 	/** 고객의 진행 중인 예약을 조회한다. 예약 신청이 고객별로 잠겨 있어 진행 중인 예약은 하나뿐이다. */
 	@Query("""
 		SELECT reservation
