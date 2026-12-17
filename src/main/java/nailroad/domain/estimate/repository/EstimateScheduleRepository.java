@@ -1,5 +1,6 @@
 package nailroad.domain.estimate.repository;
 
+import java.util.List;
 import java.util.Optional;
 import nailroad.domain.estimate.entity.EstimateSchedule;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -17,4 +18,14 @@ public interface EstimateScheduleRepository extends JpaRepository<EstimateSchedu
 		WHERE schedule.id = :scheduleId
 		""")
 	Optional<EstimateSchedule> findWithEstimateById(@Param("scheduleId") Long scheduleId);
+
+	/** 견적서에 담긴 예약 가능 일정을 디자이너와 함께 시작 시각 순으로 가져온다. */
+	@Query("""
+		SELECT schedule
+		FROM EstimateSchedule schedule
+		JOIN FETCH schedule.designer
+		WHERE schedule.estimateResponse.id = :estimateResponseId
+		ORDER BY schedule.startsAt, schedule.id
+		""")
+	List<EstimateSchedule> findAllWithDesigner(@Param("estimateResponseId") Long estimateResponseId);
 }

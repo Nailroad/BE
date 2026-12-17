@@ -4,6 +4,7 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
+import nailroad.domain.estimate.dto.ShopEstimateDetailResponse;
 import nailroad.domain.estimate.dto.ShopEstimateListResponse;
 import nailroad.domain.estimate.enums.EstimateListFilter;
 import nailroad.domain.estimate.service.EstimateQueryService;
@@ -44,5 +45,23 @@ public class ShopEstimateController {
 		}
 		return ApiResponse.onSuccess("견적 목록을 조회했습니다.",
 			estimateQueryService.getShopEstimates(user.getId(), shopId, status, cursor, size));
+	}
+
+	@GetMapping("/{estimateResponseId}")
+	@Operation(summary = "샵 견적 상세 조회 (사장님)", description = """
+		내 샵에 들어온 견적 요청 하나를 조회합니다. 샵 소유자만 조회할 수 있습니다.
+		estimateResponseId는 목록 조회의 estimateResponseId입니다. 다른 샵의 견적이면 404를 반환합니다.
+		상태는 목록과 같은 규칙으로 내려갑니다. 견적서를 보냈으면 proposal에 가격, 소요 시간, 예약 가능 일정이 담기고, 보내기 전이면 null입니다.
+		""")
+	public ApiResponse<ShopEstimateDetailResponse> getDetail(
+		@Parameter(hidden = true) @AuthenticationPrincipal User user,
+		@PathVariable Long shopId,
+		@PathVariable Long estimateResponseId
+	) {
+		if (user == null) {
+			throw new CustomException(GlobalErrorCode.UNAUTHORIZED);
+		}
+		return ApiResponse.onSuccess("견적 상세를 조회했습니다.",
+			estimateQueryService.getShopEstimate(user.getId(), shopId, estimateResponseId));
 	}
 }

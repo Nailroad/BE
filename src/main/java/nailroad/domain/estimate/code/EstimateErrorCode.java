@@ -9,6 +9,8 @@ import org.springframework.http.HttpStatus;
 @RequiredArgsConstructor
 public enum EstimateErrorCode implements BaseErrorCode {
 
+	NOT_FOUND(HttpStatus.NOT_FOUND, "ESTIMATE_NOT_FOUND404", "견적 요청을 찾을 수 없습니다."),
+
 	IMAGE_SOURCE_INVALID(HttpStatus.BAD_REQUEST, "ESTIMATE_IMAGE_SOURCE400",
 		"디자인 ID와 업로드 이미지 키 중 하나만 보내주세요."),
 	DESIGN_SHOP_ONLY(HttpStatus.BAD_REQUEST, "ESTIMATE_DESIGN_SHOP_ONLY400",
