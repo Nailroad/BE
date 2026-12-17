@@ -34,7 +34,7 @@ class AdminReservationControllerTest {
 	@Test
 	void getsDepositPendingList() throws Exception {
 		when(adminReservationService.getDepositPendingList()).thenReturn(List.of(new DepositPendingItem(11L,
-			"김민지", "손샘물", true, LocalDateTime.of(2026, 12, 13, 14, 0), 20_000,
+			"김민지", "손샘물", true, "국민은행", "12345678901234", LocalDateTime.of(2026, 12, 13, 14, 0), 20_000,
 			LocalDateTime.of(2026, 12, 12, 16, 0))));
 
 		mockMvc.perform(get("/api/v1/admin/reservations"))
@@ -43,6 +43,8 @@ class AdminReservationControllerTest {
 			.andExpect(jsonPath("$.result[0].customerName").value("김민지"))
 			.andExpect(jsonPath("$.result[0].shopName").value("손샘물"))
 			.andExpect(jsonPath("$.result[0].earlyPartner").value(true))
+			.andExpect(jsonPath("$.result[0].bankName").value("국민은행"))
+			.andExpect(jsonPath("$.result[0].accountNumber").value("12345678901234"))
 			.andExpect(jsonPath("$.result[0].startsAt").value("2026-12-13T14:00:00"))
 			.andExpect(jsonPath("$.result[0].depositPrice").value(20000))
 			.andExpect(jsonPath("$.result[0].depositDueAt").value("2026-12-12T16:00:00"));
