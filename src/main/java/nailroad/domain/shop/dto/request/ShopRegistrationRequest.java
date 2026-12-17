@@ -15,6 +15,10 @@ public record ShopRegistrationRequest(
 	@NotBlank @Pattern(regexp = "010-?[0-9]{4}-?[0-9]{4}") String shopOwnerPhone,
 	@Schema(description = "고객에게 공개할 매장 전화번호", example = "0507-1234-5678")
 	@NotBlank @Pattern(regexp = ShopRegistrationRequest.SHOP_PHONE_PATTERN) String shopPhone,
+	@Schema(description = "정산 계좌 은행명", example = "국민은행")
+	@NotBlank @Size(max = 50) String bankName,
+	@Schema(description = "정산 계좌번호. 숫자만 입력합니다.", example = "12345678901234")
+	@NotBlank @Pattern(regexp = "[0-9]{1,20}") String accountNumber,
 	@NotBlank @Size(max = 255) String shopAddress,
 	@Size(max = 255) String detailAddress
 ) {
