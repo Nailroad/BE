@@ -29,7 +29,7 @@ public class AdminReservationService {
 		Reservation reservation = payment.getReservation();
 		Shop shop = reservation.getEstimateSchedule().getEstimateResponse().getShop();
 		return new DepositPendingItem(reservation.getId(), reservation.getUser().getName(),
-			shop.getShopName(), shop.isEarlyPartner(), reservation.getStartsAt(), payment.getDepositPrice(),
-			payment.getDepositDueAt());
+			shop.getShopName(), shop.isEarlyPartner(), shop.getBankName(), shop.getAccountNumber(),
+			reservation.getStartsAt(), payment.getDepositPrice(), payment.getDepositDueAt());
 	}
 }

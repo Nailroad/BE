@@ -56,6 +56,13 @@ public class Shop extends BaseEntity {
 	@Column(name = "shop_phone", length = 20)
 	private String shopPhone;
 
+	/** 운영팀이 예약금을 사장님께 송금할 계좌. 샵 등록 신청 때 받는다. */
+	@Column(name = "bank_name", length = 50)
+	private String bankName;
+
+	@Column(name = "account_number", length = 20)
+	private String accountNumber;
+
 	@Column(name = "shop_address")
 	private String shopAddress;
 
@@ -110,6 +117,8 @@ public class Shop extends BaseEntity {
 		String shopName,
 		String shopOwnerPhone,
 		String shopPhone,
+		String bankName,
+		String accountNumber,
 		String shopAddress,
 		String detailAddress,
 		BigDecimal longitude,
@@ -125,6 +134,8 @@ public class Shop extends BaseEntity {
 		this.shopName = shopName;
 		this.shopOwnerPhone = shopOwnerPhone;
 		this.shopPhone = shopPhone;
+		this.bankName = bankName;
+		this.accountNumber = accountNumber;
 		this.shopAddress = shopAddress;
 		this.detailAddress = detailAddress;
 		this.longitude = longitude;

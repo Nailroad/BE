@@ -76,7 +76,7 @@ class ShopRegistrationPersistenceTest {
 	private AddressClient coordinateClient;
 
 	private final ShopRegistrationRequest request = new ShopRegistrationRequest(
-		"민서네일", "010-0000-0000", "02-123-4567", "서울특별시 마포구 양화로 123", "2층");
+		"민서네일", "010-0000-0000", "02-123-4567", "국민은행", "12345678901234", "서울특별시 마포구 양화로 123", "2층");
 
 	@AfterEach
 	void cleanUp() {
@@ -97,6 +97,8 @@ class ShopRegistrationPersistenceTest {
 		assertEquals(request.shopName(), saved.getShopName());
 		assertEquals(request.shopOwnerPhone(), saved.getShopOwnerPhone());
 		assertEquals(request.shopPhone(), saved.getShopPhone());
+		assertEquals(request.bankName(), saved.getBankName());
+		assertEquals(request.accountNumber(), saved.getAccountNumber());
 		assertEquals(request.shopAddress(), saved.getShopAddress());
 		assertEquals(request.detailAddress(), saved.getDetailAddress());
 		assertEquals(ShopApprovalStatus.PENDING, saved.getApprovalStatus());
