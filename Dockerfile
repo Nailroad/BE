@@ -11,5 +11,6 @@ COPY --chown=appuser:appgroup build/libs/app.jar app.jar
 USER appuser:appgroup
 EXPOSE 8080
 
+# JVM 기본 시간대를 서비스 기준인 한국 시간으로 맞춥니다.
 # JVM 메모리 부족 오류 시 종료해 운영 Compose의 재시작 정책이 동작하게 합니다.
-ENTRYPOINT ["java", "-XX:+ExitOnOutOfMemoryError", "-jar", "app.jar"]
+ENTRYPOINT ["java", "-Duser.timezone=Asia/Seoul", "-XX:+ExitOnOutOfMemoryError", "-jar", "app.jar"]

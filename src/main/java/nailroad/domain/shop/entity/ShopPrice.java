@@ -29,9 +29,6 @@ public class ShopPrice {
 	@JoinColumn(name = "shop_id", nullable = false)
 	private Shop shop;
 
-	@Column(name = "service_category")
-	private String serviceCategory;
-
 	@Column(name = "service_name")
 	private String serviceName;
 
@@ -39,9 +36,8 @@ public class ShopPrice {
 	private Integer servicePrice;
 
 	@Builder
-	public ShopPrice(Shop shop, String serviceCategory, String serviceName, Integer servicePrice) {
+	public ShopPrice(Shop shop, String serviceName, Integer servicePrice) {
 		this.shop = shop;
-		this.serviceCategory = serviceCategory;
 		this.serviceName = serviceName;
 		this.servicePrice = servicePrice;
 	}

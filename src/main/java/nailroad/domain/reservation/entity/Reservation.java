@@ -8,13 +8,14 @@ import lombok.Builder;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import nailroad.domain.estimate.entity.EstimateSchedule;
+import nailroad.domain.reservation.enums.CancelledBy;
 import nailroad.domain.reservation.enums.ReservationStatus;
 import nailroad.domain.user.entity.User;
 import nailroad.global.common.BaseEntity;
 
 @Getter
 @Entity
-@Table(name = "reservation")
+@Table(name = "reservation", indexes = @Index(name = "idx_reservation_status", columnList = "status"))
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class Reservation extends BaseEntity {
 
@@ -28,12 +29,20 @@ public class Reservation extends BaseEntity {
 	private User user;
 
 	@ManyToOne(fetch = FetchType.LAZY, optional = false)
-	@JoinColumn(name = "estiamate_schedule_id", nullable = false)
+	@JoinColumn(name = "estimate_schedule_id", nullable = false)
 	private EstimateSchedule estimateSchedule;
 
 	@Enumerated(EnumType.STRING)
 	@Column(name = "status", nullable = false)
 	private ReservationStatus status;
+
+	/** 고객이 고른 시술 시작 시각 */
+	@Column(name = "starts_at", nullable = false)
+	private LocalDateTime startsAt;
+
+	/** 시술 시작 시각에 견적의 예상 소요 시간을 더한 시각 */
+	@Column(name = "ends_at", nullable = false)
+	private LocalDateTime endsAt;
 
 	@Column(name = "confirmed_at")
 	private LocalDateTime confirmedAt;
@@ -41,13 +50,53 @@ public class Reservation extends BaseEntity {
 	@Column(name = "cancelled_at")
 	private LocalDateTime cancelledAt;
 
+	@Enumerated(EnumType.STRING)
+	@Column(name = "cancelled_by")
+	private CancelledBy cancelledBy;
+
 	@Column(name = "cancel_reason")
 	private String cancelReason;
 
+	@Column(name = "reject_reason")
+	private String rejectReason;
+
 	@Builder
-	public Reservation(User user, EstimateSchedule estimateSchedule, ReservationStatus status) {
+	public Reservation(
+		User user,
+		EstimateSchedule estimateSchedule,
+		ReservationStatus status,
+		LocalDateTime startsAt,
+		LocalDateTime endsAt
+	) {
 		this.user = user;
 		this.estimateSchedule = estimateSchedule;
 		this.status = status;
+		this.startsAt = startsAt;
+		this.endsAt = endsAt;
+	}
+
+	/** 사장님이 승인해 고객의 예약금 입금을 기다린다. */
+	public void approve() {
+		this.status = ReservationStatus.DEPOSIT_PENDING;
+	}
+
+	/** 사장님이 거절한다. 사유는 선택이다. */
+	public void reject(String reason) {
+		this.status = ReservationStatus.REJECTED;
+		this.rejectReason = reason;
+	}
+
+	/** 예약을 취소한다. 미입금 취소는 CANCELLED_UNPAID, 그 외는 CANCELLED 상태를 넘긴다. */
+	public void cancel(ReservationStatus cancelledStatus, CancelledBy cancelledBy, String reason,
+		LocalDateTime cancelledAt) {
+		this.status = cancelledStatus;
+		this.cancelledBy = cancelledBy;
+		this.cancelReason = reason;
+		this.cancelledAt = cancelledAt;
+	}
+
+	/** 시술 종료 시각이 지난 확정 예약을 시술 완료로 바꾼다. */
+	public void complete() {
+		this.status = ReservationStatus.COMPLETED;
 	}
 }

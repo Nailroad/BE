@@ -36,7 +36,28 @@ app:
     success-redirect: ${AUTH_SUCCESS_REDIRECT:/api/v1/auth/login-complete}
     failure-redirect: ${AUTH_FAILURE_REDIRECT:/api/v1/auth/login-failed}
     phone:
+      # disabled(발송 불가) | log(로컬: 인증번호를 로그로 출력) | coolsms(실제 발송)
       mode: ${PHONE_VERIFICATION_MODE:disabled}
+      daily-limit-per-phone: ${PHONE_DAILY_LIMIT_PER_PHONE:5}
+      daily-limit-per-user: ${PHONE_DAILY_LIMIT_PER_USER:10}
+      coolsms:
+        api-key: ${COOLSMS_API_KEY:}
+        api-secret: ${COOLSMS_API_SECRET:}
+        sender: ${COOLSMS_SENDER:}
+  reservation:
+    # 사장님이 예약을 승인할 때 정하는 예약금(원)
+    deposit-price: 20000
+    # 기한이 지난 예약 취소와 시술 완료 처리를 실행하는 간격
+    auto-process-interval: PT3M
+    # 고객이 예약금을 입금할 운영 계좌. 입금 대기 예약에 함께 내려준다.
+    deposit-account:
+      bank-name: ${DEPOSIT_ACCOUNT_BANK_NAME:}
+      account-number: ${DEPOSIT_ACCOUNT_NUMBER:}
+      account-holder: ${DEPOSIT_ACCOUNT_HOLDER:}
+  # 관리자 페이지 계정. 회원과 분리된 계정 하나이며, 비밀번호는 BCrypt로 암호화한 값을 넣는다.
+  admin:
+    login-id: ${ADMIN_LOGIN_ID:}
+    password-hash: ${ADMIN_PASSWORD_HASH:}
   jwt:
     secret: ${JWT_SECRET}
   s3:

@@ -29,6 +29,10 @@ public interface FcmTokenRepository extends JpaRepository<FcmToken, Long> {
 	void deleteByUserIdAndToken(@Param("userId") Long userId, @Param("token") String token);
 
 	@Modifying
+	@Query("DELETE FROM FcmToken fcmToken WHERE fcmToken.user.id = :userId")
+	void deleteAllByUserId(@Param("userId") Long userId);
+
+	@Modifying
 	@Query("DELETE FROM FcmToken fcmToken WHERE fcmToken.token IN :tokens")
 	void deleteByTokens(@Param("tokens") Collection<String> tokens);
 }

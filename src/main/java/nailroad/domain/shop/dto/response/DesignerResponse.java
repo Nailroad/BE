@@ -1,10 +1,12 @@
 package nailroad.domain.shop.dto.response;
 
+import java.util.List;
+
 public record DesignerResponse(
 	Long designerId,
 	String name,
 	String profileImageUrl,
 	String description,
-	String specialties
+	List<String> specialties
 ) {
 }
