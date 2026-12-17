@@ -23,6 +23,10 @@ import nailroad.domain.estimate.enums.EstimateRequestType;
 import nailroad.domain.estimate.enums.EstimateResponseStatus;
 import nailroad.domain.estimate.enums.RemovalType;
 import nailroad.domain.estimate.repository.EstimateScheduleRepository;
+import nailroad.domain.notification.entity.Notification;
+import nailroad.domain.notification.enums.NotificationType;
+import nailroad.domain.notification.repository.NotificationRepository;
+import nailroad.domain.notification.service.NotificationService;
 import nailroad.domain.reservation.code.ReservationErrorCode;
 import nailroad.domain.reservation.entity.Reservation;
 import nailroad.domain.reservation.entity.ReservationPayment;
@@ -120,7 +124,7 @@ class ReservationApprovalPersistenceTest {
 
 	@AfterEach
 	void cleanUp() {
-		transactionTemplate.executeWithoutResult(status -> List.of("ReservationPayment", "Reservation",
+		transactionTemplate.executeWithoutResult(status -> List.of("Notification", "ReservationPayment", "Reservation",
 				"EstimateSchedule", "EstimateResponse", "Estimate", "Designer", "Shop", "User")
 			.forEach(entity -> entityManager.createQuery("delete from " + entity).executeUpdate()));
 	}
@@ -136,6 +140,8 @@ class ReservationApprovalPersistenceTest {
 		ReservationPayment payment = payments.findById(reservation.getId()).orElseThrow();
 		assertEquals(20_000, payment.getDepositPrice());
 		assertEquals(NOW.plusHours(2), payment.getDepositDueAt());
+		assertEquals(List.of(new Sent(customer.getId(), NotificationType.RESERVATION_DEPOSIT_PENDING,
+			"예약 신청이 승인됐어요. 예약금을 입금해 주세요.", "손샘물 12월 13일(일)")), notificationsOf(reservation.getId()));
 	}
 
 	// 거절하면 예약 불가가 되고, 앞뒤 공백을 뺀 거절 사유가 저장되는지 확인한다.
@@ -149,6 +155,8 @@ class ReservationApprovalPersistenceTest {
 		assertEquals(ReservationStatus.REJECTED, rejected.getStatus());
 		assertEquals("그날은 디자이너 휴무입니다.", rejected.getRejectReason());
 		assertTrue(payments.findById(reservation.getId()).isEmpty());
+		assertEquals(List.of(new Sent(customer.getId(), NotificationType.RESERVATION_REJECTED, "예약 신청이 수락되지 않았어요",
+			"손샘물 12월 13일(일)")), notificationsOf(reservation.getId()));
 	}
 
 	// 거절 사유는 선택이라, 없거나 비어 있으면 사유 없이 거절되는지 확인한다.
@@ -290,6 +298,18 @@ class ReservationApprovalPersistenceTest {
 		assertEquals(errorCode, exception.getErrorCode());
 		assertEquals(unchangedStatus, reload(reservation).getStatus());
 		assertTrue(payments.findById(reservation.getId()).isEmpty());
+		assertEquals(List.of(), notificationsOf(reservation.getId()));
+	}
+
+	/** 이 예약으로 보낸 알림을 받는 사람, 타입, 제목, 본문으로 모은다. */
+	private List<Sent> notificationsOf(Long reservationId) {
+		return Objects.requireNonNull(transactionTemplate.execute(status -> entityManager.createQuery(
+				"select n from Notification n where n.targetId = :id order by n.id", Notification.class)
+			.setParameter("id", reservationId).getResultStream()
+			.map(n -> new Sent(n.getUser().getId(), n.getType(), n.getTitle(), n.getBody())).toList()));
+	}
+
+	private record Sent(Long receiverId, NotificationType type, String title, String body) {
 	}
 
 	private Reservation reload(Reservation reservation) {
@@ -347,10 +367,10 @@ class ReservationApprovalPersistenceTest {
 
 	@TestConfiguration(proxyBeanMethods = false)
 	@EnableAutoConfiguration
-	@EntityScan(basePackageClasses = {Reservation.class, Estimate.class, Shop.class, User.class, Design.class})
-	@EnableJpaRepositories(basePackageClasses = {ReservationRepository.class, EstimateScheduleRepository.class,
+	@EntityScan(basePackageClasses = {Notification.class, Reservation.class, Estimate.class, Shop.class, User.class, Design.class})
+	@EnableJpaRepositories(basePackageClasses = {NotificationRepository.class, ReservationRepository.class, EstimateScheduleRepository.class,
 		DesignerRepository.class, UserRepository.class})
-	@Import({ReservationService.class, JpaAuditingConfig.class})
+	@Import({NotificationService.class, ReservationService.class, JpaAuditingConfig.class})
 	static class PersistenceConfig {
 
 		@Bean

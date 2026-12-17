@@ -15,6 +15,10 @@ import nailroad.domain.estimate.enums.EstimateRequestType;
 import nailroad.domain.estimate.enums.EstimateResponseStatus;
 import nailroad.domain.estimate.enums.RemovalType;
 import nailroad.domain.estimate.repository.EstimateScheduleRepository;
+import nailroad.domain.notification.entity.Notification;
+import nailroad.domain.notification.enums.NotificationType;
+import nailroad.domain.notification.repository.NotificationRepository;
+import nailroad.domain.notification.service.NotificationService;
 import nailroad.domain.reservation.code.ReservationErrorCode;
 import nailroad.domain.reservation.dto.response.AdminReservationQueryResponse.DepositPendingItem;
 import nailroad.domain.reservation.entity.Reservation;
@@ -103,7 +107,7 @@ class ReservationDepositPersistenceTest {
 
 	@AfterEach
 	void cleanUp() {
-		transactionTemplate.executeWithoutResult(status -> List.of("ReservationPayment", "Reservation",
+		transactionTemplate.executeWithoutResult(status -> List.of("Notification", "ReservationPayment", "Reservation",
 				"EstimateSchedule", "EstimateResponse", "Estimate", "Designer", "Shop", "User")
 			.forEach(entity -> entityManager.createQuery("delete from " + entity).executeUpdate()));
 	}
@@ -118,6 +122,8 @@ class ReservationDepositPersistenceTest {
 
 		assertEquals(ReservationStatus.DEPOSIT_CONFIRMED, reload(reservation).getStatus());
 		assertEquals(NOW, reloadPayment(reservation).getDepositVerifiedAt());
+		assertEquals(List.of(new Sent(owner.getId(), NotificationType.RESERVATION_DEPOSIT_CONFIRMED,
+			"예약금 입금을 확인해 주세요", "김민지 12월 13일(일)")), notificationsOf(reservation.getId()));
 	}
 
 	// 입금 대기가 아닌 예약은 입금을 확인할 수 없는지 확인한다.
@@ -190,6 +196,8 @@ class ReservationDepositPersistenceTest {
 		Reservation confirmed = reload(reservation);
 		assertEquals(ReservationStatus.CONFIRMED, confirmed.getStatus());
 		assertEquals(NOW, confirmed.getConfirmedAt());
+		assertEquals(List.of(new Sent(customer.getId(), NotificationType.RESERVATION_CONFIRMED, "예약이 확정되었어요!",
+			"손샘물 12월 13일(일)")), notificationsOf(reservation.getId()));
 	}
 
 	// 확정하면 같은 고객의 다른 대기·제안 견적만 닫고, 예약한 견적과 이미 끝난 견적, 다른 고객의 견적은 그대로 두는지 확인한다.
@@ -260,6 +268,18 @@ class ReservationDepositPersistenceTest {
 		CustomException exception = assertThrows(CustomException.class, action);
 		assertEquals(errorCode, exception.getErrorCode());
 		assertEquals(unchangedStatus, reload(reservation).getStatus());
+		assertEquals(List.of(), notificationsOf(reservation.getId()));
+	}
+
+	/** 이 예약으로 보낸 알림을 받는 사람, 타입, 제목, 본문으로 모은다. */
+	private List<Sent> notificationsOf(Long reservationId) {
+		return Objects.requireNonNull(transactionTemplate.execute(status -> entityManager.createQuery(
+				"select n from Notification n where n.targetId = :id order by n.id", Notification.class)
+			.setParameter("id", reservationId).getResultStream()
+			.map(n -> new Sent(n.getUser().getId(), n.getType(), n.getTitle(), n.getBody())).toList()));
+	}
+
+	private record Sent(Long receiverId, NotificationType type, String title, String body) {
 	}
 
 	private Reservation reload(Reservation reservation) {
@@ -331,10 +351,10 @@ class ReservationDepositPersistenceTest {
 
 	@TestConfiguration(proxyBeanMethods = false)
 	@EnableAutoConfiguration
-	@EntityScan(basePackageClasses = {Reservation.class, Estimate.class, Shop.class, User.class, Design.class})
-	@EnableJpaRepositories(basePackageClasses = {ReservationRepository.class, EstimateScheduleRepository.class,
+	@EntityScan(basePackageClasses = {Notification.class, Reservation.class, Estimate.class, Shop.class, User.class, Design.class})
+	@EnableJpaRepositories(basePackageClasses = {NotificationRepository.class, ReservationRepository.class, EstimateScheduleRepository.class,
 		DesignerRepository.class, UserRepository.class})
-	@Import({ReservationService.class, AdminReservationService.class, JpaAuditingConfig.class})
+	@Import({NotificationService.class, ReservationService.class, AdminReservationService.class, JpaAuditingConfig.class})
 	static class PersistenceConfig {
 
 		@Bean

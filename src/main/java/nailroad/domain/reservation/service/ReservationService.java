@@ -3,7 +3,9 @@ package nailroad.domain.reservation.service;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
 import java.util.List;
+import java.util.Locale;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import nailroad.domain.auth.code.AuthErrorCode;
@@ -12,6 +14,8 @@ import nailroad.domain.estimate.entity.EstimateResponse;
 import nailroad.domain.estimate.entity.EstimateSchedule;
 import nailroad.domain.estimate.enums.EstimateResponseStatus;
 import nailroad.domain.estimate.repository.EstimateScheduleRepository;
+import nailroad.domain.notification.enums.NotificationType;
+import nailroad.domain.notification.service.NotificationService;
 import nailroad.domain.reservation.code.ReservationErrorCode;
 import nailroad.domain.reservation.dto.request.ReservationCreateRequest;
 import nailroad.domain.reservation.dto.response.ReservationCreateResponse;
@@ -21,6 +25,7 @@ import nailroad.domain.reservation.enums.CancelledBy;
 import nailroad.domain.reservation.enums.ReservationStatus;
 import nailroad.domain.reservation.repository.ReservationPaymentRepository;
 import nailroad.domain.reservation.repository.ReservationRepository;
+import nailroad.domain.shop.entity.Shop;
 import nailroad.domain.shop.repository.DesignerRepository;
 import nailroad.domain.user.entity.User;
 import nailroad.domain.user.repository.UserRepository;
@@ -47,12 +52,16 @@ public class ReservationService {
 	static final String DECISION_EXPIRED_REASON = "샵에서 24시간 안에 예약을 승인하지 않아 자동으로 취소되었습니다.";
 	static final String DEPOSIT_EXPIRED_REASON = "입금 기한이 지나 자동으로 취소되었습니다.";
 	static final String NOT_CONFIRMED_REASON = "시술 시작 전까지 예약이 확정되지 않아 자동으로 취소되었습니다.";
+	/** 알림 본문에 넣는 시술 날짜 (예: 10월 29일(수)) */
+	private static final DateTimeFormatter NOTIFICATION_DAY_FORMAT =
+		DateTimeFormatter.ofPattern("M월 d일(E)", Locale.KOREAN);
 
 	private final UserRepository userRepository;
 	private final ReservationRepository reservationRepository;
 	private final ReservationPaymentRepository reservationPaymentRepository;
 	private final EstimateScheduleRepository estimateScheduleRepository;
 	private final DesignerRepository designerRepository;
+	private final NotificationService notificationService;
 	private final Clock clock;
 
 	@Value("${app.reservation.deposit-price}")
@@ -107,6 +116,7 @@ public class ReservationService {
 			.startsAt(startsAt)
 			.endsAt(endsAt)
 			.build());
+		notifyOwner(reservation, NotificationType.RESERVATION_REQUESTED, "새 예약 신청이 왔어요");
 		return new ReservationCreateResponse(reservation.getId());
 	}
 
@@ -122,6 +132,7 @@ public class ReservationService {
 			.depositPrice(depositPrice)
 			.depositDueAt(now.plus(DEPOSIT_VALID_DURATION))
 			.build());
+		notifyCustomer(reservation, NotificationType.RESERVATION_DEPOSIT_PENDING, "예약 신청이 승인됐어요. 예약금을 입금해 주세요.");
 	}
 
 	/** 사장님이 예약을 거절한다. 사유는 선택이다. */
@@ -130,6 +141,7 @@ public class ReservationService {
 		Reservation reservation = findForOwner(ownerId, reservationId, ReservationStatus.REQUESTED);
 		validateDecisionWindow(reservation, LocalDateTime.now(clock));
 		reservation.reject(StringUtils.hasText(reason) ? reason.strip() : null);
+		notifyCustomer(reservation, NotificationType.RESERVATION_REJECTED, "예약 신청이 수락되지 않았어요");
 	}
 
 	/**
@@ -148,6 +160,7 @@ public class ReservationService {
 		}
 		payment.verifyDeposit(now);
 		reservation.confirmDeposit();
+		notifyOwner(reservation, NotificationType.RESERVATION_DEPOSIT_CONFIRMED, "예약금 입금을 확인해 주세요");
 	}
 
 	/**
@@ -164,6 +177,7 @@ public class ReservationService {
 		reservation.confirm(now);
 		reservationRepository.closeOtherEstimateResponses(reservation.getUser().getId(),
 			reservation.getEstimateSchedule().getEstimateResponse().getId());
+		notifyCustomer(reservation, NotificationType.RESERVATION_CONFIRMED, "예약이 확정되었어요!");
 	}
 
 	/**
@@ -189,11 +203,35 @@ public class ReservationService {
 		}
 	}
 
-	/** 시스템이 사유와 함께 예약들을 취소하고, 취소한 건수를 돌려준다. */
+	/** 시스템이 사유와 함께 예약들을 취소하고 고객과 사장님 모두에게 알린 뒤, 취소한 건수를 돌려준다. */
 	private int cancelBySystem(List<Reservation> reservations, ReservationStatus cancelledStatus, String reason,
 		LocalDateTime now) {
-		reservations.forEach(reservation -> reservation.cancel(cancelledStatus, CancelledBy.SYSTEM, reason, now));
+		reservations.forEach(reservation -> {
+			reservation.cancel(cancelledStatus, CancelledBy.SYSTEM, reason, now);
+			notifyCustomer(reservation, NotificationType.RESERVATION_CANCELLED, "예약이 취소되었어요");
+			notifyOwner(reservation, NotificationType.RESERVATION_CANCELLED, "예약이 취소되었어요");
+		});
 		return reservations.size();
+	}
+
+	/** 고객에게 샵 이름과 시술 날짜를 담아 알린다. */
+	private void notifyCustomer(Reservation reservation, NotificationType type, String title) {
+		notificationService.notify(reservation.getUser().getId(), type, title,
+			shopOf(reservation).getShopName() + " " + notificationDay(reservation), reservation.getId());
+	}
+
+	/** 사장님에게 고객 이름과 시술 날짜를 담아 알린다. */
+	private void notifyOwner(Reservation reservation, NotificationType type, String title) {
+		notificationService.notify(shopOf(reservation).getUser().getId(), type, title,
+			reservation.getUser().getName() + " " + notificationDay(reservation), reservation.getId());
+	}
+
+	private Shop shopOf(Reservation reservation) {
+		return reservation.getEstimateSchedule().getEstimateResponse().getShop();
+	}
+
+	private String notificationDay(Reservation reservation) {
+		return reservation.getStartsAt().format(NOTIFICATION_DAY_FORMAT);
 	}
 
 	private void validateStartTimeStep(LocalDateTime startsAt) {
