@@ -24,6 +24,7 @@ import nailroad.domain.shop.enums.ShopFacility;
 import nailroad.domain.shop.enums.ShopStatus;
 import nailroad.domain.user.entity.User;
 import nailroad.global.common.BaseEntity;
+import org.hibernate.annotations.ColumnDefault;
 import org.hibernate.annotations.DynamicUpdate;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
@@ -97,6 +98,11 @@ public class Shop extends BaseEntity {
 	@JdbcTypeCode(SqlTypes.JSON)
 	@Column(name = "events", columnDefinition = "jsonb")
 	private List<ShopEvent> events;
+
+	/** 초기 입점샵이면 운영팀이 예약금을 송금할 때 수수료를 빼지 않는다. 바꿀 API는 없고 DB에서 직접 정한다. */
+	@ColumnDefault("false")
+	@Column(name = "early_partner", nullable = false)
+	private boolean earlyPartner;
 
 	@Builder
 	public Shop(

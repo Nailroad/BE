@@ -154,4 +154,25 @@ class OwnerReservationControllerTest {
 
 		verify(reservationService, never()).reject(anyLong(), anyLong(), any());
 	}
+
+	// PATCH /api/v1/owner/reservations/{reservationId}/confirm이 로그인한 사장님 기준으로 예약을 최종 확정하는지 확인한다.
+	@Test
+	void confirmsReservation() throws Exception {
+		mockMvc.perform(patch("/api/v1/owner/reservations/11/confirm"))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.message").value("예약을 확정했습니다."));
+
+		verify(reservationService).confirm(5L, 11L);
+	}
+
+	// 시술 시작 시각이 지난 예약을 확정하면 서비스의 오류 코드를 그대로 응답하는지 확인한다.
+	@Test
+	void respondsConflictForStartedReservation() throws Exception {
+		doThrow(new CustomException(ReservationErrorCode.CONFIRM_EXPIRED))
+			.when(reservationService).confirm(5L, 11L);
+
+		mockMvc.perform(patch("/api/v1/owner/reservations/11/confirm"))
+			.andExpect(status().isConflict())
+			.andExpect(jsonPath("$.code").value("RESERVATION_CONFIRM_EXPIRED409"));
+	}
 }

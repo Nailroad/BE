@@ -56,4 +56,9 @@ public class ReservationPayment {
 		this.depositPrice = depositPrice;
 		this.depositDueAt = depositDueAt;
 	}
+
+	/** 관리자가 고객의 입금을 확인한 시각을 남긴다. */
+	public void verifyDeposit(LocalDateTime verifiedAt) {
+		this.depositVerifiedAt = verifiedAt;
+	}
 }

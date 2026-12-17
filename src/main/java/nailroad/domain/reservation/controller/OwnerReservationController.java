@@ -82,4 +82,18 @@ public class OwnerReservationController {
 		reservationService.reject(user.getId(), reservationId, request == null ? null : request.reason());
 		return ApiResponse.onSuccess("예약을 거절했습니다.");
 	}
+
+	@PatchMapping("/{reservationId}/confirm")
+	@Operation(summary = "예약 최종 확정", description = """
+		송금 완료(DEPOSIT_CONFIRMED)된 내 샵의 예약을 확정합니다. 예약은 예약 확정(CONFIRMED)이 됩니다.
+		확정하면 고객의 다른 진행 중인 견적 요청과 제안이 모두 닫힙니다.
+		시술 시작 시각이 지난 예약은 확정할 수 없습니다.
+		""")
+	public ApiResponse<Void> confirm(
+		@Parameter(hidden = true) @AuthenticationPrincipal User user,
+		@PathVariable Long reservationId
+	) {
+		reservationService.confirm(user.getId(), reservationId);
+		return ApiResponse.onSuccess("예약을 확정했습니다.");
+	}
 }

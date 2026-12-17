@@ -113,7 +113,7 @@ public class ReservationService {
 	/** 사장님이 예약을 승인한다. 예약은 입금 대기가 되고, 고객은 2시간 안에 예약금을 입금해야 한다. */
 	@Transactional
 	public void approve(Long ownerId, Long reservationId) {
-		Reservation reservation = findRequestedForOwner(ownerId, reservationId);
+		Reservation reservation = findForOwner(ownerId, reservationId, ReservationStatus.REQUESTED);
 		LocalDateTime now = LocalDateTime.now(clock);
 		validateDecisionWindow(reservation, now);
 		reservation.approve();
@@ -127,9 +127,43 @@ public class ReservationService {
 	/** 사장님이 예약을 거절한다. 사유는 선택이다. */
 	@Transactional
 	public void reject(Long ownerId, Long reservationId, String reason) {
-		Reservation reservation = findRequestedForOwner(ownerId, reservationId);
+		Reservation reservation = findForOwner(ownerId, reservationId, ReservationStatus.REQUESTED);
 		validateDecisionWindow(reservation, LocalDateTime.now(clock));
 		reservation.reject(StringUtils.hasText(reason) ? reason.strip() : null);
+	}
+
+	/**
+	 * 관리자가 고객의 예약금 입금을 확인하고 사장님께 송금했다. 예약은 송금 완료가 된다.
+	 * 입금 기한이 지났으면 자동 취소 전이라도 확인할 수 없다.
+	 */
+	@Transactional
+	public void confirmDeposit(Long reservationId) {
+		Reservation reservation = reservationRepository.findByIdForUpdate(reservationId)
+			.orElseThrow(() -> new CustomException(ReservationErrorCode.RESERVATION_NOT_FOUND));
+		requireStatus(reservation, ReservationStatus.DEPOSIT_PENDING);
+		ReservationPayment payment = reservationPaymentRepository.findById(reservationId).orElseThrow();
+		LocalDateTime now = LocalDateTime.now(clock);
+		if (!now.isBefore(payment.getDepositDueAt())) {
+			throw new CustomException(ReservationErrorCode.DEPOSIT_EXPIRED);
+		}
+		payment.verifyDeposit(now);
+		reservation.confirmDeposit();
+	}
+
+	/**
+	 * 사장님이 예약금을 받은 것을 확인하고 예약을 최종 확정한다. 시술이 시작되기 전까지만 확정할 수 있다.
+	 * 확정하면 고객의 다른 진행 중인 견적 요청과 제안을 모두 닫는다. 나중에 예약이 취소되어도 되살리지 않는다.
+	 */
+	@Transactional
+	public void confirm(Long ownerId, Long reservationId) {
+		Reservation reservation = findForOwner(ownerId, reservationId, ReservationStatus.DEPOSIT_CONFIRMED);
+		LocalDateTime now = LocalDateTime.now(clock);
+		if (!now.isBefore(reservation.getStartsAt())) {
+			throw new CustomException(ReservationErrorCode.CONFIRM_EXPIRED);
+		}
+		reservation.confirm(now);
+		reservationRepository.closeOtherEstimateResponses(reservation.getUser().getId(),
+			reservation.getEstimateSchedule().getEstimateResponse().getId());
 	}
 
 	/**
@@ -169,14 +203,18 @@ public class ReservationService {
 		}
 	}
 
-	/** 내 샵의 예약 대기 중인 예약을 잠그고 가져온다. 같은 예약을 동시에 처리해도 한 번만 반영된다. */
-	private Reservation findRequestedForOwner(Long ownerId, Long reservationId) {
+	/** 내 샵의 해당 상태인 예약을 잠그고 가져온다. 같은 예약을 동시에 처리해도 한 번만 반영된다. */
+	private Reservation findForOwner(Long ownerId, Long reservationId, ReservationStatus expectedStatus) {
 		Reservation reservation = reservationRepository.findOwnerReservationForUpdate(ownerId, reservationId)
 			.orElseThrow(() -> new CustomException(ReservationErrorCode.RESERVATION_NOT_FOUND));
-		if (reservation.getStatus() != ReservationStatus.REQUESTED) {
+		requireStatus(reservation, expectedStatus);
+		return reservation;
+	}
+
+	private void requireStatus(Reservation reservation, ReservationStatus expectedStatus) {
+		if (reservation.getStatus() != expectedStatus) {
 			throw new CustomException(ReservationErrorCode.INVALID_STATUS);
 		}
-		return reservation;
 	}
 
 	/**

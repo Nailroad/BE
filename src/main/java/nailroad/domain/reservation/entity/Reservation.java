@@ -86,6 +86,17 @@ public class Reservation extends BaseEntity {
 		this.rejectReason = reason;
 	}
 
+	/** 관리자가 고객의 예약금 입금을 확인하고 사장님께 송금했다. */
+	public void confirmDeposit() {
+		this.status = ReservationStatus.DEPOSIT_CONFIRMED;
+	}
+
+	/** 사장님이 예약금을 받은 것을 확인하고 예약을 최종 확정한다. */
+	public void confirm(LocalDateTime confirmedAt) {
+		this.status = ReservationStatus.CONFIRMED;
+		this.confirmedAt = confirmedAt;
+	}
+
 	/** 예약을 취소한다. 미입금 취소는 CANCELLED_UNPAID, 그 외는 CANCELLED 상태를 넘긴다. */
 	public void cancel(ReservationStatus cancelledStatus, CancelledBy cancelledBy, String reason,
 		LocalDateTime cancelledAt) {
