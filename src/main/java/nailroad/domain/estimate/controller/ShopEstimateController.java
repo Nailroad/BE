@@ -3,10 +3,14 @@ package nailroad.domain.estimate.controller;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import nailroad.domain.estimate.dto.EstimateDeclineRequest;
+import nailroad.domain.estimate.dto.EstimateProposalRequest;
 import nailroad.domain.estimate.dto.ShopEstimateDetailResponse;
 import nailroad.domain.estimate.dto.ShopEstimateListResponse;
 import nailroad.domain.estimate.enums.EstimateListFilter;
+import nailroad.domain.estimate.service.EstimateAnswerService;
 import nailroad.domain.estimate.service.EstimateQueryService;
 import nailroad.domain.user.entity.User;
 import nailroad.global.code.GlobalErrorCode;
@@ -15,6 +19,8 @@ import nailroad.global.response.ApiResponse;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
@@ -26,6 +32,7 @@ import org.springframework.web.bind.annotation.RestController;
 public class ShopEstimateController {
 
 	private final EstimateQueryService estimateQueryService;
+	private final EstimateAnswerService estimateAnswerService;
 
 	@GetMapping
 	@Operation(summary = "샵 견적 목록 조회 (사장님)", description = """
@@ -63,5 +70,44 @@ public class ShopEstimateController {
 		}
 		return ApiResponse.onSuccess("견적 상세를 조회했습니다.",
 			estimateQueryService.getShopEstimate(user.getId(), shopId, estimateResponseId));
+	}
+
+	@PostMapping("/{estimateResponseId}/proposal")
+	@Operation(summary = "견적 전달하기 (사장님)", description = """
+		대기 중인 견적 요청에 견적서를 보냅니다. 샵 소유자만 보낼 수 있습니다.
+		schedules에는 고객 희망 날짜 중 가능한 날짜만 하나씩 넣고, 날짜마다 디자이너 한 명을 고릅니다.
+		ANY(시간 무관)면 그날 영업시간 전체가, RANGE(시간 지정)면 영업시간 안의 1시간 단위 구간이 예약 가능 시간이 됩니다.
+		예약 가능 시간은 예상 소요 시간보다 길어야 합니다. 오늘이나 지난 날짜, 휴무일은 보낼 수 없습니다.
+		보내면 상태가 PROPOSED가 되고, 고객에게 알림이 갑니다. 이미 답변했거나 만료된 요청이면 409를 반환합니다.
+		""")
+	public ApiResponse<Void> propose(
+		@Parameter(hidden = true) @AuthenticationPrincipal User user,
+		@PathVariable Long shopId,
+		@PathVariable Long estimateResponseId,
+		@Valid @RequestBody EstimateProposalRequest request
+	) {
+		if (user == null) {
+			throw new CustomException(GlobalErrorCode.UNAUTHORIZED);
+		}
+		estimateAnswerService.propose(user.getId(), shopId, estimateResponseId, request);
+		return ApiResponse.onSuccess("견적서를 보냈습니다.");
+	}
+
+	@PostMapping("/{estimateResponseId}/decline")
+	@Operation(summary = "시술 불가 (사장님)", description = """
+		대기 중인 견적 요청을 시술 불가로 거절합니다. 샵 소유자만 할 수 있습니다.
+		사유는 20자까지 입력할 수 있고, 고객에게 알림이 갑니다. 이미 답변했거나 만료된 요청이면 409를 반환합니다.
+		""")
+	public ApiResponse<Void> decline(
+		@Parameter(hidden = true) @AuthenticationPrincipal User user,
+		@PathVariable Long shopId,
+		@PathVariable Long estimateResponseId,
+		@Valid @RequestBody EstimateDeclineRequest request
+	) {
+		if (user == null) {
+			throw new CustomException(GlobalErrorCode.UNAUTHORIZED);
+		}
+		estimateAnswerService.decline(user.getId(), shopId, estimateResponseId, request.reason());
+		return ApiResponse.onSuccess("시술 불가로 답변했습니다.");
 	}
 }

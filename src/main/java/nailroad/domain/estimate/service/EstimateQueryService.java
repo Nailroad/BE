@@ -87,6 +87,7 @@ public class EstimateQueryService {
 			estimate.getPreferredSlots().stream().sorted(Comparator.comparing(PreferredSlot::date)).toList(),
 			estimate.getCreatedAt(),
 			response.getExpiresAt(),
+			response.getDeclineReason(),
 			toProposal(response)
 		);
 	}
@@ -99,6 +100,7 @@ public class EstimateQueryService {
 		List<Schedule> schedules = estimateScheduleRepository.findAllWithDesigner(response.getId()).stream()
 			.map(schedule -> new Schedule(
 				schedule.getStartsAt().toLocalDate(),
+				schedule.getTimeType(),
 				schedule.getStartsAt().toLocalTime(),
 				schedule.getEndsAt().toLocalTime(),
 				schedule.getDesigner().getId(),

@@ -24,6 +24,7 @@ import nailroad.domain.estimate.enums.EstimateListFilter;
 import nailroad.domain.estimate.enums.EstimateRequestType;
 import nailroad.domain.estimate.enums.EstimateResponseStatus;
 import nailroad.domain.estimate.enums.RemovalType;
+import nailroad.domain.estimate.enums.SlotTimeType;
 import nailroad.domain.shop.entity.Designer;
 import nailroad.domain.shop.entity.Shop;
 import nailroad.domain.shop.entity.Shop.DayHours;
@@ -264,6 +265,38 @@ class EstimateTargetQueryPersistenceTest {
 		assertEquals(List.of(day.plusHours(12), day.plusHours(15)),
 			schedules.stream().map(EstimateSchedule::getStartsAt).toList());
 		assertEquals("서연", schedules.getFirst().getDesigner().getName());
+	}
+
+	// 답변용 잠금 조회가 이 샵의 응답만 가져오고, 시술 불가 사유와 시간 무관 일정이 저장되는지 확인합니다.
+	@Test
+	void storesDeclineReasonAndAnyTimeSchedule() {
+		LocalDateTime day = NOW.toLocalDate().plusDays(2).atStartOfDay();
+		Map<String, Long> ids = transactionTemplate.execute(status -> {
+			User customer = persist(user("customer"));
+			User owner = persist(user("owner"));
+			Shop shop = activeShop(owner);
+			Shop otherShop = activeShop(owner);
+			Designer designer = persist(Designer.builder().shop(shop).name("서연").build());
+			Long declined = respond(customer, shop, EstimateResponseStatus.PENDING, NOW.plusHours(3));
+			Long proposed = respond(customer, shop, EstimateResponseStatus.PENDING, NOW.plusHours(3));
+			assertTrue(estimateResponseRepository.findShopResponseForUpdate(declined, otherShop.getId()).isEmpty());
+			estimateResponseRepository.findShopResponseForUpdate(declined, shop.getId()).orElseThrow()
+				.decline("디자인 시술이 어려워요", NOW);
+			EstimateResponse response = estimateResponseRepository.findShopResponseForUpdate(proposed, shop.getId())
+				.orElseThrow();
+			persist(EstimateSchedule.builder().estimateResponse(response).designer(designer)
+				.startsAt(day.plusHours(10)).endsAt(day.plusHours(20)).timeType(SlotTimeType.ANY).build());
+			return Map.of("declined", declined, "proposed", proposed);
+		});
+
+		transactionTemplate.executeWithoutResult(status -> {
+			entityManager.clear();
+			EstimateResponse declined = entityManager.find(EstimateResponse.class, ids.get("declined"));
+			assertEquals(EstimateResponseStatus.DECLINED, declined.getStatus());
+			assertEquals("디자인 시술이 어려워요", declined.getDeclineReason());
+			assertEquals(SlotTimeType.ANY,
+				estimateScheduleRepository.findAllWithDesigner(ids.get("proposed")).getFirst().getTimeType());
+		});
 	}
 
 	private List<Long> shopPage(Long shopId, EstimateListFilter filter) {

@@ -1,5 +1,6 @@
 package nailroad.domain.estimate.repository;
 
+import jakarta.persistence.LockModeType;
 import java.time.LocalDateTime;
 import java.util.Collection;
 import java.util.Optional;
@@ -9,6 +10,7 @@ import nailroad.domain.estimate.enums.EstimateResponseStatus;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Slice;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -74,6 +76,15 @@ public interface EstimateResponseRepository extends JpaRepository<EstimateRespon
 		  and response.shop.id = :shopId
 		""")
 	Optional<EstimateResponse> findShopDetail(@Param("id") Long id, @Param("shopId") Long shopId);
+
+	/** 이 샵이 받은 견적 응답 하나를 잠그고 가져온다. 같은 요청에 동시에 답해도 한 번만 반영된다. */
+	@Lock(LockModeType.PESSIMISTIC_WRITE)
+	@Query("""
+		select response from EstimateResponse response
+		where response.id = :id
+		  and response.shop.id = :shopId
+		""")
+	Optional<EstimateResponse> findShopResponseForUpdate(@Param("id") Long id, @Param("shopId") Long shopId);
 
 	/** 샵들 중 이 고객의 활성 견적 요청이 limit건 이상인 샵 ID. 후보 목록 표시와 여러 샵 요청 검증에 쓴다. 활성의 뜻은 위와 같다. */
 	@Query("""
