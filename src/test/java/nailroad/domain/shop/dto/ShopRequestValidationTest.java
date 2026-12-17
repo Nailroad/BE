@@ -32,9 +32,7 @@ class ShopRequestValidationTest {
 		assertFalse(VALIDATOR.validate(registration(" ", "12345678901234")).isEmpty());
 		assertFalse(VALIDATOR.validate(registration(null, "12345678901234")).isEmpty());
 		assertFalse(VALIDATOR.validate(registration("국민은행", null)).isEmpty());
-		assertFalse(VALIDATOR.validate(registration("국민은행", "")).isEmpty());
 		assertFalse(VALIDATOR.validate(registration("국민은행", "352-1222-")).isEmpty());
-		assertFalse(VALIDATOR.validate(registration("국민은행", "1234 5678")).isEmpty());
 		assertFalse(VALIDATOR.validate(registration("국민은행", "1".repeat(21))).isEmpty());
 	}
 

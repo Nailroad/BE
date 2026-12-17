@@ -97,8 +97,8 @@ class ShopRegistrationPersistenceTest {
 		assertEquals(request.shopName(), saved.getShopName());
 		assertEquals(request.shopOwnerPhone(), saved.getShopOwnerPhone());
 		assertEquals(request.shopPhone(), saved.getShopPhone());
-		assertEquals("국민은행", saved.getBankName());
-		assertEquals("12345678901234", saved.getAccountNumber());
+		assertEquals(request.bankName(), saved.getBankName());
+		assertEquals(request.accountNumber(), saved.getAccountNumber());
 		assertEquals(request.shopAddress(), saved.getShopAddress());
 		assertEquals(request.detailAddress(), saved.getDetailAddress());
 		assertEquals(ShopApprovalStatus.PENDING, saved.getApprovalStatus());
