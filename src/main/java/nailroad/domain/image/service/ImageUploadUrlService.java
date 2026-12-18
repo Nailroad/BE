@@ -46,7 +46,7 @@ public class ImageUploadUrlService {
     }
 
     public ImageUploadUrlResponse issue(ImagePurpose purpose, List<FileMetadata> files) {
-        if (purpose == ImagePurpose.SHOP || purpose == ImagePurpose.ESTIMATE) {
+        if (purpose == ImagePurpose.SHOP || purpose == ImagePurpose.ESTIMATE || purpose == ImagePurpose.REVIEW) {
             throw new CustomException(GlobalErrorCode.VALIDATION_FAILED);
         }
         return issueWithPrefix(purpose.getKeyPrefix(), files);
@@ -61,6 +61,17 @@ public class ImageUploadUrlService {
             throw new CustomException(GlobalErrorCode.UNAUTHORIZED);
         }
         return issueWithPrefix(ImagePurpose.ESTIMATE.getKeyPrefix() + "/" + userId, files);
+    }
+
+    /**
+     * 리뷰 사진은 작성자 경로(reviews/{userId}) 아래에 발급한다.
+     * 리뷰 등록 시 키가 이 경로로 시작하는지 확인해 다른 사람이 올린 사진을 쓰지 못하게 한다.
+     */
+    public ImageUploadUrlResponse issueForReview(Long userId, List<FileMetadata> files) {
+        if (userId == null || userId < 1) {
+            throw new CustomException(GlobalErrorCode.UNAUTHORIZED);
+        }
+        return issueWithPrefix(ImagePurpose.REVIEW.getKeyPrefix() + "/" + userId, files);
     }
 
     public ImageUploadUrlResponse issueForShop(Long userId, Long shopId, List<FileMetadata> files) {
