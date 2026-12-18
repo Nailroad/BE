@@ -1,5 +1,6 @@
 package nailroad.domain.estimate.repository;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import nailroad.domain.estimate.entity.EstimateSchedule;
@@ -28,4 +29,15 @@ public interface EstimateScheduleRepository extends JpaRepository<EstimateSchedu
 		ORDER BY schedule.startsAt, schedule.id
 		""")
 	List<EstimateSchedule> findAllWithDesigner(@Param("estimateResponseId") Long estimateResponseId);
+
+	/** 여러 견적서의 예약 가능 일정을 디자이너와 함께 한 번에 가져온다(고객 견적 상세). 응답별 시작 시각 순이다. */
+	@Query("""
+		SELECT schedule
+		FROM EstimateSchedule schedule
+		JOIN FETCH schedule.designer
+		WHERE schedule.estimateResponse.id IN :estimateResponseIds
+		ORDER BY schedule.estimateResponse.id, schedule.startsAt, schedule.id
+		""")
+	List<EstimateSchedule> findAllWithDesignerByResponseIds(
+		@Param("estimateResponseIds") Collection<Long> estimateResponseIds);
 }

@@ -3,6 +3,7 @@ package nailroad.domain.estimate.repository;
 import jakarta.persistence.LockModeType;
 import java.time.LocalDateTime;
 import java.util.Collection;
+import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import nailroad.domain.estimate.entity.EstimateResponse;
@@ -66,6 +67,15 @@ public interface EstimateResponseRepository extends JpaRepository<EstimateRespon
 	Slice<EstimateResponse> findShopPage(@Param("shopId") Long shopId, @Param("cursor") long cursor,
 		@Param("now") LocalDateTime now, @Param("statuses") Collection<EstimateResponseStatus> statuses,
 		@Param("includeOverdue") boolean includeOverdue, Pageable pageable);
+
+	/** 견적 하나가 받은 샵별 응답을 샵과 함께 응답 ID 순으로 가져온다(고객 견적 상세). */
+	@Query("""
+		select response from EstimateResponse response
+		join fetch response.shop
+		where response.estimate.id = :estimateId
+		order by response.id
+		""")
+	List<EstimateResponse> findAllWithShopByEstimateId(@Param("estimateId") Long estimateId);
 
 	/** 이 샵이 받은 견적 응답 하나를 견적·고객과 함께 가져온다. 다른 샵의 응답이면 비어 있다. */
 	@Query("""

@@ -1,0 +1,108 @@
+package nailroad.domain.estimate.service;
+
+import java.time.Clock;
+import java.time.LocalDateTime;
+import java.util.Comparator;
+import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
+import lombok.RequiredArgsConstructor;
+import nailroad.domain.estimate.code.EstimateErrorCode;
+import nailroad.domain.estimate.dto.CustomerEstimateDetailResponse;
+import nailroad.domain.estimate.dto.CustomerEstimateDetailResponse.Proposal;
+import nailroad.domain.estimate.dto.CustomerEstimateDetailResponse.Schedule;
+import nailroad.domain.estimate.dto.CustomerEstimateDetailResponse.ShopAnswer;
+import nailroad.domain.estimate.entity.Estimate;
+import nailroad.domain.estimate.entity.EstimateResponse;
+import nailroad.domain.estimate.entity.EstimateSchedule;
+import nailroad.domain.estimate.entity.PreferredSlot;
+import nailroad.domain.estimate.repository.EstimateRepository;
+import nailroad.domain.estimate.repository.EstimateResponseRepository;
+import nailroad.domain.estimate.repository.EstimateScheduleRepository;
+import nailroad.domain.image.service.CloudFrontImageUrlService;
+import nailroad.domain.shop.entity.Shop;
+import nailroad.global.exception.CustomException;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+/**
+ * 고객이 자기 견적 요청과 샵별 답변을 본다. 견적 알림(견적 도착·시술 불가)의 targetId가 이 견적 ID다.
+ * 견적서의 예약 가능 일정 ID와 시작 가능 시각, 시술 불가 사유를 여기서 받아 예약 신청이나 다른 샵 선택으로 이어간다.
+ */
+@Service
+@RequiredArgsConstructor
+@Transactional(readOnly = true)
+public class CustomerEstimateQueryService {
+
+	private final EstimateRepository estimateRepository;
+	private final EstimateResponseRepository estimateResponseRepository;
+	private final EstimateScheduleRepository estimateScheduleRepository;
+	private final CloudFrontImageUrlService imageUrlService;
+	private final Clock clock;
+
+	/** 내 견적이 아니면 있는지도 드러내지 않도록 없는 견적과 같은 404로 답한다. */
+	public CustomerEstimateDetailResponse getMyEstimate(Long userId, Long estimateId) {
+		Estimate estimate = estimateRepository.findById(estimateId)
+			.filter(found -> userId.equals(found.getUser().getId()))
+			.orElseThrow(() -> new CustomException(EstimateErrorCode.NOT_FOUND));
+		LocalDateTime now = LocalDateTime.now(clock);
+
+		List<EstimateResponse> responses = estimateResponseRepository.findAllWithShopByEstimateId(estimateId);
+		List<Long> proposedIds = responses.stream()
+			.filter(response -> response.getPrice() != null)
+			.map(EstimateResponse::getId)
+			.toList();
+		Map<Long, List<EstimateSchedule>> schedulesByResponse = proposedIds.isEmpty() ? Map.of()
+			: estimateScheduleRepository.findAllWithDesignerByResponseIds(proposedIds).stream()
+				.collect(Collectors.groupingBy(schedule -> schedule.getEstimateResponse().getId()));
+
+		return new CustomerEstimateDetailResponse(
+			estimate.getId(),
+			imageUrlService.readUrl(estimate.getEstimateImageUrl()),
+			estimate.getRequestType(),
+			estimate.getExtensionRequired(),
+			estimate.getRemovalType(),
+			estimate.getCustomerRequest(),
+			estimate.getPreferredSlots().stream().sorted(Comparator.comparing(PreferredSlot::date)).toList(),
+			estimate.getCreatedAt(),
+			responses.stream()
+				.map(response -> toAnswer(response, schedulesByResponse.getOrDefault(response.getId(), List.of()), now))
+				.toList()
+		);
+	}
+
+	private ShopAnswer toAnswer(EstimateResponse response, List<EstimateSchedule> schedules, LocalDateTime now) {
+		Shop shop = response.getShop();
+		List<String> images = shop.getShopImage();
+		return new ShopAnswer(
+			response.getId(),
+			shop.getId(),
+			shop.getShopName(),
+			images.isEmpty() ? null : imageUrlService.readUrl(images.getFirst()),
+			EstimateQueryService.displayStatus(response.getStatus(), response.getExpiresAt(), now),
+			response.getExpiresAt(),
+			response.getDeclineReason(),
+			toProposal(response, schedules)
+		);
+	}
+
+	/** 가격은 견적서를 보낼 때만 채워지므로, 가격이 없으면 아직 보낸 견적서가 없다. */
+	private Proposal toProposal(EstimateResponse response, List<EstimateSchedule> schedules) {
+		if (response.getPrice() == null) {
+			return null;
+		}
+		int duration = response.getDurationTimes();
+		return new Proposal(response.getPrice(), duration, response.getShopNote(), response.getRespondedAt(),
+			schedules.stream()
+				.map(schedule -> new Schedule(
+					schedule.getId(),
+					schedule.getStartsAt().toLocalDate(),
+					schedule.getTimeType(),
+					schedule.getStartsAt().toLocalTime(),
+					schedule.getEndsAt().toLocalTime(),
+					schedule.getDesigner().getId(),
+					schedule.getDesigner().getName(),
+					schedule.startTimes(duration).stream().map(LocalDateTime::toLocalTime).toList()))
+				.toList());
+	}
+}
