@@ -25,6 +25,8 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.function.Executable;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.NullAndEmptySource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.autoconfigure.EnableAutoConfiguration;
 import org.springframework.boot.persistence.autoconfigure.EntityScan;
@@ -39,6 +41,7 @@ import org.springframework.test.context.junit.jupiter.SpringJUnitConfig;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 @SpringJUnitConfig(AdminShopPersistenceTest.PersistenceConfig.class)
@@ -110,7 +113,7 @@ class AdminShopPersistenceTest {
 
 		assertEquals(new Detail(shop.getId(), "오늘네일", "02-123-4567", "010-0000-1001",
 			"서울특별시 관악구 남부순환로 1800", "2층 201호", "국민은행", "12345678901234", "김사장",
-			ShopApprovalStatus.PENDING, reload(shop).getCreatedAt()), detail);
+			ShopApprovalStatus.PENDING, null, reload(shop).getCreatedAt()), detail);
 	}
 
 	// 승인 대기 신청을 승인하면 승인 완료가 되는지 확인한다.
@@ -123,14 +126,28 @@ class AdminShopPersistenceTest {
 		assertEquals(ShopApprovalStatus.APPROVED, reload(shop).getApprovalStatus());
 	}
 
-	// 승인 대기 신청을 반려하면 반려가 되는지 확인한다.
+	// 승인 대기 신청을 반려하면 반려가 되고, 앞뒤 공백을 뺀 반려 사유가 상세에 보이는지 확인한다.
 	@Test
-	void rejectsPendingApplication() {
+	void rejectsPendingApplicationWithReason() {
 		Shop shop = shop("오늘네일", ShopApprovalStatus.PENDING);
 
-		service.reject(shop.getId());
+		service.reject(shop.getId(), "  사업자 정보를 확인할 수 없습니다.  ");
 
 		assertEquals(ShopApprovalStatus.REJECTED, reload(shop).getApprovalStatus());
+		assertEquals("사업자 정보를 확인할 수 없습니다.", service.getDetail(shop.getId()).rejectReason());
+	}
+
+	// 반려 사유는 선택이라, 없거나 비어 있으면 사유 없이 반려되는지 확인한다.
+	@ParameterizedTest
+	@NullAndEmptySource
+	@ValueSource(strings = "   ")
+	void rejectsWithoutReason(String reason) {
+		Shop shop = shop("오늘네일", ShopApprovalStatus.PENDING);
+
+		service.reject(shop.getId(), reason);
+
+		assertEquals(ShopApprovalStatus.REJECTED, reload(shop).getApprovalStatus());
+		assertNull(reload(shop).getRejectReason());
 	}
 
 	// 승인 대기가 아닌 신청은 승인하거나 반려할 수 없고, 상태가 그대로인지 확인한다.
@@ -140,7 +157,7 @@ class AdminShopPersistenceTest {
 		Shop shop = shop("오늘네일", status);
 
 		assertRefused(shop, status, ShopErrorCode.NOT_PENDING, () -> service.approve(shop.getId()));
-		assertRefused(shop, status, ShopErrorCode.NOT_PENDING, () -> service.reject(shop.getId()));
+		assertRefused(shop, status, ShopErrorCode.NOT_PENDING, () -> service.reject(shop.getId(), "사유"));
 	}
 
 	// 없는 샵은 찾을 수 없다고 응답하는지 확인한다.
@@ -151,7 +168,7 @@ class AdminShopPersistenceTest {
 		assertEquals(ShopErrorCode.NOT_FOUND,
 			assertThrows(CustomException.class, () -> service.approve(1_000L)).getErrorCode());
 		assertEquals(ShopErrorCode.NOT_FOUND,
-			assertThrows(CustomException.class, () -> service.reject(1_000L)).getErrorCode());
+			assertThrows(CustomException.class, () -> service.reject(1_000L, null)).getErrorCode());
 	}
 
 	private void assertRefused(Shop shop, ShopApprovalStatus unchangedStatus, ShopErrorCode errorCode,

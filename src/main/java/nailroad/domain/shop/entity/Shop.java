@@ -66,6 +66,9 @@ public class Shop extends BaseEntity {
 	@Column(name = "account_holder", length = 30)
 	private String accountHolder;
 
+	@Column(name = "reject_reason", length = 100)
+	private String rejectReason;
+
 	@Column(name = "shop_address")
 	private String shopAddress;
 
@@ -157,8 +160,9 @@ public class Shop extends BaseEntity {
 		this.approvalStatus = ShopApprovalStatus.APPROVED;
 	}
 
-	public void reject() {
+	public void reject(String reason) {
 		this.approvalStatus = ShopApprovalStatus.REJECTED;
+		this.rejectReason = reason;
 	}
 
 	public void updateBasicInfo(

@@ -12,6 +12,7 @@ import nailroad.domain.shop.repository.ShopRepository;
 import nailroad.global.exception.CustomException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.util.StringUtils;
 
 /** 관리자가 샵 입점 신청을 조회하고 승인하거나 반려한다. */
 @Service
@@ -38,7 +39,7 @@ public class AdminShopService {
 			.orElseThrow(() -> new CustomException(ShopErrorCode.NOT_FOUND));
 		return new Detail(shop.getId(), shop.getShopName(), shop.getShopPhone(), shop.getShopOwnerPhone(),
 			shop.getShopAddress(), shop.getDetailAddress(), shop.getBankName(), shop.getAccountNumber(),
-			shop.getAccountHolder(), shop.getApprovalStatus(), shop.getCreatedAt());
+			shop.getAccountHolder(), shop.getApprovalStatus(), shop.getRejectReason(), shop.getCreatedAt());
 	}
 
 	@Transactional
@@ -46,9 +47,10 @@ public class AdminShopService {
 		findPending(shopId).approve();
 	}
 
+	/** 반려 사유는 선택이다. */
 	@Transactional
-	public void reject(Long shopId) {
-		findPending(shopId).reject();
+	public void reject(Long shopId, String reason) {
+		findPending(shopId).reject(StringUtils.hasText(reason) ? reason.strip() : null);
 	}
 
 	private Shop findPending(Long shopId) {

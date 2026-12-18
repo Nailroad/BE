@@ -3,15 +3,18 @@ package nailroad.domain.admin.controller;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import nailroad.domain.admin.dto.AdminShopQueryResponse.Detail;
 import nailroad.domain.admin.dto.AdminShopQueryResponse.ListResponse;
+import nailroad.domain.admin.dto.ShopRejectRequest;
 import nailroad.domain.admin.service.AdminShopService;
 import nailroad.domain.shop.enums.ShopApprovalStatus;
 import nailroad.global.response.ApiResponse;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
@@ -50,9 +53,15 @@ public class AdminShopController {
 	}
 
 	@PatchMapping("/{shopId}/reject")
-	@Operation(summary = "입점 신청 반려", description = "승인 대기 중인 신청만 반려할 수 있습니다. 아니면 409를 반환합니다.")
-	public ApiResponse<Void> reject(@PathVariable Long shopId) {
-		adminShopService.reject(shopId);
+	@Operation(summary = "입점 신청 반려", description = """
+		승인 대기 중인 신청만 반려할 수 있습니다. 아니면 409를 반환합니다.
+		반려 사유는 선택(최대 100자)이며, 요청 본문 없이 보내도 됩니다.
+		""")
+	public ApiResponse<Void> reject(
+		@PathVariable Long shopId,
+		@Valid @RequestBody(required = false) ShopRejectRequest request
+	) {
+		adminShopService.reject(shopId, request == null ? null : request.reason());
 		return ApiResponse.onSuccess("입점 신청을 반려했습니다.");
 	}
 }

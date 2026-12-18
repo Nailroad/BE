@@ -40,6 +40,7 @@ public final class AdminShopQueryResponse {
 		@Schema(description = "사장님 정산 계좌번호 (숫자만)") String accountNumber,
 		@Schema(description = "사장님 정산 계좌 예금주") String accountHolder,
 		ShopApprovalStatus approvalStatus,
+		@Schema(description = "반려 사유. 반려하지 않았거나 사유 없이 반려했으면 null입니다.") String rejectReason,
 		@Schema(description = "입점 신청 시각") LocalDateTime appliedAt
 	) {
 	}
