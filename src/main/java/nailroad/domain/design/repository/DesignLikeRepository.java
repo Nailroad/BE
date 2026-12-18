@@ -1,6 +1,8 @@
 package nailroad.domain.design.repository;
 
 import nailroad.domain.design.entity.DesignLike;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Slice;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
@@ -14,4 +16,23 @@ public interface DesignLikeRepository extends JpaRepository<DesignLike, Long> {
     @Modifying
     @Query("DELETE FROM DesignLike designLike WHERE designLike.user.id = :userId")
     void deleteAllByUserId(@Param("userId") Long userId);
+
+    /** 회원이 찜한 디자인 중 승인된 샵의 디자인을, 커서보다 작은 찜 ID부터 최근에 찜한 순으로 조회한다. */
+    @Query("""
+        SELECT designLike FROM DesignLike designLike
+        JOIN FETCH designLike.design design
+        WHERE designLike.user.id = :userId AND designLike.liked = true
+          AND design.shop.approvalStatus = nailroad.domain.shop.enums.ShopApprovalStatus.APPROVED
+          AND designLike.id < :maxExclusiveId
+        ORDER BY designLike.id DESC
+        """)
+    Slice<DesignLike> findMyLikes(@Param("userId") Long userId, @Param("maxExclusiveId") long maxExclusiveId,
+        Pageable pageable);
+
+    @Query("""
+        SELECT COUNT(designLike) FROM DesignLike designLike
+        WHERE designLike.user.id = :userId AND designLike.liked = true
+          AND designLike.design.shop.approvalStatus = nailroad.domain.shop.enums.ShopApprovalStatus.APPROVED
+        """)
+    long countMyLikes(@Param("userId") Long userId);
 }
