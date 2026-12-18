@@ -1,0 +1,44 @@
+package nailroad.domain.admin.controller;
+
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.tags.Tag;
+import lombok.RequiredArgsConstructor;
+import nailroad.domain.admin.dto.AdminShopQueryResponse.Detail;
+import nailroad.domain.admin.dto.AdminShopQueryResponse.ListResponse;
+import nailroad.domain.admin.service.AdminShopService;
+import nailroad.domain.shop.enums.ShopApprovalStatus;
+import nailroad.global.response.ApiResponse;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
+
+@RestController
+@RequiredArgsConstructor
+@RequestMapping("/api/v1/admin/shops")
+@Tag(name = "Admin", description = "관리자 API (관리자 토큰으로만 사용할 수 있습니다)")
+public class AdminShopController {
+
+	private final AdminShopService adminShopService;
+
+	@GetMapping
+	@Operation(summary = "입점 신청 목록 조회", description = """
+		샵 입점 신청을 최근 신청순으로 조회합니다. 페이지를 나누지 않고 전체를 내려줍니다.
+		approvalStatus를 비우면 전체, PENDING(승인 대기), APPROVED(승인 완료), REJECTED(반려)로 거릅니다.
+		""")
+	public ApiResponse<ListResponse> getList(
+		@Parameter(description = "승인 상태. 비우면 전체를 조회합니다.") @RequestParam(required = false)
+		ShopApprovalStatus approvalStatus
+	) {
+		return ApiResponse.onSuccess("입점 신청 목록을 조회했습니다.", adminShopService.getList(approvalStatus));
+	}
+
+	@GetMapping("/{shopId}")
+	@Operation(summary = "입점 신청 상세 조회", description = "사장님 연락처와 정산 계좌, 신청 시각까지 조회합니다.")
+	public ApiResponse<Detail> getDetail(@PathVariable Long shopId) {
+		return ApiResponse.onSuccess("입점 신청을 조회했습니다.", adminShopService.getDetail(shopId));
+	}
+
+}

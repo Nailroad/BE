@@ -45,6 +45,10 @@ public interface ShopRepository extends JpaRepository<Shop, Long> {
 
 	boolean existsByUser_IdAndApprovalStatusNot(Long userId, ShopApprovalStatus approvalStatus);
 
+	List<Shop> findAllByOrderByIdDesc();
+
+	List<Shop> findAllByApprovalStatusOrderByIdDesc(ShopApprovalStatus approvalStatus);
+
 	/** 사장님 개인 휴대폰 번호는 엔티티에서 수정할 수 없는 컬럼이라 쿼리로 직접 지운다. */
 	@Modifying
 	@Query("UPDATE Shop shop SET shop.shopOwnerPhone = NULL WHERE shop.user.id = :userId")
