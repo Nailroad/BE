@@ -65,7 +65,7 @@ public class SecurityConfig {
 			.requestMatchers("/api/v1/auth/**").permitAll()
 			.requestMatchers(HttpMethod.GET, "/api/v1/designs/**").permitAll()
 			.requestMatchers(HttpMethod.GET, "/api/v1/shops", "/api/v1/shops/{shopId}",
-				"/api/v1/shops/{shopId}/reviews/summary").permitAll()
+				"/api/v1/shops/{shopId}/reviews", "/api/v1/shops/{shopId}/reviews/summary").permitAll()
 			// 사장님 전용 경로. 고객 계정은 로그인했더라도 403으로 막는다.
 			.requestMatchers("/api/v1/owner/**").hasRole("SHOP_OWNER")
 			.requestMatchers("/api/v1/**").hasRole("USER")
