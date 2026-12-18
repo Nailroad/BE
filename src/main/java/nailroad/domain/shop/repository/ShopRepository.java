@@ -47,6 +47,8 @@ public interface ShopRepository extends JpaRepository<Shop, Long> {
 
 	boolean existsByUser_IdAndApprovalStatusNot(Long userId, ShopApprovalStatus approvalStatus);
 
+	Optional<Shop> findFirstByUser_IdOrderByIdDesc(Long userId);
+
 	List<Shop> findAllByOrderByIdDesc();
 
 	List<Shop> findAllByApprovalStatusOrderByIdDesc(ShopApprovalStatus approvalStatus);

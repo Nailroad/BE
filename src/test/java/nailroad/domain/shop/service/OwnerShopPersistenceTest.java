@@ -1,0 +1,138 @@
+package nailroad.domain.shop.service;
+
+import jakarta.persistence.EntityManager;
+import java.util.List;
+import java.util.UUID;
+import nailroad.domain.design.entity.Design;
+import nailroad.domain.estimate.entity.Estimate;
+import nailroad.domain.reservation.entity.Reservation;
+import nailroad.domain.shop.dto.response.OwnerShopResponse;
+import nailroad.domain.shop.entity.Shop;
+import nailroad.domain.shop.enums.ShopApprovalStatus;
+import nailroad.domain.shop.repository.ShopRepository;
+import nailroad.domain.user.entity.User;
+import nailroad.domain.user.enums.AccountType;
+import nailroad.domain.user.enums.AuthProvider;
+import nailroad.domain.user.repository.UserRepository;
+import nailroad.global.config.JpaAuditingConfig;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.autoconfigure.EnableAutoConfiguration;
+import org.springframework.boot.persistence.autoconfigure.EntityScan;
+import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.context.annotation.Import;
+import org.springframework.data.jpa.repository.config.EnableJpaRepositories;
+import org.springframework.test.annotation.DirtiesContext;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.context.TestPropertySource;
+import org.springframework.test.context.junit.jupiter.SpringJUnitConfig;
+import org.springframework.transaction.support.TransactionTemplate;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
+
+@SpringJUnitConfig(OwnerShopPersistenceTest.PersistenceConfig.class)
+@DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
+@TestPropertySource(properties = {
+	"spring.datasource.url=${DB_URL}",
+	"spring.datasource.username=${DB_USERNAME}",
+	"spring.datasource.password=${DB_PASSWORD}",
+	"spring.jpa.hibernate.ddl-auto=create-drop",
+	"spring.jpa.properties.jakarta.persistence.create-database-schemas=true"
+})
+class OwnerShopPersistenceTest {
+
+	@DynamicPropertySource
+	static void isolateTestSchema(DynamicPropertyRegistry registry) {
+		String schema = "owner_shop_test_" + UUID.randomUUID().toString().replace("-", "");
+		registry.add("spring.jpa.properties.hibernate.default_schema", () -> schema);
+	}
+
+	@Autowired
+	private OwnerShopService service;
+	@Autowired
+	private EntityManager entityManager;
+	@Autowired
+	private TransactionTemplate transactionTemplate;
+
+	private User owner;
+
+	@BeforeEach
+	void setUp() {
+		owner = user();
+	}
+
+	@AfterEach
+	void cleanUp() {
+		transactionTemplate.executeWithoutResult(status -> List.of("Shop", "User")
+			.forEach(entity -> entityManager.createQuery("delete from " + entity).executeUpdate()));
+	}
+
+	// 등록한 샵이 없으면 다른 사장님의 샵이 있어도 null을 돌려주는지 확인한다.
+	@Test
+	void returnsNullWithoutShop() {
+		shop(user(), ShopApprovalStatus.APPROVED);
+
+		assertNull(service.getMyShop(owner.getId()));
+	}
+
+	// 심사 중인 샵은 신청 정보와 함께, 아직 등록한 단계가 없다고 보여주는지 확인한다.
+	@Test
+	void returnsApplicationInfo() {
+		Shop shop = shop(owner, ShopApprovalStatus.PENDING);
+
+		assertEquals(new OwnerShopResponse(shop.getId(), "오늘네일", ShopApprovalStatus.PENDING, null,
+			"02-123-4567", "010-0000-1001", "서울특별시 관악구 남부순환로 1800", "2층 201호", "국민은행",
+			"12345678901234", "김사장"),
+			service.getMyShop(owner.getId()));
+	}
+
+	// 반려 후 다시 신청했으면 가장 최근에 신청한 샵을 보여주는지 확인한다.
+	@Test
+	void returnsLatestApplication() {
+		shop(owner, ShopApprovalStatus.REJECTED);
+		Shop latest = shop(owner, ShopApprovalStatus.PENDING);
+
+		assertEquals(latest.getId(), service.getMyShop(owner.getId()).shopId());
+	}
+
+	// 반려된 샵은 반려 사유를 함께 보여주는지 확인한다.
+	@Test
+	void returnsRejectReason() {
+		Shop shop = shop(owner, ShopApprovalStatus.PENDING);
+		transactionTemplate.executeWithoutResult(status ->
+			entityManager.find(Shop.class, shop.getId()).reject("사업자 정보를 확인할 수 없습니다."));
+
+		OwnerShopResponse response = service.getMyShop(owner.getId());
+
+		assertEquals(ShopApprovalStatus.REJECTED, response.approvalStatus());
+		assertEquals("사업자 정보를 확인할 수 없습니다.", response.rejectReason());
+	}
+
+	private User user() {
+		return persist(User.builder().authProvider(AuthProvider.KAKAO).providerUserId("owner-" + UUID.randomUUID())
+			.name("사장님").accountType(AccountType.SHOP_OWNER).build());
+	}
+
+	private Shop shop(User shopOwner, ShopApprovalStatus status) {
+		return persist(Shop.builder().user(shopOwner).shopName("오늘네일").shopOwnerPhone("010-0000-1001")
+			.shopPhone("02-123-4567").bankName("국민은행").accountNumber("12345678901234").accountHolder("김사장")
+			.shopAddress("서울특별시 관악구 남부순환로 1800").detailAddress("2층 201호").approvalStatus(status).build());
+	}
+
+	private <T> T persist(T entity) {
+		transactionTemplate.executeWithoutResult(status -> entityManager.persist(entity));
+		return entity;
+	}
+
+	@TestConfiguration(proxyBeanMethods = false)
+	@EnableAutoConfiguration
+	@EntityScan(basePackageClasses = {Shop.class, User.class, Reservation.class, Estimate.class, Design.class})
+	@EnableJpaRepositories(basePackageClasses = {ShopRepository.class, UserRepository.class})
+	@Import({OwnerShopService.class, JpaAuditingConfig.class})
+	static class PersistenceConfig {
+	}
+}
