@@ -174,6 +174,7 @@ class ReservationDepositPersistenceTest {
 		assertEquals(true, first.earlyPartner());
 		assertEquals("봄네일은행", first.bankName());
 		assertEquals("12345678901234", first.accountNumber());
+		assertEquals("봄네일 사장님", first.accountHolder());
 		assertEquals(STARTS_AT.plusHours(3), first.startsAt());
 		assertEquals(20_000, first.depositPrice());
 		assertEquals(NOW.plusMinutes(30), first.depositDueAt());
@@ -284,7 +285,7 @@ class ReservationDepositPersistenceTest {
 
 	private Shop shop(User shopOwner, String name) {
 		return persist(Shop.builder().user(shopOwner).shopName(name).shopAddress("서울특별시 서대문구 이대로 21")
-			.bankName(name + "은행").accountNumber("12345678901234")
+			.bankName(name + "은행").accountNumber("12345678901234").accountHolder(name + " 사장님")
 			.approvalStatus(ShopApprovalStatus.APPROVED).build());
 	}
 
