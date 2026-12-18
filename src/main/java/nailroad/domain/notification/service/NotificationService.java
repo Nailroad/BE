@@ -13,6 +13,7 @@ import nailroad.domain.notification.enums.NotificationType;
 import nailroad.domain.notification.event.NotificationCreatedEvent;
 import nailroad.domain.notification.repository.NotificationRepository;
 import nailroad.domain.user.entity.User;
+import nailroad.domain.user.repository.UserRepository;
 import nailroad.global.code.GlobalErrorCode;
 import nailroad.global.exception.CustomException;
 import org.springframework.context.ApplicationEventPublisher;
@@ -31,6 +32,7 @@ public class NotificationService {
 	private final EntityManager entityManager;
 	private final NotificationRepository notificationRepository;
 	private final ApplicationEventPublisher eventPublisher;
+	private final UserRepository userRepository;
 
 	public ListResponse getList(Long userId, Long cursor, Integer size) {
 		int pageSize = Objects.requireNonNullElse(size, DEFAULT_PAGE_SIZE);
@@ -54,9 +56,20 @@ public class NotificationService {
 		}
 	}
 
-	/** 호출한 쪽의 트랜잭션에 참여해 알림을 저장하고, 그 트랜잭션이 커밋되면 푸시를 보낸다. */
+	/**
+	 * 호출한 쪽의 트랜잭션에 참여해 알림을 저장하고, 그 트랜잭션이 커밋되면 푸시를 보낸다.
+	 * 탈퇴는 회원의 알림을 지우므로, 탈퇴한 회원에게는 알림을 다시 만들지 않는다.
+	 * 탈퇴와 같은 회원 행 잠금을 잡아, 탈퇴가 진행 중이면 끝난 뒤의 상태로 판단한다.
+	 * 알림만 건너뛰고 호출한 쪽의 처리(예: 견적 답변)는 그대로 남는다.
+	 */
 	@Transactional
 	public void notify(Long receiverId, NotificationType type, String title, String body, Long targetId) {
+		boolean active = userRepository.findByIdForUpdate(receiverId)
+			.filter(receiver -> receiver.getDeletedAt() == null)
+			.isPresent();
+		if (!active) {
+			return;
+		}
 		notificationRepository.save(Notification.builder()
 			.user(entityManager.getReference(User.class, receiverId))
 			.type(type)

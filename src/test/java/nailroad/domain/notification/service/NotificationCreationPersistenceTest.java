@@ -160,6 +160,19 @@ class NotificationCreationPersistenceTest {
 		verify(pushSender, timeout(2000)).send(eq(List.of("phone")), eq(TITLE), eq(BODY), eq(DATA));
 	}
 
+	// 탈퇴한 회원에게는 알림을 저장하지도, 푸시를 보내지도 않는지 확인한다(탈퇴가 지운 알림이 다시 생기지 않게).
+	@Test
+	void skipsWithdrawnReceiver() {
+		User receiver = user("receiver", true);
+		receiver.withdraw(java.time.LocalDateTime.now());
+		users.saveAndFlush(receiver);
+
+		notifyReservationConfirmed(receiver);
+
+		assertEquals(0, notifications.count());
+		verify(pushSender, after(500).never()).send(anyList(), anyString(), anyString(), anyMap());
+	}
+
 	private void notifyReservationConfirmed(User receiver) {
 		service.notify(receiver.getId(), NotificationType.RESERVATION_CONFIRMED, TITLE, BODY, 17L);
 	}
