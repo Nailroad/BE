@@ -8,6 +8,9 @@ import java.util.Set;
 import java.util.UUID;
 import nailroad.domain.auth.code.AuthErrorCode;
 import nailroad.domain.auth.exception.AuthException;
+import nailroad.domain.design.entity.Design;
+import nailroad.domain.estimate.entity.Estimate;
+import nailroad.domain.reservation.entity.Reservation;
 import nailroad.domain.shop.dto.request.ShopRegistrationRequest;
 import nailroad.domain.shop.dto.request.ShopUpdateRequest;
 import nailroad.domain.shop.dto.response.ShopRegistrationResponse;
@@ -171,7 +174,8 @@ class ShopRegistrationPersistenceTest {
 
 	@TestConfiguration(proxyBeanMethods = false)
 	@EnableAutoConfiguration
-	@EntityScan(basePackageClasses = {Shop.class, User.class})
+	// 리뷰(ShopReview)가 예약을 참조하므로 예약과 견적, 디자인 엔티티도 함께 등록한다.
+	@EntityScan(basePackageClasses = {Shop.class, User.class, Reservation.class, Estimate.class, Design.class})
 	@EnableJpaRepositories(basePackageClasses = {ShopRepository.class, UserRepository.class})
 	@Import({ShopService.class, JpaAuditingConfig.class})
 	static class PersistenceConfig {

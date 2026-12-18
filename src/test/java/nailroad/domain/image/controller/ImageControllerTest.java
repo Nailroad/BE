@@ -86,6 +86,22 @@ class ImageControllerTest {
         verify(service).issueForEstimate(7L, FILES);
     }
 
+    // 리뷰 사진 요청이면 인증된 사용자 ID로 회원 경로 발급을 요청하는지 확인합니다.
+    @Test
+    void passesAuthenticatedUserIdForReviewImages() {
+        ImageUploadUrlRequest request = new ImageUploadUrlRequest("REVIEW", null, FILES);
+        ImageUploadUrlResponse issued = new ImageUploadUrlResponse(List.of(
+                new UploadItem("https://test.example/photo.jpg", "reviews/7/photo.jpg", 300)
+        ));
+        when(user.getId()).thenReturn(7L);
+        when(service.issueForReview(7L, FILES)).thenReturn(issued);
+
+        ApiResponse<ImageUploadUrlResponse> response = controller.issueUploadUrl(user, request);
+
+        assertSame(issued, response.getResult());
+        verify(service).issueForReview(7L, FILES);
+    }
+
     // 인증된 사용자가 없으면 URL 발급을 거절하는지 확인합니다.
     @Test
     void requiresAnAuthenticatedPrincipal() {
