@@ -9,6 +9,8 @@ import org.springframework.data.repository.query.Param;
 
 public interface ShopReviewRepository extends JpaRepository<ShopReview, Long> {
 
+	boolean existsByReservation_Id(Long reservationId);
+
 	@Query("""
 		SELECT review.shop.id AS shopId, AVG(review.rating) AS averageRating, COUNT(review) AS reviewCount
 		FROM ShopReview review
