@@ -1,10 +1,10 @@
-package nailroad.domain.reservation.controller;
+package nailroad.domain.admin.controller;
 
 import java.time.LocalDateTime;
 import java.util.List;
+import nailroad.domain.admin.dto.AdminReservationQueryResponse.DepositPendingItem;
+import nailroad.domain.admin.service.AdminReservationService;
 import nailroad.domain.reservation.code.ReservationErrorCode;
-import nailroad.domain.reservation.dto.response.AdminReservationQueryResponse.DepositPendingItem;
-import nailroad.domain.reservation.service.AdminReservationService;
 import nailroad.domain.reservation.service.ReservationService;
 import nailroad.global.exception.CustomException;
 import nailroad.global.handler.GlobalExceptionHandler;

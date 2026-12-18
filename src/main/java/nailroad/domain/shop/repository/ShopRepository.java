@@ -1,5 +1,6 @@
 package nailroad.domain.shop.repository;
 
+import jakarta.persistence.LockModeType;
 import java.math.BigDecimal;
 import java.util.Collection;
 import java.util.List;
@@ -10,6 +11,7 @@ import nailroad.domain.shop.enums.ShopStatus;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Slice;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -44,6 +46,15 @@ public interface ShopRepository extends JpaRepository<Shop, Long> {
 		Long userId, String shopName, String shopAddress, Collection<ShopApprovalStatus> statuses);
 
 	boolean existsByUser_IdAndApprovalStatusNot(Long userId, ShopApprovalStatus approvalStatus);
+
+	List<Shop> findAllByOrderByIdDesc();
+
+	List<Shop> findAllByApprovalStatusOrderByIdDesc(ShopApprovalStatus approvalStatus);
+
+	/** 관리자 두 명이 같은 신청을 동시에 승인하거나 반려해도 한쪽만 반영되게 잠그고 조회한다. */
+	@Lock(LockModeType.PESSIMISTIC_WRITE)
+	@Query("SELECT shop FROM Shop shop WHERE shop.id = :id")
+	Optional<Shop> findByIdForUpdate(@Param("id") Long id);
 
 	/** 사장님 개인 휴대폰 번호는 엔티티에서 수정할 수 없는 컬럼이라 쿼리로 직접 지운다. */
 	@Modifying
