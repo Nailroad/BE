@@ -36,11 +36,11 @@ public class ShopReviewQueryService {
 
 		long[] countsByRating = new long[ShopReview.MAX_RATING + 1];
 		long totalCount = 0;
-		double ratingSum = 0;
+		BigDecimal ratingSum = BigDecimal.ZERO;
 		for (ShopReviewRepository.RatingCount row : shopReviewRepository.countByRating(shopId)) {
 			countsByRating[toStar(row.getRating())] += row.getReviewCount();
 			totalCount += row.getReviewCount();
-			ratingSum += row.getRating() * row.getReviewCount();
+			ratingSum = ratingSum.add(toDecimal(row.getRating()).multiply(BigDecimal.valueOf(row.getReviewCount())));
 		}
 
 		List<RatingCount> ratingCounts = new ArrayList<>();
@@ -55,10 +55,18 @@ public class ShopReviewQueryService {
 		return Math.clamp(Math.round(rating), ShopReview.MIN_RATING, ShopReview.MAX_RATING);
 	}
 
-	private static double average(double ratingSum, long totalCount) {
+	/**
+	 * 저장된 별점(float)을 십진수로 바꾼다. 4.1f는 실제로 4.0999999…로 저장되어 그대로 더하면 반올림이 어긋나므로,
+	 * Float.toString으로 의도한 값("4.1")을 꺼내 계산한다.
+	 */
+	private static BigDecimal toDecimal(float rating) {
+		return new BigDecimal(Float.toString(rating));
+	}
+
+	private static double average(BigDecimal ratingSum, long totalCount) {
 		if (totalCount == 0) {
 			return 0.0;
 		}
-		return BigDecimal.valueOf(ratingSum / totalCount).setScale(1, RoundingMode.HALF_UP).doubleValue();
+		return ratingSum.divide(BigDecimal.valueOf(totalCount), 1, RoundingMode.HALF_UP).doubleValue();
 	}
 }

@@ -62,6 +62,15 @@ class ShopReviewQueryServiceTest {
 		assertEquals(new RatingCount(3, 2), summary.ratingCounts().get(2));
 	}
 
+	// 소수 별점의 부동소수점 오차 때문에 반올림이 어긋나지 않는지 확인합니다. (4.1 + 4.2) / 2 = 4.15 → 4.2
+	@Test
+	void roundsAverageWithoutFloatError() {
+		givenPublicShop();
+		when(shopReviewRepository.countByRating(SHOP_ID)).thenReturn(List.of(row(4.1f, 1), row(4.2f, 1)));
+
+		assertEquals(4.2, service.getSummary(SHOP_ID).averageRating());
+	}
+
 	// 리뷰가 없으면 전체 0개, 평균 0.0, 별점별 0개로 내려주는지 확인합니다.
 	@Test
 	void returnsZerosWhenNoReview() {
