@@ -208,6 +208,7 @@ public class ReservationService {
 		boolean refundable = !DEPOSIT_VERIFIED_STATUSES.contains(reservation.getStatus())
 			|| now.isBefore(refundDeadline);
 		reservation.cancel(ReservationStatus.CANCELLED, CancelledBy.CUSTOMER, null, now);
+		notifyOwner(reservation, NotificationType.RESERVATION_CANCELLED, "예약이 취소되었어요");
 		return new ReservationCancelResponse(reservation.getId(), refundable);
 	}
 
