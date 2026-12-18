@@ -23,7 +23,7 @@ public class OwnerShopController {
 
 	@GetMapping
 	@Operation(summary = "내 샵 조회", description = """
-		사장님 마이 화면에 보여줄 내 샵의 입점 심사 상태와 신청 정보를 조회합니다.
+		사장님 마이 화면에 보여줄 내 샵의 입점 심사 상태, 신청 정보, 샵 정보 등록을 끝낸 단계 수를 조회합니다.
 		""")
 	public ApiResponse<OwnerShopResponse> getMyShop(@Parameter(hidden = true) @AuthenticationPrincipal User user) {
 		return ApiResponse.onSuccess("내 샵을 조회했습니다.", ownerShopService.getMyShop(user.getId()));

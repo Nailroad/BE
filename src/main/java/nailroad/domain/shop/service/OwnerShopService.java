@@ -1,8 +1,11 @@
 package nailroad.domain.shop.service;
 
 import lombok.RequiredArgsConstructor;
+import nailroad.domain.design.repository.DesignRepository;
 import nailroad.domain.shop.dto.response.OwnerShopResponse;
 import nailroad.domain.shop.entity.Shop;
+import nailroad.domain.shop.repository.DesignerRepository;
+import nailroad.domain.shop.repository.ShopPriceRepository;
 import nailroad.domain.shop.repository.ShopRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -14,6 +17,9 @@ import org.springframework.transaction.annotation.Transactional;
 public class OwnerShopService {
 
 	private final ShopRepository shopRepository;
+	private final ShopPriceRepository shopPriceRepository;
+	private final DesignRepository designRepository;
+	private final DesignerRepository designerRepository;
 
 	/** 반려 후 다시 신청했으면 가장 최근에 신청한 샵을 보여준다. 등록한 샵이 없으면 null이다. */
 	public OwnerShopResponse getMyShop(Long ownerId) {
@@ -23,7 +29,20 @@ public class OwnerShopService {
 	private OwnerShopResponse toResponse(Shop shop) {
 		return new OwnerShopResponse(shop.getId(), shop.getShopName(), shop.getApprovalStatus(), shop.getRejectReason(),
 			shop.getShopPhone(), shop.getShopOwnerPhone(), shop.getShopAddress(), shop.getDetailAddress(),
-			shop.getBankName(), shop.getAccountNumber(), shop.getAccountHolder());
+			shop.getBankName(), shop.getAccountNumber(), shop.getAccountHolder(), completedSteps(shop));
 	}
 
+	/** 기본 정보, 가격, 디자인, 디자이너 순서로 확인해, 처음 비어 있는 단계 앞까지의 수를 돌려준다. */
+	private int completedSteps(Shop shop) {
+		if (shop.getBusinessHour().isEmpty()) {
+			return 0;
+		}
+		if (!shopPriceRepository.existsByShop_Id(shop.getId())) {
+			return 1;
+		}
+		if (!designRepository.existsByShop_Id(shop.getId())) {
+			return 2;
+		}
+		return designerRepository.existsByShop_Id(shop.getId()) ? 4 : 3;
+	}
 }

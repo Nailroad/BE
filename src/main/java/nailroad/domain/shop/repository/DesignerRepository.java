@@ -13,6 +13,8 @@ public interface DesignerRepository extends JpaRepository<Designer, Long> {
 
 	Optional<Designer> findByIdAndShop_Id(Long designerId, Long shopId);
 
+	boolean existsByShop_Id(Long shopId);
+
 	@Lock(LockModeType.PESSIMISTIC_WRITE)
 	@Query("select designer from Designer designer where designer.id = :id")
 	Optional<Designer> findByIdForUpdate(@Param("id") Long id);

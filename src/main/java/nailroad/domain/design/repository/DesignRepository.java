@@ -14,4 +14,6 @@ public interface DesignRepository extends JpaRepository<Design, Long> {
 
     @EntityGraph(attributePaths = "shop")
     List<Design> findByIdIn(Collection<Long> ids);
+
+    boolean existsByShop_Id(Long shopId);
 }
