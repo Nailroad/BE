@@ -1,8 +1,8 @@
-package nailroad.domain.reservation.service;
+package nailroad.domain.admin.service;
 
 import java.util.List;
 import lombok.RequiredArgsConstructor;
-import nailroad.domain.reservation.dto.response.AdminReservationQueryResponse.DepositPendingItem;
+import nailroad.domain.admin.dto.AdminReservationQueryResponse.DepositPendingItem;
 import nailroad.domain.reservation.entity.Reservation;
 import nailroad.domain.reservation.entity.ReservationPayment;
 import nailroad.domain.reservation.enums.ReservationStatus;

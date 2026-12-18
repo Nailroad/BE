@@ -1,4 +1,4 @@
-package nailroad.domain.reservation.dto.response;
+package nailroad.domain.admin.dto;
 
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.LocalDateTime;

@@ -1,11 +1,11 @@
-package nailroad.domain.reservation.controller;
+package nailroad.domain.admin.controller;
 
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
-import nailroad.domain.reservation.dto.response.AdminReservationQueryResponse.DepositPendingItem;
-import nailroad.domain.reservation.service.AdminReservationService;
+import nailroad.domain.admin.dto.AdminReservationQueryResponse.DepositPendingItem;
+import nailroad.domain.admin.service.AdminReservationService;
 import nailroad.domain.reservation.service.ReservationService;
 import nailroad.global.response.ApiResponse;
 import org.springframework.web.bind.annotation.GetMapping;
