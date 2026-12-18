@@ -13,6 +13,9 @@ import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
 import jakarta.persistence.UniqueConstraint;
 import java.time.LocalDateTime;
+import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
+import java.util.List;
 import lombok.AccessLevel;
 import lombok.Builder;
 import lombok.Getter;
@@ -28,6 +31,9 @@ import nailroad.domain.shop.entity.Designer;
 )
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class EstimateSchedule {
+
+	/** 고객이 고를 수 있는 예약 시작 시각의 간격(분). 정시와 30분에만 시작할 수 있다. 예약 신청도 같은 값으로 검사한다. */
+	public static final int START_TIME_STEP_MINUTES = 30;
 
 	@Id
 	@GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -73,5 +79,26 @@ public class EstimateSchedule {
 
 	public SlotTimeType getTimeType() {
 		return timeType == null ? SlotTimeType.RANGE : timeType;
+	}
+
+	/**
+	 * 이 일정 안에서 고객이 예약을 시작할 수 있는 시각(30분 단위, 시작 + 소요 시간이 일정 안에 끝나는 시각).
+	 * 다른 예약과 겹치는지는 보지 않는다. 겹침은 예약 신청 때 디자이너를 잠그고 확인한다.
+	 */
+	public List<LocalDateTime> startTimes(int durationMinutes) {
+		List<LocalDateTime> times = new ArrayList<>();
+		for (LocalDateTime start = firstStepAtOrAfter(startsAt);
+				!start.plusMinutes(durationMinutes).isAfter(endsAt);
+				start = start.plusMinutes(START_TIME_STEP_MINUTES)) {
+			times.add(start);
+		}
+		return times;
+	}
+
+	/** 30분 단위로 올림한 시각. 10:10 → 10:30, 10:30 → 10:30 */
+	private static LocalDateTime firstStepAtOrAfter(LocalDateTime time) {
+		LocalDateTime floored = time.truncatedTo(ChronoUnit.HOURS)
+			.plusMinutes(time.getMinute() / START_TIME_STEP_MINUTES * START_TIME_STEP_MINUTES);
+		return floored.equals(time) ? floored : floored.plusMinutes(START_TIME_STEP_MINUTES);
 	}
 }

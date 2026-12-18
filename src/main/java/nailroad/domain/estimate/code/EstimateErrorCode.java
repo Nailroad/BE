@@ -16,7 +16,7 @@ public enum EstimateErrorCode implements BaseErrorCode {
 	PROPOSAL_DATE_PASSED(HttpStatus.BAD_REQUEST, "ESTIMATE_PROPOSAL_DATE_PASSED400",
 		"오늘이나 지난 날짜로는 예약 가능 일정을 보낼 수 없습니다."),
 	SCHEDULE_TOO_SHORT(HttpStatus.BAD_REQUEST, "ESTIMATE_SCHEDULE_TOO_SHORT400",
-		"예약 가능 시간이 예상 소요 시간보다 짧은 일정이 있습니다."),
+		"예상 소요 시간 동안 시술할 수 없는 일정이 있습니다. 예약은 정시·30분에 시작하므로 그 시각부터 소요 시간이 들어가야 합니다."),
 	DESIGNER_NOT_FOUND(HttpStatus.NOT_FOUND, "ESTIMATE_DESIGNER_NOT_FOUND404", "샵에 등록된 디자이너가 아닙니다."),
 
 	IMAGE_SOURCE_INVALID(HttpStatus.BAD_REQUEST, "ESTIMATE_IMAGE_SOURCE400",

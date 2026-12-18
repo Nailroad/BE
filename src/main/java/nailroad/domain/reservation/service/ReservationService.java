@@ -35,8 +35,8 @@ import org.springframework.util.StringUtils;
 @RequiredArgsConstructor
 public class ReservationService {
 
-	/** 고객이 고를 수 있는 시작 시간의 간격(분). 견적 상세의 시간 칩 간격과 같다. */
-	static final int START_TIME_STEP_MINUTES = 30;
+	/** 고객이 고를 수 있는 시작 시간의 간격(분). 견적서를 확정할 때 검사하는 값과 같아야 하므로 일정에 둔 값을 쓴다. */
+	static final int START_TIME_STEP_MINUTES = EstimateSchedule.START_TIME_STEP_MINUTES;
 	/** 사장님이 견적을 보낸 뒤 고객이 그 견적으로 예약을 신청할 수 있는 기간 */
 	static final Duration PROPOSAL_VALID_DURATION = Duration.ofHours(24);
 	/** 고객이 신청한 뒤 사장님이 승인하거나 거절할 수 있는 기간. 지나면 자동 취소 대상이다. */

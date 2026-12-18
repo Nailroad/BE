@@ -4,7 +4,6 @@ import java.time.Clock;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
-import java.time.temporal.ChronoUnit;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -67,21 +66,22 @@ public class EstimateAnswerService {
 			.map(schedule -> {
 				validateDate(schedule.date(), requestedDates, seenDates, now);
 				LocalTime[] window = window(shop, schedule);
-				LocalDateTime startsAt = schedule.date().atTime(window[0]);
-				LocalDateTime endsAt = endsAt(schedule.date(), window[1]);
-				if (ChronoUnit.MINUTES.between(startsAt, endsAt) < request.durationMinutes()) {
-					throw new CustomException(EstimateErrorCode.SCHEDULE_TOO_SHORT);
-				}
 				Designer designer = designers.computeIfAbsent(schedule.designerId(), id ->
 					designerRepository.findByIdAndShop_Id(id, shopId)
 						.orElseThrow(() -> new CustomException(EstimateErrorCode.DESIGNER_NOT_FOUND)));
-				return EstimateSchedule.builder()
+				EstimateSchedule saved = EstimateSchedule.builder()
 					.estimateResponse(response)
 					.designer(designer)
-					.startsAt(startsAt)
-					.endsAt(endsAt)
+					.startsAt(schedule.date().atTime(window[0]))
+					.endsAt(endsAt(schedule.date(), window[1]))
 					.timeType(schedule.timeType())
 					.build();
+				// 견적서는 보낸 뒤 고칠 수 없으므로, 예약 신청이 받아주는 시작 시각(30분 단위)이
+				// 하나라도 있는 일정만 보낸다. 예: 영업 10:10~11:20에 60분이면 10:30 시작은 11:30에 끝나 넣을 수 없다.
+				if (saved.startTimes(request.durationMinutes()).isEmpty()) {
+					throw new CustomException(EstimateErrorCode.SCHEDULE_TOO_SHORT);
+				}
+				return saved;
 			})
 			.toList();
 
@@ -92,7 +92,10 @@ public class EstimateAnswerService {
 			estimate.getId());
 	}
 
-	/** 시술 불가로 거절한다. 사유는 고객에게 보여준다. */
+	/**
+	 * 시술 불가로 거절한다. 알림에는 거절 사실만 담고,
+	 * 사유는 알림의 견적 ID로 여는 고객 견적 상세(GET /api/v1/estimates/{estimateId})의 declineReason으로 보여준다.
+	 */
 	public void decline(Long userId, Long shopId, Long estimateResponseId, String reason) {
 		Shop shop = requireOwnedShop(userId, shopId);
 		EstimateResponse response = findAnswerable(shopId, estimateResponseId);

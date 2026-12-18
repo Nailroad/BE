@@ -189,6 +189,27 @@ class EstimateAnswerServiceTest {
 		assertProposalFails(EstimateErrorCode.SCHEDULE_TOO_SHORT, proposal(90, range(THU, 13, 14)));
 	}
 
+	// 시간 무관 일정이 소요 시간보다 길어도, 예약이 받아주는 30분 단위 시작 시각이 하나도 없으면 보낼 수 없는지 확인합니다.
+	// 영업 10:10~11:20(70분)에 60분 시술: 첫 시작 10:30은 11:30에 끝나 예약할 수 없다.
+	@Test
+	void rejectsAnyScheduleWithNoHalfHourStartThatFits() {
+		givenThursdayHours(LocalTime.of(10, 10), LocalTime.of(11, 20));
+
+		assertProposalFails(EstimateErrorCode.SCHEDULE_TOO_SHORT,
+			proposal(60, new Schedule(THU, SlotTimeType.ANY, null, null, DESIGNER_ID)));
+	}
+
+	// 같은 시간 무관 일정이라도 10:30에 시작해 끝낼 수 있으면(영업 10:10~11:30) 보낼 수 있는지 확인합니다.
+	@Test
+	void acceptsAnyScheduleWhenOneHalfHourStartFits() {
+		givenThursdayHours(LocalTime.of(10, 10), LocalTime.of(11, 30));
+
+		service.propose(OWNER_ID, SHOP_ID, RESPONSE_ID,
+			proposal(60, new Schedule(THU, SlotTimeType.ANY, null, null, DESIGNER_ID)));
+
+		assertEquals(EstimateResponseStatus.PROPOSED, response.getStatus());
+	}
+
 	// 다른 샵의 디자이너면 보낼 수 없는지 확인합니다.
 	@Test
 	void rejectsDesignerOfAnotherShop() {
@@ -267,6 +288,13 @@ class EstimateAnswerServiceTest {
 		assertEquals(EstimateResponseStatus.PENDING, response.getStatus());
 		verify(scheduleRepository, never()).saveAll(any());
 		verifyNoInteractions(notificationService);
+	}
+
+	/** 목요일만 주어진 영업시간으로 바꾸고 나머지 요일은 그대로 둔다. */
+	private void givenThursdayHours(LocalTime opensAt, LocalTime closesAt) {
+		Map<DayOfWeek, DayHours> hours = new EnumMap<>(shop.getBusinessHour());
+		hours.put(DayOfWeek.THURSDAY, new DayHours(false, opensAt, closesAt));
+		when(shop.getBusinessHour()).thenReturn(hours);
 	}
 
 	private static EstimateProposalRequest proposal(int durationMinutes, Schedule... schedules) {
