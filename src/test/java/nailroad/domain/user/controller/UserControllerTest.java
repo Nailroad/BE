@@ -24,6 +24,7 @@ import org.springframework.security.web.method.annotation.AuthenticationPrincipa
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
+import static org.hamcrest.Matchers.nullValue;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
@@ -95,8 +96,10 @@ class UserControllerTest {
 	@Test
 	void getsDesignLikes() throws Exception {
 		authenticate();
-		when(myLikeService.getDesignLikes(7L, 30L, 2)).thenReturn(new LikePage<>(
-			List.of(new DesignItem(7L, "https://images.example.com/designs/7.jpg", 300, 400)), 2, true, 21L, 30));
+		when(myLikeService.getDesignLikes(7L, 30L, 2)).thenReturn(new LikePage<>(List.of(
+			new DesignItem(7L, "https://images.example.com/designs/7.jpg", 300, 400),
+			new DesignItem(6L, "https://images.example.com/designs/6.jpg", null, null)
+		), 2, true, 21L, 30));
 
 		mockMvc.perform(get("/api/v1/users/me/likes/designs").param("cursor", "30").param("size", "2"))
 			.andExpect(status().isOk())
@@ -104,6 +107,8 @@ class UserControllerTest {
 			.andExpect(jsonPath("$.result.items[0].designImageUrl").value("https://images.example.com/designs/7.jpg"))
 			.andExpect(jsonPath("$.result.items[0].image_width").value(300))
 			.andExpect(jsonPath("$.result.items[0].image_height").value(400))
+			.andExpect(jsonPath("$.result.items[1].image_width").value(nullValue()))
+			.andExpect(jsonPath("$.result.items[1].image_height").value(nullValue()))
 			.andExpect(jsonPath("$.result.hasNext").value(true))
 			.andExpect(jsonPath("$.result.nextCursor").value(21))
 			.andExpect(jsonPath("$.result.totalCount").value(30));

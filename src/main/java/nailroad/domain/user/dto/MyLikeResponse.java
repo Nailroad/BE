@@ -23,8 +23,14 @@ public final class MyLikeResponse {
 	public record DesignItem(
 		Long designId,
 		String designImageUrl,
-		@JsonProperty("image_width") Integer imageWidth,
-		@JsonProperty("image_height") Integer imageHeight
+		@JsonProperty("image_width")
+		@Schema(description = "디자인 등록 시 전달한 이미지 너비(px)",
+			example = "1200", types = {"integer", "null"})
+		Integer imageWidth,
+		@JsonProperty("image_height")
+		@Schema(description = "디자인 등록 시 전달한 이미지 높이(px)",
+			example = "1600", types = {"integer", "null"})
+		Integer imageHeight
 	) {
 	}
 
