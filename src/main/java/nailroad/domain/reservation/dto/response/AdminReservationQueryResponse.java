@@ -16,6 +16,7 @@ public final class AdminReservationQueryResponse {
 		@Schema(description = "초기 입점샵이면 true. 송금 수수료를 받지 않습니다.") boolean earlyPartner,
 		@Schema(description = "사장님 정산 계좌 은행명") String bankName,
 		@Schema(description = "사장님 정산 계좌번호 (숫자만)") String accountNumber,
+		@Schema(description = "사장님 정산 계좌 예금주") String accountHolder,
 		@Schema(description = "시술 시작 시각") LocalDateTime startsAt,
 		@Schema(description = "예약금(원)") int depositPrice,
 		@Schema(description = "입금 기한. 이 시각부터는 입금을 확인할 수 없습니다.") LocalDateTime depositDueAt

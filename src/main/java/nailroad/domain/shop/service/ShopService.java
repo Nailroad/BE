@@ -117,6 +117,7 @@ public class ShopService {
 			.shopPhone(request.shopPhone())
 			.bankName(request.bankName())
 			.accountNumber(request.accountNumber())
+			.accountHolder(request.accountHolder())
 			.shopAddress(request.shopAddress())
 			.detailAddress(request.detailAddress())
 			.latitude(coordinates.map(Coordinates::latitude).orElse(null))

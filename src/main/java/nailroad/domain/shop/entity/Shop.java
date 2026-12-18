@@ -63,6 +63,9 @@ public class Shop extends BaseEntity {
 	@Column(name = "account_number", length = 20)
 	private String accountNumber;
 
+	@Column(name = "account_holder", length = 30)
+	private String accountHolder;
+
 	@Column(name = "shop_address")
 	private String shopAddress;
 
@@ -119,6 +122,7 @@ public class Shop extends BaseEntity {
 		String shopPhone,
 		String bankName,
 		String accountNumber,
+		String accountHolder,
 		String shopAddress,
 		String detailAddress,
 		BigDecimal longitude,
@@ -136,6 +140,7 @@ public class Shop extends BaseEntity {
 		this.shopPhone = shopPhone;
 		this.bankName = bankName;
 		this.accountNumber = accountNumber;
+		this.accountHolder = accountHolder;
 		this.shopAddress = shopAddress;
 		this.detailAddress = detailAddress;
 		this.longitude = longitude;
