@@ -8,8 +8,8 @@ public final class AdminReservationQueryResponse {
 	private AdminReservationQueryResponse() {
 	}
 
-	@Schema(name = "AdminDepositPendingItem")
-	public record DepositPendingItem(
+	@Schema(name = "AdminDepositItem")
+	public record DepositItem(
 		Long reservationId,
 		String customerName,
 		String shopName,
@@ -19,7 +19,10 @@ public final class AdminReservationQueryResponse {
 		@Schema(description = "사장님 정산 계좌 예금주") String accountHolder,
 		@Schema(description = "시술 시작 시각") LocalDateTime startsAt,
 		@Schema(description = "예약금(원)") int depositPrice,
-		@Schema(description = "입금 기한. 이 시각부터는 입금을 확인할 수 없습니다.") LocalDateTime depositDueAt
+		@Schema(description = "입금 기한. 이 시각부터는 입금을 확인할 수 없습니다.") LocalDateTime depositDueAt,
+		@Schema(description = "수수료(원). 입금 대기는 송금할 때 뺄 수수료입니다.") int feePrice,
+		@Schema(description = "정산액(원). 예약금에서 수수료를 뺀, 사장님께 송금할 금액입니다.") int paymentPrice,
+		@Schema(description = "입금 확인과 송금을 마친 시각. 입금 대기는 null입니다.") LocalDateTime paidAt
 	) {
 	}
 }
