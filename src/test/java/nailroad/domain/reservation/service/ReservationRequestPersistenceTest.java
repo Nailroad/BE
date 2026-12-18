@@ -51,6 +51,7 @@ import org.junit.jupiter.api.function.Executable;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.stubbing.Answer;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -156,6 +157,22 @@ class ReservationRequestPersistenceTest {
 
 		assertEquals(List.of(new Sent(owner.getId(), NotificationType.RESERVATION_REQUESTED, "새 예약 신청이 왔어요",
 			"김민지 12월 12일(토)")), notificationsOf(reservationId));
+	}
+
+	// 카카오 닉네임이 없어 이름이 비어 있는 고객이 신청하면, 사장님 알림에는 "고객"으로 표시하는지 확인한다.
+	@ParameterizedTest
+	@NullSource
+	@ValueSource(strings = " ")
+	void notifiesOwnerWithFallbackNameWhenCustomerHasNoName(String name) {
+		User nameless = persist(User.builder().authProvider(AuthProvider.KAKAO).providerUserId("nameless").name(name)
+			.build());
+		EstimateSchedule namelessSchedule = schedule(response(estimate(nameless), shop, EstimateResponseStatus.PROPOSED),
+			SCHEDULE_STARTS_AT, SCHEDULE_ENDS_AT);
+
+		Long reservationId = service.request(nameless.getId(), request(namelessSchedule, at("13:00"))).reservationId();
+
+		assertEquals(List.of(new Sent(owner.getId(), NotificationType.RESERVATION_REQUESTED, "새 예약 신청이 왔어요",
+			"고객 12월 12일(토)")), notificationsOf(reservationId));
 	}
 
 	// 시술이 제안된 일정의 시작 시각에 시작하거나 종료 시각에 딱 맞춰 끝나는 시간은 신청할 수 있는지 확인한다.
