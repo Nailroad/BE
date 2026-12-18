@@ -25,6 +25,10 @@ import nailroad.domain.estimate.entity.EstimateSchedule;
 import nailroad.domain.estimate.enums.EstimateRequestType;
 import nailroad.domain.estimate.enums.EstimateResponseStatus;
 import nailroad.domain.estimate.repository.EstimateScheduleRepository;
+import nailroad.domain.notification.entity.Notification;
+import nailroad.domain.notification.enums.NotificationType;
+import nailroad.domain.notification.repository.NotificationRepository;
+import nailroad.domain.notification.service.NotificationService;
 import nailroad.domain.reservation.code.ReservationErrorCode;
 import nailroad.domain.reservation.dto.request.ReservationCreateRequest;
 import nailroad.domain.reservation.entity.Reservation;
@@ -47,6 +51,7 @@ import org.junit.jupiter.api.function.Executable;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.stubbing.Answer;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -106,6 +111,7 @@ class ReservationRequestPersistenceTest {
 	private ReservationRepository reservations;
 
 	private User customer;
+	private User owner;
 	private Shop shop;
 	private Designer designer;
 	private Estimate estimate;
@@ -114,8 +120,10 @@ class ReservationRequestPersistenceTest {
 
 	@BeforeEach
 	void setUp() {
-		customer = user("customer");
-		shop = shop(user("owner"));
+		customer = persist(User.builder().authProvider(AuthProvider.KAKAO).providerUserId("customer").name("김민지")
+			.build());
+		owner = user("owner");
+		shop = shop(owner);
 		designer = persist(Designer.builder().shop(shop).name("서연").build());
 		estimate = estimate(customer);
 		response = response(estimate, shop, EstimateResponseStatus.PROPOSED);
@@ -124,7 +132,7 @@ class ReservationRequestPersistenceTest {
 
 	@AfterEach
 	void cleanUp() {
-		transactionTemplate.executeWithoutResult(status -> List.of("Reservation", "EstimateSchedule",
+		transactionTemplate.executeWithoutResult(status -> List.of("Notification", "Reservation", "EstimateSchedule",
 				"EstimateResponse", "Estimate", "Designer", "Shop", "User")
 			.forEach(entity -> entityManager.createQuery("delete from " + entity).executeUpdate()));
 	}
@@ -140,6 +148,31 @@ class ReservationRequestPersistenceTest {
 		assertEquals(schedule.getId(), reservation.getEstimateSchedule().getId());
 		assertEquals(at("13:00"), reservation.getStartsAt());
 		assertEquals(at("14:30"), reservation.getEndsAt());
+	}
+
+	// 예약을 신청하면 사장님께 고객 이름과 시술 날짜를 담은 새 예약 신청 알림을 보내는지 확인한다.
+	@Test
+	void notifiesOwnerOfRequest() {
+		Long reservationId = service.request(customer.getId(), request(schedule, at("13:00"))).reservationId();
+
+		assertEquals(List.of(new Sent(owner.getId(), NotificationType.RESERVATION_REQUESTED, "새 예약 신청이 왔어요",
+			"김민지 12월 12일(토)")), notificationsOf(reservationId));
+	}
+
+	// 카카오 닉네임이 없어 이름이 비어 있는 고객이 신청하면, 사장님 알림에는 "고객"으로 표시하는지 확인한다.
+	@ParameterizedTest
+	@NullSource
+	@ValueSource(strings = " ")
+	void notifiesOwnerWithFallbackNameWhenCustomerHasNoName(String name) {
+		User nameless = persist(User.builder().authProvider(AuthProvider.KAKAO).providerUserId("nameless").name(name)
+			.build());
+		EstimateSchedule namelessSchedule = schedule(response(estimate(nameless), shop, EstimateResponseStatus.PROPOSED),
+			SCHEDULE_STARTS_AT, SCHEDULE_ENDS_AT);
+
+		Long reservationId = service.request(nameless.getId(), request(namelessSchedule, at("13:00"))).reservationId();
+
+		assertEquals(List.of(new Sent(owner.getId(), NotificationType.RESERVATION_REQUESTED, "새 예약 신청이 왔어요",
+			"고객 12월 12일(토)")), notificationsOf(reservationId));
 	}
 
 	// 시술이 제안된 일정의 시작 시각에 시작하거나 종료 시각에 딱 맞춰 끝나는 시간은 신청할 수 있는지 확인한다.
@@ -457,11 +490,18 @@ class ReservationRequestPersistenceTest {
 	/** 신청이 거절되면 예약이 새로 저장되지 않는지도 함께 확인한다. */
 	private void assertRejected(BaseErrorCode errorCode, Executable request) {
 		long reservationCount = reservations.count();
+		long notificationCount = notificationCount();
 
 		CustomException exception = assertThrows(CustomException.class, request);
 
 		assertEquals(errorCode, exception.getErrorCode());
 		assertEquals(reservationCount, reservations.count());
+		assertEquals(notificationCount, notificationCount());
+	}
+
+	private long notificationCount() {
+		return Objects.requireNonNull(transactionTemplate.execute(status -> entityManager
+			.createQuery("select count(n) from Notification n", Long.class).getSingleResult()));
 	}
 
 	private static LocalDateTime at(String time) {
@@ -487,6 +527,17 @@ class ReservationRequestPersistenceTest {
 		transactionTemplate.executeWithoutResult(tx -> entityManager
 			.createQuery("update EstimateResponse r set r.status = :status where r.id = :id")
 			.setParameter("status", status).setParameter("id", response.getId()).executeUpdate());
+	}
+
+	/** 이 예약으로 보낸 알림을 받는 사람, 타입, 제목, 본문으로 모은다. */
+	private List<Sent> notificationsOf(Long reservationId) {
+		return Objects.requireNonNull(transactionTemplate.execute(status -> entityManager.createQuery(
+				"select n from Notification n where n.targetId = :id order by n.id", Notification.class)
+			.setParameter("id", reservationId).getResultStream()
+			.map(n -> new Sent(n.getUser().getId(), n.getType(), n.getTitle(), n.getBody())).toList()));
+	}
+
+	private record Sent(Long receiverId, NotificationType type, String title, String body) {
 	}
 
 	private <T> T persist(T entity) {
@@ -554,11 +605,11 @@ class ReservationRequestPersistenceTest {
 
 	@TestConfiguration(proxyBeanMethods = false)
 	@EnableAutoConfiguration
-	@EntityScan(basePackageClasses = {Reservation.class, Estimate.class, Shop.class, User.class, Design.class})
-	@EnableJpaRepositories(basePackageClasses = {ReservationRepository.class, EstimateScheduleRepository.class,
+	@EntityScan(basePackageClasses = {Notification.class, Reservation.class, Estimate.class, Shop.class, User.class, Design.class})
+	@EnableJpaRepositories(basePackageClasses = {NotificationRepository.class, ReservationRepository.class, EstimateScheduleRepository.class,
 		DesignerRepository.class,
 		UserRepository.class})
-	@Import({ReservationService.class, JpaAuditingConfig.class})
+	@Import({NotificationService.class, ReservationService.class, JpaAuditingConfig.class})
 	static class PersistenceConfig {
 
 		@Bean

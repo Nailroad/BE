@@ -15,6 +15,10 @@ import nailroad.domain.estimate.enums.EstimateRequestType;
 import nailroad.domain.estimate.enums.EstimateResponseStatus;
 import nailroad.domain.estimate.enums.RemovalType;
 import nailroad.domain.estimate.repository.EstimateScheduleRepository;
+import nailroad.domain.notification.entity.Notification;
+import nailroad.domain.notification.enums.NotificationType;
+import nailroad.domain.notification.repository.NotificationRepository;
+import nailroad.domain.notification.service.NotificationService;
 import nailroad.domain.reservation.code.ReservationErrorCode;
 import nailroad.domain.reservation.dto.response.ReservationCancelResponse;
 import nailroad.domain.reservation.entity.Reservation;
@@ -91,13 +95,15 @@ class ReservationCancelPersistenceTest {
 	@Autowired
 	private TransactionTemplate transactionTemplate;
 
+	private User owner;
 	private Shop shop;
 	private Designer designer;
 	private User customer;
 
 	@BeforeEach
 	void setUp() {
-		shop = persist(Shop.builder().user(user("사장님", AccountType.SHOP_OWNER)).shopName("손샘물")
+		owner = user("사장님", AccountType.SHOP_OWNER);
+		shop = persist(Shop.builder().user(owner).shopName("손샘물")
 			.shopAddress("서울특별시 서대문구 이대로 21").approvalStatus(ShopApprovalStatus.APPROVED).build());
 		designer = persist(Designer.builder().shop(shop).name("수연").build());
 		customer = user("김민지", AccountType.CUSTOMER);
@@ -105,12 +111,13 @@ class ReservationCancelPersistenceTest {
 
 	@AfterEach
 	void cleanUp() {
-		transactionTemplate.executeWithoutResult(status -> List.of("Reservation", "EstimateSchedule",
+		transactionTemplate.executeWithoutResult(status -> List.of("Notification", "Reservation", "EstimateSchedule",
 				"EstimateResponse", "Estimate", "Designer", "Shop", "User")
 			.forEach(entity -> entityManager.createQuery("delete from " + entity).executeUpdate()));
 	}
 
 	// 고객이 취소하면 취소 상태가 되고, 취소한 주체와 시각이 저장되며 사유는 비어 있는지 확인한다.
+	// 사장님께는 고객 이름과 시술 날짜를 담은 취소 알림을 보낸다.
 	@Test
 	void cancelsReservation() {
 		Reservation reservation = reservation(customer, ReservationStatus.REQUESTED, NON_REFUNDABLE_STARTS_AT);
@@ -123,6 +130,8 @@ class ReservationCancelPersistenceTest {
 		assertEquals(CancelledBy.CUSTOMER, cancelled.getCancelledBy());
 		assertEquals(NOW, cancelled.getCancelledAt());
 		assertNull(cancelled.getCancelReason());
+		assertEquals(List.of(new Sent(owner.getId(), NotificationType.RESERVATION_CANCELLED, "예약이 취소되었어요",
+			"김민지 12월 13일(일)")), notificationsOf(reservation));
 	}
 
 	// 운영팀 입금 확인 전에는 환불 기한이 지나도 환불 대상인지 확인한다.
@@ -190,12 +199,24 @@ class ReservationCancelPersistenceTest {
 		assertEquals(ReservationErrorCode.RESERVATION_NOT_FOUND, exception.getErrorCode());
 	}
 
-	/** 처리를 거부하고, 예약 상태가 바뀌지 않았는지 확인한다. */
+	/** 처리를 거부하고, 예약 상태가 바뀌지 않았으며 알림도 보내지 않았는지 확인한다. */
 	private void assertRefused(Reservation reservation, ReservationStatus unchangedStatus, BaseErrorCode errorCode,
 		Executable action) {
 		CustomException exception = assertThrows(CustomException.class, action);
 		assertEquals(errorCode, exception.getErrorCode());
 		assertEquals(unchangedStatus, reload(reservation).getStatus());
+		assertEquals(List.of(), notificationsOf(reservation));
+	}
+
+	/** 이 예약으로 보낸 알림을 받는 사람, 타입, 제목, 본문으로 모은다. */
+	private List<Sent> notificationsOf(Reservation reservation) {
+		return Objects.requireNonNull(transactionTemplate.execute(status -> entityManager.createQuery(
+				"select n from Notification n where n.targetId = :id order by n.id", Notification.class)
+			.setParameter("id", reservation.getId()).getResultStream()
+			.map(n -> new Sent(n.getUser().getId(), n.getType(), n.getTitle(), n.getBody())).toList()));
+	}
+
+	private record Sent(Long receiverId, NotificationType type, String title, String body) {
 	}
 
 	private Reservation reload(Reservation reservation) {
@@ -229,10 +250,10 @@ class ReservationCancelPersistenceTest {
 
 	@TestConfiguration(proxyBeanMethods = false)
 	@EnableAutoConfiguration
-	@EntityScan(basePackageClasses = {Reservation.class, Estimate.class, Shop.class, User.class, Design.class})
-	@EnableJpaRepositories(basePackageClasses = {ReservationRepository.class, EstimateScheduleRepository.class,
+	@EntityScan(basePackageClasses = {Notification.class, Reservation.class, Estimate.class, Shop.class, User.class, Design.class})
+	@EnableJpaRepositories(basePackageClasses = {NotificationRepository.class, ReservationRepository.class, EstimateScheduleRepository.class,
 		DesignerRepository.class, UserRepository.class})
-	@Import({ReservationService.class, JpaAuditingConfig.class})
+	@Import({NotificationService.class, ReservationService.class, JpaAuditingConfig.class})
 	static class PersistenceConfig {
 
 		@Bean
