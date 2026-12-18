@@ -10,6 +10,7 @@ import nailroad.domain.admin.service.AdminShopService;
 import nailroad.domain.shop.enums.ShopApprovalStatus;
 import nailroad.global.response.ApiResponse;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -41,4 +42,17 @@ public class AdminShopController {
 		return ApiResponse.onSuccess("입점 신청을 조회했습니다.", adminShopService.getDetail(shopId));
 	}
 
+	@PatchMapping("/{shopId}/approve")
+	@Operation(summary = "입점 신청 승인", description = "승인 대기 중인 신청만 승인할 수 있습니다. 아니면 409를 반환합니다.")
+	public ApiResponse<Void> approve(@PathVariable Long shopId) {
+		adminShopService.approve(shopId);
+		return ApiResponse.onSuccess("입점 신청을 승인했습니다.");
+	}
+
+	@PatchMapping("/{shopId}/reject")
+	@Operation(summary = "입점 신청 반려", description = "승인 대기 중인 신청만 반려할 수 있습니다. 아니면 409를 반환합니다.")
+	public ApiResponse<Void> reject(@PathVariable Long shopId) {
+		adminShopService.reject(shopId);
+		return ApiResponse.onSuccess("입점 신청을 반려했습니다.");
+	}
 }

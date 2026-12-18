@@ -6,16 +6,20 @@ import nailroad.domain.admin.dto.AdminShopQueryResponse.Detail;
 import nailroad.domain.admin.dto.AdminShopQueryResponse.Item;
 import nailroad.domain.admin.dto.AdminShopQueryResponse.ListResponse;
 import nailroad.domain.admin.service.AdminShopService;
+import nailroad.domain.shop.code.ShopErrorCode;
 import nailroad.domain.shop.enums.ShopApprovalStatus;
+import nailroad.global.exception.CustomException;
 import nailroad.global.handler.GlobalExceptionHandler;
 import org.junit.jupiter.api.Test;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -71,4 +75,27 @@ class AdminShopControllerTest {
 			.andExpect(jsonPath("$.result.appliedAt").value("2026-12-18T10:00:00"));
 	}
 
+	// PATCH /api/v1/admin/shops/{shopId}/approve와 /reject가 각각 승인과 반려를 처리하는지 확인한다.
+	@Test
+	void approvesAndRejects() throws Exception {
+		mockMvc.perform(patch("/api/v1/admin/shops/3/approve"))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.message").value("입점 신청을 승인했습니다."));
+		mockMvc.perform(patch("/api/v1/admin/shops/4/reject"))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.message").value("입점 신청을 반려했습니다."));
+
+		verify(adminShopService).approve(3L);
+		verify(adminShopService).reject(4L);
+	}
+
+	// 승인 대기가 아닌 신청이면 서비스의 오류 코드를 그대로 응답하는지 확인한다.
+	@Test
+	void respondsConflictUnlessPending() throws Exception {
+		doThrow(new CustomException(ShopErrorCode.NOT_PENDING)).when(adminShopService).approve(3L);
+
+		mockMvc.perform(patch("/api/v1/admin/shops/3/approve"))
+			.andExpect(status().isConflict())
+			.andExpect(jsonPath("$.code").value("SHOP_NOT_PENDING409"));
+	}
 }

@@ -22,6 +22,9 @@ import nailroad.global.config.JpaAuditingConfig;
 import nailroad.global.exception.CustomException;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.function.Executable;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.autoconfigure.EnableAutoConfiguration;
 import org.springframework.boot.persistence.autoconfigure.EntityScan;
@@ -110,11 +113,51 @@ class AdminShopPersistenceTest {
 			ShopApprovalStatus.PENDING, reload(shop).getCreatedAt()), detail);
 	}
 
+	// 승인 대기 신청을 승인하면 승인 완료가 되는지 확인한다.
+	@Test
+	void approvesPendingApplication() {
+		Shop shop = shop("오늘네일", ShopApprovalStatus.PENDING);
+
+		service.approve(shop.getId());
+
+		assertEquals(ShopApprovalStatus.APPROVED, reload(shop).getApprovalStatus());
+	}
+
+	// 승인 대기 신청을 반려하면 반려가 되는지 확인한다.
+	@Test
+	void rejectsPendingApplication() {
+		Shop shop = shop("오늘네일", ShopApprovalStatus.PENDING);
+
+		service.reject(shop.getId());
+
+		assertEquals(ShopApprovalStatus.REJECTED, reload(shop).getApprovalStatus());
+	}
+
+	// 승인 대기가 아닌 신청은 승인하거나 반려할 수 없고, 상태가 그대로인지 확인한다.
+	@ParameterizedTest
+	@EnumSource(value = ShopApprovalStatus.class, names = "PENDING", mode = EnumSource.Mode.EXCLUDE)
+	void refusesUnlessPending(ShopApprovalStatus status) {
+		Shop shop = shop("오늘네일", status);
+
+		assertRefused(shop, status, ShopErrorCode.NOT_PENDING, () -> service.approve(shop.getId()));
+		assertRefused(shop, status, ShopErrorCode.NOT_PENDING, () -> service.reject(shop.getId()));
+	}
+
 	// 없는 샵은 찾을 수 없다고 응답하는지 확인한다.
 	@Test
 	void refusesUnknownShop() {
 		assertEquals(ShopErrorCode.NOT_FOUND,
 			assertThrows(CustomException.class, () -> service.getDetail(1_000L)).getErrorCode());
+		assertEquals(ShopErrorCode.NOT_FOUND,
+			assertThrows(CustomException.class, () -> service.approve(1_000L)).getErrorCode());
+		assertEquals(ShopErrorCode.NOT_FOUND,
+			assertThrows(CustomException.class, () -> service.reject(1_000L)).getErrorCode());
+	}
+
+	private void assertRefused(Shop shop, ShopApprovalStatus unchangedStatus, ShopErrorCode errorCode,
+		Executable action) {
+		assertEquals(errorCode, assertThrows(CustomException.class, action).getErrorCode());
+		assertEquals(unchangedStatus, reload(shop).getApprovalStatus());
 	}
 
 	private Shop shop(String name, ShopApprovalStatus status) {

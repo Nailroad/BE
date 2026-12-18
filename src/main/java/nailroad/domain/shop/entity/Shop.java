@@ -153,6 +153,14 @@ public class Shop extends BaseEntity {
 		this.location = location;
 	}
 
+	public void approve() {
+		this.approvalStatus = ShopApprovalStatus.APPROVED;
+	}
+
+	public void reject() {
+		this.approvalStatus = ShopApprovalStatus.REJECTED;
+	}
+
 	public void updateBasicInfo(
 		String shopPhone, Map<DayOfWeek, DayHours> businessHours, ShopStatus status,
 		List<ShopFacility> facilities, List<String> imageKeys, String introduction, List<ShopEvent> events

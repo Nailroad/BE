@@ -13,7 +13,7 @@ import nailroad.global.exception.CustomException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-/** 관리자가 샵 입점 신청을 조회한다. */
+/** 관리자가 샵 입점 신청을 조회하고 승인하거나 반려한다. */
 @Service
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
@@ -41,4 +41,22 @@ public class AdminShopService {
 			shop.getAccountHolder(), shop.getApprovalStatus(), shop.getCreatedAt());
 	}
 
+	@Transactional
+	public void approve(Long shopId) {
+		findPending(shopId).approve();
+	}
+
+	@Transactional
+	public void reject(Long shopId) {
+		findPending(shopId).reject();
+	}
+
+	private Shop findPending(Long shopId) {
+		Shop shop = shopRepository.findByIdForUpdate(shopId)
+			.orElseThrow(() -> new CustomException(ShopErrorCode.NOT_FOUND));
+		if (shop.getApprovalStatus() != ShopApprovalStatus.PENDING) {
+			throw new CustomException(ShopErrorCode.NOT_PENDING);
+		}
+		return shop;
+	}
 }
