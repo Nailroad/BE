@@ -6,9 +6,11 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import java.math.BigDecimal;
 import lombok.RequiredArgsConstructor;
+import nailroad.domain.estimate.dto.CustomerEstimateDetailResponse;
 import nailroad.domain.estimate.dto.EstimateCandidateShopResponse;
 import nailroad.domain.estimate.dto.EstimateCreateRequest;
 import nailroad.domain.estimate.dto.EstimateCreateResponse;
+import nailroad.domain.estimate.service.CustomerEstimateQueryService;
 import nailroad.domain.estimate.service.EstimateCandidateService;
 import nailroad.domain.estimate.service.EstimateService;
 import nailroad.domain.user.entity.User;
@@ -18,6 +20,7 @@ import nailroad.global.response.ApiResponse;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -33,6 +36,24 @@ public class EstimateController {
 
 	private final EstimateService estimateService;
 	private final EstimateCandidateService estimateCandidateService;
+	private final CustomerEstimateQueryService customerEstimateQueryService;
+
+	@GetMapping("/{estimateId}")
+	@Operation(summary = "내 견적 상세 조회 (고객)", description = """
+		내 견적 요청과 요청을 받은 샵별 답변을 조회합니다. 견적 알림(견적 도착·시술 불가)의 targetId가 estimateId입니다.
+		견적 도착(PROPOSED)이면 proposal.schedules의 estimateScheduleId와 startTimes 중 하나로 예약을 신청합니다.
+		시술 불가(DECLINED)면 declineReason에 샵이 남긴 사유가 있습니다. 내 견적이 아니면 404입니다.
+		""")
+	public ApiResponse<CustomerEstimateDetailResponse> getMyEstimate(
+		@Parameter(hidden = true) @AuthenticationPrincipal User user,
+		@PathVariable Long estimateId
+	) {
+		if (user == null) {
+			throw new CustomException(GlobalErrorCode.UNAUTHORIZED);
+		}
+		return ApiResponse.onSuccess("견적 상세를 조회했습니다.",
+			customerEstimateQueryService.getMyEstimate(user.getId(), estimateId));
+	}
 
 	@GetMapping("/candidate-shops")
 	@Operation(summary = "여러 샵 견적 후보 샵 조회", description = """

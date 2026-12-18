@@ -9,6 +9,7 @@ import nailroad.domain.reservation.dto.request.ReservationCreateRequest;
 import nailroad.domain.reservation.dto.response.CustomerReservationQueryResponse.CurrentResponse;
 import nailroad.domain.reservation.dto.response.CustomerReservationQueryResponse.DetailResponse;
 import nailroad.domain.reservation.dto.response.CustomerReservationQueryResponse.PastListResponse;
+import nailroad.domain.reservation.dto.response.ReservationCancelResponse;
 import nailroad.domain.reservation.dto.response.ReservationCreateResponse;
 import nailroad.domain.reservation.service.CustomerReservationService;
 import nailroad.domain.reservation.service.ReservationService;
@@ -17,6 +18,7 @@ import nailroad.global.response.ApiResponse;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -75,6 +77,19 @@ public class ReservationController {
 	) {
 		return ApiResponse.onSuccess("지난 예약 목록을 조회했습니다.",
 			customerReservationService.getPast(user.getId(), cursor, size));
+	}
+
+	@PatchMapping("/{reservationId}/cancel")
+	@Operation(summary = "예약 취소", description = """
+		내 예약을 취소합니다. 
+		예약 대기, 입금 대기, 송금 완료, 예약 확정 상태에서 시술 시작 시각 전까지 취소할 수 있습니다.
+		refundable은 입금한 예약금을 환불받을 수 있는지입니다.
+		""")
+	public ApiResponse<ReservationCancelResponse> cancel(
+		@Parameter(hidden = true) @AuthenticationPrincipal User user,
+		@PathVariable Long reservationId
+	) {
+		return ApiResponse.onSuccess("예약을 취소했습니다.", reservationService.cancel(user.getId(), reservationId));
 	}
 
 	@GetMapping("/{reservationId}")

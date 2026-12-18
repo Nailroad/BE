@@ -6,6 +6,7 @@ import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import nailroad.domain.auth.code.AuthErrorCode;
@@ -18,6 +19,7 @@ import nailroad.domain.notification.enums.NotificationType;
 import nailroad.domain.notification.service.NotificationService;
 import nailroad.domain.reservation.code.ReservationErrorCode;
 import nailroad.domain.reservation.dto.request.ReservationCreateRequest;
+import nailroad.domain.reservation.dto.response.ReservationCancelResponse;
 import nailroad.domain.reservation.dto.response.ReservationCreateResponse;
 import nailroad.domain.reservation.entity.Reservation;
 import nailroad.domain.reservation.entity.ReservationPayment;
@@ -40,14 +42,20 @@ import org.springframework.util.StringUtils;
 @RequiredArgsConstructor
 public class ReservationService {
 
-	/** 고객이 고를 수 있는 시작 시간의 간격(분). 견적 상세의 시간 칩 간격과 같다. */
-	static final int START_TIME_STEP_MINUTES = 30;
+	/** 고객이 고를 수 있는 시작 시간의 간격(분). 견적서를 확정할 때 검사하는 값과 같아야 하므로 일정에 둔 값을 쓴다. */
+	static final int START_TIME_STEP_MINUTES = EstimateSchedule.START_TIME_STEP_MINUTES;
 	/** 사장님이 견적을 보낸 뒤 고객이 그 견적으로 예약을 신청할 수 있는 기간 */
 	static final Duration PROPOSAL_VALID_DURATION = Duration.ofHours(24);
 	/** 고객이 신청한 뒤 사장님이 승인하거나 거절할 수 있는 기간. 지나면 자동 취소 대상이다. */
 	static final Duration DECISION_VALID_DURATION = Duration.ofHours(24);
 	/** 사장님이 승인한 뒤 고객의 예약금 입금이 확인되어야 하는 기간 */
 	static final Duration DEPOSIT_VALID_DURATION = Duration.ofHours(2);
+	/** 고객이 취소할 수 있는 예약 상태 */
+	private static final Set<ReservationStatus> CUSTOMER_CANCELLABLE_STATUSES = Set.of(ReservationStatus.REQUESTED,
+		ReservationStatus.DEPOSIT_PENDING, ReservationStatus.DEPOSIT_CONFIRMED, ReservationStatus.CONFIRMED);
+	/** 운영팀이 입금을 확인한 예약 상태. 이때부터 환불 기한이 적용된다. */
+	private static final Set<ReservationStatus> DEPOSIT_VERIFIED_STATUSES = Set.of(ReservationStatus.DEPOSIT_CONFIRMED,
+		ReservationStatus.CONFIRMED);
 	/** 자동 취소할 때 화면에 보여줄 사유 */
 	static final String DECISION_EXPIRED_REASON = "샵에서 24시간 안에 예약을 승인하지 않아 자동으로 취소되었습니다.";
 	static final String DEPOSIT_EXPIRED_REASON = "입금 기한이 지나 자동으로 취소되었습니다.";
@@ -178,6 +186,29 @@ public class ReservationService {
 		reservationRepository.closeOtherEstimateResponses(reservation.getUser().getId(),
 			reservation.getEstimateSchedule().getEstimateResponse().getId());
 		notifyCustomer(reservation, NotificationType.RESERVATION_CONFIRMED, "예약이 확정되었어요!");
+	}
+
+	/**
+	 * 고객이 시술 시작 전까지 예약을 취소한다. 취소 사유는 받지 않는다.
+	 * 운영팀이 입금을 확인하기 전에는 언제 취소해도 환불 대상이고, 확인한 뒤에는 시술 2일 전 23:59까지 취소해야 환불 대상이다.
+	 */
+	@Transactional
+	public ReservationCancelResponse cancel(Long userId, Long reservationId) {
+		Reservation reservation = reservationRepository.findByIdAndUser_Id(reservationId, userId)
+			.orElseThrow(() -> new CustomException(ReservationErrorCode.RESERVATION_NOT_FOUND));
+		if (!CUSTOMER_CANCELLABLE_STATUSES.contains(reservation.getStatus())) {
+			throw new CustomException(ReservationErrorCode.INVALID_STATUS);
+		}
+		LocalDateTime now = LocalDateTime.now(clock);
+		if (!now.isBefore(reservation.getStartsAt())) {
+			throw new CustomException(ReservationErrorCode.CANCEL_EXPIRED);
+		}
+		// 환불 기한은 시술 2일 전 23:59까지, 즉 시술 전날 00:00 전까지다.
+		LocalDateTime refundDeadline = reservation.getStartsAt().toLocalDate().minusDays(1).atStartOfDay();
+		boolean refundable = !DEPOSIT_VERIFIED_STATUSES.contains(reservation.getStatus())
+			|| now.isBefore(refundDeadline);
+		reservation.cancel(ReservationStatus.CANCELLED, CancelledBy.CUSTOMER, null, now);
+		return new ReservationCancelResponse(reservation.getId(), refundable);
 	}
 
 	/**

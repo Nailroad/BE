@@ -1,13 +1,17 @@
 package nailroad.domain.estimate.repository;
 
+import jakarta.persistence.LockModeType;
 import java.time.LocalDateTime;
 import java.util.Collection;
+import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 import nailroad.domain.estimate.entity.EstimateResponse;
 import nailroad.domain.estimate.enums.EstimateResponseStatus;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Slice;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -63,6 +67,34 @@ public interface EstimateResponseRepository extends JpaRepository<EstimateRespon
 	Slice<EstimateResponse> findShopPage(@Param("shopId") Long shopId, @Param("cursor") long cursor,
 		@Param("now") LocalDateTime now, @Param("statuses") Collection<EstimateResponseStatus> statuses,
 		@Param("includeOverdue") boolean includeOverdue, Pageable pageable);
+
+	/** 견적 하나가 받은 샵별 응답을 샵과 함께 응답 ID 순으로 가져온다(고객 견적 상세). */
+	@Query("""
+		select response from EstimateResponse response
+		join fetch response.shop
+		where response.estimate.id = :estimateId
+		order by response.id
+		""")
+	List<EstimateResponse> findAllWithShopByEstimateId(@Param("estimateId") Long estimateId);
+
+	/** 이 샵이 받은 견적 응답 하나를 견적·고객과 함께 가져온다. 다른 샵의 응답이면 비어 있다. */
+	@Query("""
+		select response from EstimateResponse response
+		join fetch response.estimate estimate
+		join fetch estimate.user
+		where response.id = :id
+		  and response.shop.id = :shopId
+		""")
+	Optional<EstimateResponse> findShopDetail(@Param("id") Long id, @Param("shopId") Long shopId);
+
+	/** 이 샵이 받은 견적 응답 하나를 잠그고 가져온다. 같은 요청에 동시에 답해도 한 번만 반영된다. */
+	@Lock(LockModeType.PESSIMISTIC_WRITE)
+	@Query("""
+		select response from EstimateResponse response
+		where response.id = :id
+		  and response.shop.id = :shopId
+		""")
+	Optional<EstimateResponse> findShopResponseForUpdate(@Param("id") Long id, @Param("shopId") Long shopId);
 
 	/** 샵들 중 이 고객의 활성 견적 요청이 limit건 이상인 샵 ID. 후보 목록 표시와 여러 샵 요청 검증에 쓴다. 활성의 뜻은 위와 같다. */
 	@Query("""

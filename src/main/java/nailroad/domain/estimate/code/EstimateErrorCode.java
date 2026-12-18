@@ -9,6 +9,16 @@ import org.springframework.http.HttpStatus;
 @RequiredArgsConstructor
 public enum EstimateErrorCode implements BaseErrorCode {
 
+	NOT_FOUND(HttpStatus.NOT_FOUND, "ESTIMATE_NOT_FOUND404", "견적 요청을 찾을 수 없습니다."),
+	NOT_ANSWERABLE(HttpStatus.CONFLICT, "ESTIMATE_NOT_ANSWERABLE409", "이미 답변했거나 만료된 견적 요청입니다."),
+	PROPOSAL_DATE_NOT_REQUESTED(HttpStatus.BAD_REQUEST, "ESTIMATE_PROPOSAL_DATE400",
+		"고객이 요청한 희망 날짜에만 예약 가능 일정을 보낼 수 있습니다."),
+	PROPOSAL_DATE_PASSED(HttpStatus.BAD_REQUEST, "ESTIMATE_PROPOSAL_DATE_PASSED400",
+		"오늘이나 지난 날짜로는 예약 가능 일정을 보낼 수 없습니다."),
+	SCHEDULE_TOO_SHORT(HttpStatus.BAD_REQUEST, "ESTIMATE_SCHEDULE_TOO_SHORT400",
+		"예상 소요 시간 동안 시술할 수 없는 일정이 있습니다. 예약은 정시·30분에 시작하므로 그 시각부터 소요 시간이 들어가야 합니다."),
+	DESIGNER_NOT_FOUND(HttpStatus.NOT_FOUND, "ESTIMATE_DESIGNER_NOT_FOUND404", "샵에 등록된 디자이너가 아닙니다."),
+
 	IMAGE_SOURCE_INVALID(HttpStatus.BAD_REQUEST, "ESTIMATE_IMAGE_SOURCE400",
 		"디자인 ID와 업로드 이미지 키 중 하나만 보내주세요."),
 	DESIGN_SHOP_ONLY(HttpStatus.BAD_REQUEST, "ESTIMATE_DESIGN_SHOP_ONLY400",

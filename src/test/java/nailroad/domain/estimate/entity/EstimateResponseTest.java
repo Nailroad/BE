@@ -1,7 +1,9 @@
 package nailroad.domain.estimate.entity;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -49,6 +51,30 @@ class EstimateResponseTest {
 		response.propose(55000, null, null, NOW);
 
 		assertThrows(IllegalStateException.class, () -> response.propose(60000, null, null, NOW));
+	}
+
+	// 시술 불가로 거절하면 사유와 답변 시각을 저장하고, 다시 답할 수 없는지 확인합니다.
+	@Test
+	void declineStoresReasonAndClosesTheRequest() {
+		EstimateResponse response = pending(List.of(PreferredSlot.anyTime(TOMORROW)));
+
+		response.decline("디자인 시술이 어려워요", NOW);
+
+		assertEquals(EstimateResponseStatus.DECLINED, response.getStatus());
+		assertEquals("디자인 시술이 어려워요", response.getDeclineReason());
+		assertEquals(NOW, response.getRespondedAt());
+		assertFalse(response.isAnswerable(NOW));
+		assertThrows(IllegalStateException.class, () -> response.decline("다시", NOW));
+		assertThrows(IllegalStateException.class, () -> response.propose(60000, null, null, NOW));
+	}
+
+	// 대기 중이어도 만료 시각이 지나면 답할 수 없는지 확인합니다.
+	@Test
+	void pendingResponseIsAnswerableOnlyBeforeItExpires() {
+		EstimateResponse response = pending(List.of(PreferredSlot.anyTime(TOMORROW)));
+
+		assertTrue(response.isAnswerable(NOW.plusHours(24).minusSeconds(1)));
+		assertFalse(response.isAnswerable(NOW.plusHours(24)));
 	}
 
 	private static EstimateResponse pending(List<PreferredSlot> slots) {

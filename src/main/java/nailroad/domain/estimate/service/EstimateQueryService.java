@@ -3,9 +3,14 @@ package nailroad.domain.estimate.service;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Objects;
 import lombok.RequiredArgsConstructor;
+import nailroad.domain.estimate.code.EstimateErrorCode;
+import nailroad.domain.estimate.dto.ShopEstimateDetailResponse;
+import nailroad.domain.estimate.dto.ShopEstimateDetailResponse.Proposal;
+import nailroad.domain.estimate.dto.ShopEstimateDetailResponse.Schedule;
 import nailroad.domain.estimate.dto.ShopEstimateListResponse;
 import nailroad.domain.estimate.dto.ShopEstimateListResponse.Item;
 import nailroad.domain.estimate.entity.Estimate;
@@ -14,6 +19,7 @@ import nailroad.domain.estimate.entity.PreferredSlot;
 import nailroad.domain.estimate.enums.EstimateListFilter;
 import nailroad.domain.estimate.enums.EstimateResponseStatus;
 import nailroad.domain.estimate.repository.EstimateResponseRepository;
+import nailroad.domain.estimate.repository.EstimateScheduleRepository;
 import nailroad.domain.image.service.CloudFrontImageUrlService;
 import nailroad.domain.shop.code.ShopErrorCode;
 import nailroad.domain.shop.entity.Shop;
@@ -35,6 +41,7 @@ public class EstimateQueryService {
 	private static final String MASK = "**";
 
 	private final EstimateResponseRepository estimateResponseRepository;
+	private final EstimateScheduleRepository estimateScheduleRepository;
 	private final ShopRepository shopRepository;
 	private final CloudFrontImageUrlService imageUrlService;
 	private final Clock clock;
@@ -46,11 +53,7 @@ public class EstimateQueryService {
 		if (pageSize < 1 || pageSize > MAX_PAGE_SIZE || (cursor != null && cursor < 1)) {
 			throw new CustomException(GlobalErrorCode.BAD_REQUEST);
 		}
-		Shop shop = shopRepository.findById(shopId)
-			.orElseThrow(() -> new CustomException(ShopErrorCode.NOT_FOUND));
-		if (!userId.equals(shop.getUser().getId())) {
-			throw new CustomException(ShopErrorCode.NOT_OWNER);
-		}
+		requireOwner(userId, shopId);
 
 		LocalDateTime now = LocalDateTime.now(clock);
 		EstimateListFilter appliedFilter = Objects.requireNonNullElse(filter, EstimateListFilter.ALL);
@@ -61,6 +64,58 @@ public class EstimateQueryService {
 		List<Item> items = page.stream().map(response -> toItem(response, now)).toList();
 		Long nextCursor = page.hasNext() ? items.getLast().estimateResponseId() : null;
 		return new ShopEstimateListResponse(items, page.getSize(), page.hasNext(), nextCursor);
+	}
+
+	/** 사장님이 자기 샵에 들어온 견적 요청 하나를 본다. 견적서를 보냈으면 그 내용과 예약 가능 일정도 함께 준다. */
+	public ShopEstimateDetailResponse getShopEstimate(Long userId, Long shopId, Long estimateResponseId) {
+		requireOwner(userId, shopId);
+		EstimateResponse response = estimateResponseRepository.findShopDetail(estimateResponseId, shopId)
+			.orElseThrow(() -> new CustomException(EstimateErrorCode.NOT_FOUND));
+		Estimate estimate = response.getEstimate();
+		LocalDateTime now = LocalDateTime.now(clock);
+
+		return new ShopEstimateDetailResponse(
+			response.getId(),
+			estimate.getId(),
+			displayStatus(response.getStatus(), response.getExpiresAt(), now),
+			maskName(estimate.getUser().getName()),
+			imageUrlService.readUrl(estimate.getEstimateImageUrl()),
+			estimate.getRequestType(),
+			estimate.getExtensionRequired(),
+			estimate.getRemovalType(),
+			estimate.getCustomerRequest(),
+			estimate.getPreferredSlots().stream().sorted(Comparator.comparing(PreferredSlot::date)).toList(),
+			estimate.getCreatedAt(),
+			response.getExpiresAt(),
+			response.getDeclineReason(),
+			toProposal(response)
+		);
+	}
+
+	/** 가격은 견적서를 보낼 때만 채워지므로, 가격이 없으면 아직 보낸 견적서가 없다. */
+	private Proposal toProposal(EstimateResponse response) {
+		if (response.getPrice() == null) {
+			return null;
+		}
+		List<Schedule> schedules = estimateScheduleRepository.findAllWithDesigner(response.getId()).stream()
+			.map(schedule -> new Schedule(
+				schedule.getStartsAt().toLocalDate(),
+				schedule.getTimeType(),
+				schedule.getStartsAt().toLocalTime(),
+				schedule.getEndsAt().toLocalTime(),
+				schedule.getDesigner().getId(),
+				schedule.getDesigner().getName()))
+			.toList();
+		return new Proposal(response.getPrice(), response.getDurationTimes(), response.getShopNote(),
+			response.getRespondedAt(), schedules);
+	}
+
+	private void requireOwner(Long userId, Long shopId) {
+		Shop shop = shopRepository.findById(shopId)
+			.orElseThrow(() -> new CustomException(ShopErrorCode.NOT_FOUND));
+		if (!userId.equals(shop.getUser().getId())) {
+			throw new CustomException(ShopErrorCode.NOT_OWNER);
+		}
 	}
 
 	private Item toItem(EstimateResponse response, LocalDateTime now) {

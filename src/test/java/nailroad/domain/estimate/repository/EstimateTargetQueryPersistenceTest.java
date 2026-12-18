@@ -18,11 +18,14 @@ import java.util.UUID;
 import java.util.stream.Stream;
 import nailroad.domain.estimate.entity.Estimate;
 import nailroad.domain.estimate.entity.EstimateResponse;
+import nailroad.domain.estimate.entity.EstimateSchedule;
 import nailroad.domain.estimate.entity.PreferredSlot;
 import nailroad.domain.estimate.enums.EstimateListFilter;
 import nailroad.domain.estimate.enums.EstimateRequestType;
 import nailroad.domain.estimate.enums.EstimateResponseStatus;
 import nailroad.domain.estimate.enums.RemovalType;
+import nailroad.domain.estimate.enums.SlotTimeType;
+import nailroad.domain.shop.entity.Designer;
 import nailroad.domain.shop.entity.Shop;
 import nailroad.domain.shop.entity.Shop.DayHours;
 import nailroad.domain.shop.enums.ShopApprovalStatus;
@@ -80,6 +83,8 @@ class EstimateTargetQueryPersistenceTest {
 	@Autowired
 	private EstimateResponseRepository estimateResponseRepository;
 	@Autowired
+	private EstimateScheduleRepository estimateScheduleRepository;
+	@Autowired
 	private EntityManager entityManager;
 	@Autowired
 	private TransactionTemplate transactionTemplate;
@@ -88,6 +93,8 @@ class EstimateTargetQueryPersistenceTest {
 	@AfterEach
 	void cleanUp() {
 		transactionTemplate.executeWithoutResult(status -> {
+			entityManager.createQuery("delete from EstimateSchedule").executeUpdate();
+			entityManager.createQuery("delete from Designer").executeUpdate();
 			entityManager.createQuery("delete from EstimateResponse").executeUpdate();
 			entityManager.createQuery("delete from Estimate").executeUpdate();
 			entityManager.createQuery("delete from Shop").executeUpdate();
@@ -203,6 +210,93 @@ class EstimateTargetQueryPersistenceTest {
 
 		assertEquals(List.of(ids.get("second")), page.map(EstimateResponse::getId).toList());
 		assertTrue(page.hasNext());
+	}
+
+	// 상세 조회는 이 샵의 응답만 견적·고객과 함께 가져오고, 다른 샵의 응답이면 비어 있는지 확인합니다.
+	@Test
+	void findsShopDetailOnlyForItsOwnShop() {
+		Map<String, Long> ids = transactionTemplate.execute(status -> {
+			User customer = persist(user("customer"));
+			User owner = persist(user("owner"));
+			Shop shop = activeShop(owner);
+			Shop otherShop = activeShop(owner);
+			return Map.of("shop", shop.getId(), "otherShop", otherShop.getId(),
+				"response", respond(customer, shop, EstimateResponseStatus.PENDING, NOW.plusHours(3)));
+		});
+
+		EstimateResponse found = transactionTemplate.execute(status -> {
+			EstimateResponse response = estimateResponseRepository.findShopDetail(ids.get("response"), ids.get("shop"))
+				.orElseThrow();
+			entityManager.detach(response);
+			return response;
+		});
+
+		assertEquals(ids.get("response"), found.getId());
+		// 트랜잭션 밖에서도 읽히면 견적과 고객을 함께 가져온 것이다.
+		assertTrue(found.getEstimate().getUser().getProviderUserId().startsWith("customer-"));
+		Boolean hiddenFromOtherShop = transactionTemplate.execute(status -> estimateResponseRepository
+			.findShopDetail(ids.get("response"), ids.get("otherShop")).isEmpty());
+		assertEquals(Boolean.TRUE, hiddenFromOtherShop);
+	}
+
+	// 견적서의 예약 가능 일정을 디자이너와 함께 시작 시각 순으로 가져오는지 확인합니다.
+	@Test
+	void findsProposalSchedulesInStartOrder() {
+		LocalDateTime day = NOW.toLocalDate().plusDays(2).atStartOfDay();
+		Long responseId = transactionTemplate.execute(status -> {
+			User customer = persist(user("customer"));
+			Shop shop = activeShop(persist(user("owner")));
+			Designer designer = persist(Designer.builder().shop(shop).name("서연").build());
+			EstimateResponse response = entityManager.find(EstimateResponse.class,
+				respond(customer, shop, EstimateResponseStatus.PROPOSED, NOW.plusHours(20)));
+			persist(EstimateSchedule.builder().estimateResponse(response).designer(designer)
+				.startsAt(day.plusHours(15)).endsAt(day.plusHours(17)).build());
+			persist(EstimateSchedule.builder().estimateResponse(response).designer(designer)
+				.startsAt(day.plusHours(12)).endsAt(day.plusHours(14)).build());
+			return response.getId();
+		});
+
+		List<EstimateSchedule> schedules = transactionTemplate.execute(status -> {
+			List<EstimateSchedule> found = estimateScheduleRepository.findAllWithDesigner(responseId);
+			entityManager.clear();
+			return found;
+		});
+
+		assertEquals(List.of(day.plusHours(12), day.plusHours(15)),
+			schedules.stream().map(EstimateSchedule::getStartsAt).toList());
+		assertEquals("서연", schedules.getFirst().getDesigner().getName());
+	}
+
+	// 답변용 잠금 조회가 이 샵의 응답만 가져오고, 시술 불가 사유와 시간 무관 일정이 저장되는지 확인합니다.
+	@Test
+	void storesDeclineReasonAndAnyTimeSchedule() {
+		LocalDateTime day = NOW.toLocalDate().plusDays(2).atStartOfDay();
+		Map<String, Long> ids = transactionTemplate.execute(status -> {
+			User customer = persist(user("customer"));
+			User owner = persist(user("owner"));
+			Shop shop = activeShop(owner);
+			Shop otherShop = activeShop(owner);
+			Designer designer = persist(Designer.builder().shop(shop).name("서연").build());
+			Long declined = respond(customer, shop, EstimateResponseStatus.PENDING, NOW.plusHours(3));
+			Long proposed = respond(customer, shop, EstimateResponseStatus.PENDING, NOW.plusHours(3));
+			assertTrue(estimateResponseRepository.findShopResponseForUpdate(declined, otherShop.getId()).isEmpty());
+			estimateResponseRepository.findShopResponseForUpdate(declined, shop.getId()).orElseThrow()
+				.decline("디자인 시술이 어려워요", NOW);
+			EstimateResponse response = estimateResponseRepository.findShopResponseForUpdate(proposed, shop.getId())
+				.orElseThrow();
+			persist(EstimateSchedule.builder().estimateResponse(response).designer(designer)
+				.startsAt(day.plusHours(10)).endsAt(day.plusHours(20)).timeType(SlotTimeType.ANY).build());
+			return Map.of("declined", declined, "proposed", proposed);
+		});
+
+		transactionTemplate.executeWithoutResult(status -> {
+			entityManager.clear();
+			EstimateResponse declined = entityManager.find(EstimateResponse.class, ids.get("declined"));
+			assertEquals(EstimateResponseStatus.DECLINED, declined.getStatus());
+			assertEquals("디자인 시술이 어려워요", declined.getDeclineReason());
+			assertEquals(SlotTimeType.ANY,
+				estimateScheduleRepository.findAllWithDesigner(ids.get("proposed")).getFirst().getTimeType());
+		});
 	}
 
 	private List<Long> shopPage(Long shopId, EstimateListFilter filter) {
