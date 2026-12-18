@@ -33,6 +33,7 @@ import nailroad.domain.estimate.enums.EstimateListFilter;
 import nailroad.domain.estimate.enums.EstimateRequestType;
 import nailroad.domain.estimate.enums.EstimateResponseStatus;
 import nailroad.domain.estimate.enums.RemovalType;
+import nailroad.domain.estimate.enums.SlotTimeType;
 import nailroad.domain.estimate.repository.EstimateResponseRepository;
 import nailroad.domain.estimate.repository.EstimateScheduleRepository;
 import nailroad.domain.image.service.CloudFrontImageUrlService;
@@ -224,7 +225,8 @@ class EstimateQueryServiceTest {
 		assertEquals(90, detail.proposal().durationMinutes());
 		assertEquals("젤 제거 포함", detail.proposal().shopNote());
 		assertEquals(NOW.minusHours(1), detail.proposal().respondedAt());
-		assertEquals(List.of(new Schedule(DAY.plusDays(1), LocalTime.of(12, 0), LocalTime.of(15, 0), 5L, "서연")),
+		assertEquals(List.of(new Schedule(DAY.plusDays(1), SlotTimeType.RANGE, LocalTime.of(12, 0), LocalTime.of(15, 0), 5L,
+			"서연")),
 			detail.proposal().schedules());
 	}
 

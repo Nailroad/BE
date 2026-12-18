@@ -11,12 +11,14 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
+import nailroad.domain.estimate.dto.CustomerEstimateDetailResponse;
 import nailroad.domain.estimate.dto.EstimateCandidateShopResponse;
 import nailroad.domain.estimate.dto.EstimateCreateRequest;
 import nailroad.domain.estimate.dto.EstimateCreateResponse;
 import nailroad.domain.estimate.entity.PreferredSlot;
 import nailroad.domain.estimate.enums.EstimateRequestType;
 import nailroad.domain.estimate.enums.RemovalType;
+import nailroad.domain.estimate.service.CustomerEstimateQueryService;
 import nailroad.domain.estimate.service.EstimateCandidateService;
 import nailroad.domain.estimate.service.EstimateService;
 import nailroad.domain.user.entity.User;
@@ -33,7 +35,9 @@ class EstimateControllerTest {
 
 	private final EstimateService service = mock(EstimateService.class);
 	private final EstimateCandidateService candidateService = mock(EstimateCandidateService.class);
-	private final EstimateController controller = new EstimateController(service, candidateService);
+	private final CustomerEstimateQueryService customerQueryService = mock(CustomerEstimateQueryService.class);
+	private final EstimateController controller = new EstimateController(service, candidateService,
+		customerQueryService);
 	private final User user = mock(User.class);
 
 	// 인증된 사용자 ID로 견적 등록을 요청하고 생성 응답을 돌려주는지 확인합니다.
@@ -70,6 +74,19 @@ class EstimateControllerTest {
 
 		CustomException exception = assertThrows(CustomException.class,
 			() -> controller.findCandidateShops(null, lat, lng, 3));
+		assertEquals(GlobalErrorCode.UNAUTHORIZED, exception.getErrorCode());
+	}
+
+	// 내 견적 상세는 인증된 사용자 ID로 조회하고, 인증이 없으면 조회하지 않는지 확인합니다.
+	@Test
+	void findsMyEstimateForAuthenticatedUserOnly() {
+		CustomerEstimateDetailResponse detail = mock(CustomerEstimateDetailResponse.class);
+		when(user.getId()).thenReturn(7L);
+		when(customerQueryService.getMyEstimate(7L, 100L)).thenReturn(detail);
+
+		assertSame(detail, controller.getMyEstimate(user, 100L).getResult());
+
+		CustomException exception = assertThrows(CustomException.class, () -> controller.getMyEstimate(null, 100L));
 		assertEquals(GlobalErrorCode.UNAUTHORIZED, exception.getErrorCode());
 	}
 }

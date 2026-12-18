@@ -10,6 +10,7 @@ import nailroad.domain.estimate.entity.PreferredSlot;
 import nailroad.domain.estimate.enums.EstimateRequestType;
 import nailroad.domain.estimate.enums.EstimateResponseStatus;
 import nailroad.domain.estimate.enums.RemovalType;
+import nailroad.domain.estimate.enums.SlotTimeType;
 
 @Schema(name = "ShopEstimateDetailResponse")
 public record ShopEstimateDetailResponse(
@@ -29,6 +30,7 @@ public record ShopEstimateDetailResponse(
 	@Schema(description = "견적 요청 시각") LocalDateTime requestedAt,
 	@Schema(description = "이 응답의 만료 시각. 응답 대기면 답변 마감, 응답 완료면 고객 선택 마감입니다.")
 	LocalDateTime expiresAt,
+	@Schema(description = "시술 불가 사유. 시술 불가로 답변했을 때만 있습니다.") String declineReason,
 	@Schema(description = "보낸 견적서. 견적서를 보내기 전이면 null입니다.") Proposal proposal
 ) {
 
@@ -45,6 +47,8 @@ public record ShopEstimateDetailResponse(
 	@Schema(name = "ShopEstimateProposalSchedule")
 	public record Schedule(
 		@JsonFormat(shape = JsonFormat.Shape.STRING, pattern = "yyyy-MM-dd") LocalDate date,
+		@Schema(description = "ANY(시간 무관)면 시작·종료 시간이 그날 영업시간입니다. RANGE는 시간 지정입니다.")
+		SlotTimeType timeType,
 		@Schema(type = "string", example = "12:00") @JsonFormat(shape = JsonFormat.Shape.STRING, pattern = "HH:mm")
 		LocalTime startTime,
 		@Schema(type = "string", example = "15:00") @JsonFormat(shape = JsonFormat.Shape.STRING, pattern = "HH:mm")

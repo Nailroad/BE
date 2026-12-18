@@ -67,6 +67,12 @@ public class EstimateResponse {
 	@Column(name = "expires_at")
 	private LocalDateTime expiresAt;
 
+	/** 사장님이 시술 불가로 거절한 사유 */
+	@Column(name = "decline_reason", length = DECLINE_REASON_MAX_LENGTH)
+	private String declineReason;
+
+	public static final int DECLINE_REASON_MAX_LENGTH = 20;
+
 	/** 사장님 견적서는 답변 후 24시간 안에 고객이 고르지 않으면 만료된다. */
 	public static final long PROPOSAL_VALID_HOURS = 24;
 
@@ -95,5 +101,20 @@ public class EstimateResponse {
 		this.shopNote = shopNote;
 		this.respondedAt = now;
 		this.expiresAt = validUntil.isBefore(lastSelectableMoment) ? validUntil : lastSelectableMoment;
+	}
+
+	/** 사장님이 시술 불가로 거절한다. 대기 중인 요청만 거절할 수 있다. */
+	public void decline(String reason, LocalDateTime now) {
+		if (status != EstimateResponseStatus.PENDING) {
+			throw new IllegalStateException("대기 중인 견적 요청만 거절할 수 있습니다.");
+		}
+		this.status = EstimateResponseStatus.DECLINED;
+		this.declineReason = reason;
+		this.respondedAt = now;
+	}
+
+	/** 사장님이 답할 수 있는 요청인지: 대기 중이고 만료 시각이 지나지 않았다. */
+	public boolean isAnswerable(LocalDateTime now) {
+		return status == EstimateResponseStatus.PENDING && expiresAt != null && expiresAt.isAfter(now);
 	}
 }
