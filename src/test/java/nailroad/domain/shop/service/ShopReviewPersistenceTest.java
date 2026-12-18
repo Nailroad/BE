@@ -8,8 +8,10 @@ import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceException;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import nailroad.domain.design.entity.Design;
 import nailroad.domain.estimate.entity.Estimate;
 import nailroad.domain.estimate.entity.EstimateResponse;
@@ -27,6 +29,7 @@ import nailroad.domain.shop.entity.Shop;
 import nailroad.domain.shop.entity.ShopReview;
 import nailroad.domain.shop.enums.ShopApprovalStatus;
 import nailroad.domain.shop.repository.ShopReviewRepository;
+import nailroad.domain.shop.repository.ShopReviewRepository.RatingCount;
 import nailroad.domain.user.entity.User;
 import nailroad.domain.user.enums.AccountType;
 import nailroad.domain.user.enums.AuthProvider;
@@ -72,6 +75,8 @@ class ShopReviewPersistenceTest {
 
 	@Autowired
 	private ShopReviewService service;
+	@Autowired
+	private ShopReviewRepository shopReviewRepository;
 	@Autowired
 	private EntityManager entityManager;
 	@Autowired
@@ -145,6 +150,26 @@ class ShopReviewPersistenceTest {
 			reservation.getId(), new ReviewCreateRequest(5, "좋아요", null)));
 
 		assertEquals(ReviewErrorCode.NOT_COMPLETED, exception.getErrorCode());
+	}
+
+	// 샵 하나의 리뷰만 별점별로 묶어 세는지 실제 DB에서 확인합니다.
+	@Test
+	void countsReviewsByRatingOfOneShop() {
+		Shop otherShop = persist(Shop.builder().user(user("other-owner", AccountType.SHOP_OWNER)).shopName("다른 샵")
+			.shopAddress("서울특별시 마포구 양화로 45").approvalStatus(ShopApprovalStatus.APPROVED).build());
+		persistReview(shop, 5f);
+		persistReview(shop, 5f);
+		persistReview(shop, 3f);
+		persistReview(otherShop, 1f);
+
+		Map<Float, Long> counts = shopReviewRepository.countByRating(shop.getId()).stream()
+			.collect(Collectors.toMap(RatingCount::getRating, RatingCount::getReviewCount));
+
+		assertEquals(Map.of(5f, 2L, 3f, 1L), counts);
+	}
+
+	private void persistReview(Shop reviewedShop, float rating) {
+		persist(ShopReview.builder().shop(reviewedShop).user(customer).rating(rating).content("좋아요").build());
 	}
 
 	private Reservation reservation(ReservationStatus status) {

@@ -26,4 +26,18 @@ public interface ShopReviewRepository extends JpaRepository<ShopReview, Long> {
 
 		long getReviewCount();
 	}
+
+	@Query("""
+		SELECT review.rating AS rating, COUNT(review) AS reviewCount
+		FROM ShopReview review
+		WHERE review.shop.id = :shopId
+		GROUP BY review.rating
+		""")
+	List<RatingCount> countByRating(@Param("shopId") Long shopId);
+
+	interface RatingCount {
+		Float getRating();
+
+		long getReviewCount();
+	}
 }
