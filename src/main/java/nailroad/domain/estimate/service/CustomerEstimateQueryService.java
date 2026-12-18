@@ -2,6 +2,7 @@ package nailroad.domain.estimate.service;
 
 import java.time.Clock;
 import java.time.LocalDateTime;
+import java.time.LocalTime;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
@@ -16,6 +17,7 @@ import nailroad.domain.estimate.entity.Estimate;
 import nailroad.domain.estimate.entity.EstimateResponse;
 import nailroad.domain.estimate.entity.EstimateSchedule;
 import nailroad.domain.estimate.entity.PreferredSlot;
+import nailroad.domain.estimate.enums.EstimateResponseStatus;
 import nailroad.domain.estimate.repository.EstimateRepository;
 import nailroad.domain.estimate.repository.EstimateResponseRepository;
 import nailroad.domain.estimate.repository.EstimateScheduleRepository;
@@ -82,16 +84,18 @@ public class CustomerEstimateQueryService {
 			EstimateQueryService.displayStatus(response.getStatus(), response.getExpiresAt(), now),
 			response.getExpiresAt(),
 			response.getDeclineReason(),
-			toProposal(response, schedules)
+			toProposal(response, schedules, now)
 		);
 	}
 
 	/** 가격은 견적서를 보낼 때만 채워지므로, 가격이 없으면 아직 보낸 견적서가 없다. */
-	private Proposal toProposal(EstimateResponse response, List<EstimateSchedule> schedules) {
+	private Proposal toProposal(EstimateResponse response, List<EstimateSchedule> schedules, LocalDateTime now) {
 		if (response.getPrice() == null) {
 			return null;
 		}
 		int duration = response.getDurationTimes();
+		boolean reservable = EstimateQueryService.displayStatus(response.getStatus(), response.getExpiresAt(), now)
+			== EstimateResponseStatus.PROPOSED;
 		return new Proposal(response.getPrice(), duration, response.getShopNote(), response.getRespondedAt(),
 			schedules.stream()
 				.map(schedule -> new Schedule(
@@ -102,7 +106,23 @@ public class CustomerEstimateQueryService {
 					schedule.getEndsAt().toLocalTime(),
 					schedule.getDesigner().getId(),
 					schedule.getDesigner().getName(),
-					schedule.startTimes(duration).stream().map(LocalDateTime::toLocalTime).toList()))
+					startTimes(schedule, duration, reservable, now)))
 				.toList());
+	}
+
+	/**
+	 * 지금 예약 신청에 쓸 수 있는 시작 시각. 일정 자체(날짜·시간·디자이너)는 이력으로 그대로 보여주되,
+	 * 신청하면 거절될 시각은 내려주지 않는다.
+	 * <ul>
+	 *   <li>견적서가 만료됐으면(답변 후 24시간 경과) 모든 일정이 빈 목록</li>
+	 *   <li>오늘이나 지난 날짜 일정은 빈 목록. 당일 예약은 전화로만 받아 예약 신청에서 거절된다.</li>
+	 * </ul>
+	 */
+	private static List<LocalTime> startTimes(EstimateSchedule schedule, int duration, boolean reservable,
+			LocalDateTime now) {
+		if (!reservable || !schedule.getStartsAt().toLocalDate().isAfter(now.toLocalDate())) {
+			return List.of();
+		}
+		return schedule.startTimes(duration).stream().map(LocalDateTime::toLocalTime).toList();
 	}
 }

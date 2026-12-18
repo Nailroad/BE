@@ -115,6 +115,59 @@ class CustomerEstimateQueryServiceTest {
 		assertNull(pendingAnswer.declineReason());
 	}
 
+	// 첫 희망 날짜 당일 오전에 조회하면(견적서는 아직 유효), 당일 일정은 시작 시각을 비우고 다음 날 일정만 주는지 확인합니다.
+	// 당일 예약은 예약 신청에서 SAME_DAY_NOT_ALLOWED로 거절되기 때문이다. 일정 자체는 이력으로 남긴다.
+	@Test
+	void emptiesStartTimesForTodaysScheduleWhileTheProposalIsStillValid() {
+		EstimateSchedule today = givenProposalWithSchedulesOnThuAndFri();
+
+		Schedule[] schedules = schedulesSeenAt(THU.atTime(9, 0));
+
+		assertEquals(EstimateResponseStatus.PROPOSED, statusSeenAt(THU.atTime(9, 0)));
+		assertEquals(today.getId(), schedules[0].estimateScheduleId());
+		assertEquals(List.of(), schedules[0].startTimes());
+		assertEquals(List.of(LocalTime.of(12, 0), LocalTime.of(12, 30), LocalTime.of(13, 0), LocalTime.of(13, 30)),
+			schedules[1].startTimes());
+	}
+
+	// 견적서가 만료되면(답변 후 24시간) 모든 일정의 시작 시각을 비우는지 확인합니다.
+	@Test
+	void emptiesAllStartTimesOnceTheProposalExpires() {
+		givenProposalWithSchedulesOnThuAndFri();
+
+		Schedule[] schedules = schedulesSeenAt(THU.atTime(16, 0));
+
+		assertEquals(EstimateResponseStatus.EXPIRED, statusSeenAt(THU.atTime(16, 0)));
+		assertEquals(List.of(), schedules[0].startTimes());
+		assertEquals(List.of(), schedules[1].startTimes());
+	}
+
+	/** 수요일 15:00에 견적서를 보낸다(목요일 15:00까지 유효). 일정은 목·금 12:00~15:00, 90분. */
+	private EstimateSchedule givenProposalWithSchedulesOnThuAndFri() {
+		EstimateResponse proposed = response(11L, shop(21L, "네일로드"));
+		proposed.propose(68000, 90, null, THU.minusDays(1).atTime(15, 0));
+		when(responseRepository.findAllWithShopByEstimateId(ESTIMATE_ID)).thenReturn(List.of(proposed));
+		EstimateSchedule thu = schedule(501L, proposed, THU.atTime(12, 0), THU.atTime(15, 0));
+		EstimateSchedule fri = schedule(502L, proposed, THU.plusDays(1).atTime(12, 0), THU.plusDays(1).atTime(15, 0));
+		when(scheduleRepository.findAllWithDesignerByResponseIds(List.of(11L))).thenReturn(List.of(thu, fri));
+		return thu;
+	}
+
+	private Schedule[] schedulesSeenAt(LocalDateTime at) {
+		return serviceAt(at).getMyEstimate(CUSTOMER_ID, ESTIMATE_ID).answers().getFirst().proposal().schedules()
+			.toArray(Schedule[]::new);
+	}
+
+	private EstimateResponseStatus statusSeenAt(LocalDateTime at) {
+		return serviceAt(at).getMyEstimate(CUSTOMER_ID, ESTIMATE_ID).answers().getFirst().status();
+	}
+
+	private CustomerEstimateQueryService serviceAt(LocalDateTime at) {
+		Clock fixed = Clock.fixed(at.atZone(ZoneId.of("Asia/Seoul")).toInstant(), ZoneId.of("Asia/Seoul"));
+		return new CustomerEstimateQueryService(estimateRepository, responseRepository, scheduleRepository,
+			new CloudFrontImageUrlService("https://cdn.example.com"), fixed);
+	}
+
 	// 시작 가능 시각이 다른 시간처럼 "HH:mm" 문자열 목록으로 나가는지 확인합니다.
 	@Test
 	void writesStartTimesAsHourMinuteStrings() {

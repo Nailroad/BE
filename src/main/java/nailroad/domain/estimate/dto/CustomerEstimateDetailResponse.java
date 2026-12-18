@@ -63,7 +63,8 @@ public record CustomerEstimateDetailResponse(
 		LocalTime endTime,
 		Long designerId,
 		@Schema(description = "디자이너 이름", example = "서연") String designerName,
-		@Schema(description = "예약을 시작할 수 있는 시각(30분 단위, 소요 시간이 일정 안에 끝나는 시각). "
+		@Schema(description = "지금 예약 신청에 쓸 수 있는 시작 시각(30분 단위, 소요 시간이 일정 안에 끝나는 시각). "
+			+ "오늘·지난 날짜 일정이나 만료된 견적서면 빈 목록입니다(당일 예약은 전화로만 받습니다). "
 			+ "다른 고객이 먼저 신청한 시간은 빠지지 않으며, 신청할 때 다시 확인합니다.", example = "[\"12:00\", \"12:30\"]")
 		@JsonFormat(shape = JsonFormat.Shape.STRING, pattern = "HH:mm") List<LocalTime> startTimes
 	) {
