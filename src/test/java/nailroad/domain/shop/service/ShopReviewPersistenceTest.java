@@ -1,8 +1,10 @@
 package nailroad.domain.shop.service;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceException;
@@ -43,6 +45,8 @@ import org.springframework.boot.autoconfigure.EnableAutoConfiguration;
 import org.springframework.boot.persistence.autoconfigure.EntityScan;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Import;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Slice;
 import org.springframework.data.jpa.repository.config.EnableJpaRepositories;
 import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.DynamicPropertyRegistry;
@@ -168,8 +172,27 @@ class ShopReviewPersistenceTest {
 		assertEquals(Map.of(5f, 2L, 3f, 1L), counts);
 	}
 
-	private void persistReview(Shop reviewedShop, float rating) {
-		persist(ShopReview.builder().shop(reviewedShop).user(customer).rating(rating).content("좋아요").build());
+	// 샵 하나의 리뷰만 최신순으로 가져오고, cursor 경계와 다음 페이지 여부가 맞는지 실제 DB에서 확인합니다.
+	@Test
+	void pagesReviewsOfOneShopNewestFirst() {
+		Shop otherShop = persist(Shop.builder().user(user("other-owner", AccountType.SHOP_OWNER)).shopName("다른 샵")
+			.shopAddress("서울특별시 마포구 양화로 45").approvalStatus(ShopApprovalStatus.APPROVED).build());
+		Long first = persistReview(shop, 5f).getId();
+		persistReview(otherShop, 1f);
+		Long second = persistReview(shop, 4f).getId();
+		Long third = persistReview(shop, 3f).getId();
+
+		Slice<ShopReview> firstPage = shopReviewRepository.findPage(shop.getId(), Long.MAX_VALUE, PageRequest.ofSize(2));
+		Slice<ShopReview> lastPage = shopReviewRepository.findPage(shop.getId(), second, PageRequest.ofSize(2));
+
+		assertEquals(List.of(third, second), firstPage.stream().map(ShopReview::getId).toList());
+		assertTrue(firstPage.hasNext());
+		assertEquals(List.of(first), lastPage.stream().map(ShopReview::getId).toList());
+		assertFalse(lastPage.hasNext());
+	}
+
+	private ShopReview persistReview(Shop reviewedShop, float rating) {
+		return persist(ShopReview.builder().shop(reviewedShop).user(customer).rating(rating).content("좋아요").build());
 	}
 
 	private Reservation reservation(ReservationStatus status) {
