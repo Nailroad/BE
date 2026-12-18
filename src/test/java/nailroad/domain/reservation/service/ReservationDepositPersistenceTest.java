@@ -113,7 +113,7 @@ class ReservationDepositPersistenceTest {
 			.forEach(entity -> entityManager.createQuery("delete from " + entity).executeUpdate()));
 	}
 
-	// 입금을 확인하면 송금 완료가 되고, 입금 확인 시각이 저장되는지 확인한다.
+	// 입금을 확인하면 송금 완료가 되고, 입금 확인 시각과 함께 수수료 100원을 뺀 송금 기록이 저장되는지 확인한다.
 	@Test
 	void confirmsDeposit() {
 		Reservation reservation = reservation(shop, designer, ReservationStatus.DEPOSIT_PENDING, STARTS_AT);
@@ -122,9 +122,26 @@ class ReservationDepositPersistenceTest {
 		service.confirmDeposit(reservation.getId());
 
 		assertEquals(ReservationStatus.DEPOSIT_CONFIRMED, reload(reservation).getStatus());
-		assertEquals(NOW, reloadPayment(reservation).getDepositVerifiedAt());
+		ReservationPayment payment = reloadPayment(reservation);
+		assertEquals(NOW, payment.getDepositVerifiedAt());
+		assertEquals(100, payment.getFeePrice());
+		assertEquals(19_900, payment.getPaymentPrice());
+		assertEquals(NOW, payment.getPaidAt());
 		assertEquals(List.of(new Sent(owner.getId(), NotificationType.RESERVATION_DEPOSIT_CONFIRMED,
 			"예약금 입금을 확인해 주세요", "김민지 12월 13일(일)")), notificationsOf(reservation.getId()));
+	}
+
+	// 초기 입점샵은 수수료 없이 예약금 20,000원을 그대로 송금한 것으로 기록하는지 확인한다.
+	@Test
+	void confirmsDepositWithoutFeeForEarlyPartner() {
+		markEarlyPartner(shop);
+		Reservation reservation = reservation(shop, designer, ReservationStatus.DEPOSIT_PENDING, STARTS_AT);
+		payment(reservation, NOW.plusHours(1));
+
+		service.confirmDeposit(reservation.getId());
+
+		assertEquals(0, reloadPayment(reservation).getFeePrice());
+		assertEquals(20_000, reloadPayment(reservation).getPaymentPrice());
 	}
 
 	// 입금 대기가 아닌 예약은 입금을 확인할 수 없는지 확인한다.
@@ -146,6 +163,7 @@ class ReservationDepositPersistenceTest {
 		assertRefused(reservation, ReservationStatus.DEPOSIT_PENDING, ReservationErrorCode.DEPOSIT_EXPIRED,
 			() -> service.confirmDeposit(reservation.getId()));
 		assertNull(reloadPayment(reservation).getDepositVerifiedAt());
+		assertNull(reloadPayment(reservation).getPaidAt());
 	}
 
 	// 없는 예약은 찾을 수 없다고 응답하는지 확인한다.

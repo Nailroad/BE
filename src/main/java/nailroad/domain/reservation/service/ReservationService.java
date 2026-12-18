@@ -153,7 +153,7 @@ public class ReservationService {
 	}
 
 	/**
-	 * 관리자가 고객의 예약금 입금을 확인하고 사장님께 송금했다. 예약은 송금 완료가 된다.
+	 * 관리자가 고객의 예약금 입금을 확인하고 사장님께 송금했다. 예약은 송금 완료가 되고, 수수료와 정산액을 함께 기록한다.
 	 * 입금 기한이 지났으면 자동 취소 전이라도 확인할 수 없다.
 	 */
 	@Transactional
@@ -166,7 +166,7 @@ public class ReservationService {
 		if (!now.isBefore(payment.getDepositDueAt())) {
 			throw new CustomException(ReservationErrorCode.DEPOSIT_EXPIRED);
 		}
-		payment.verifyDeposit(now);
+		payment.verifyDeposit(shopOf(reservation).payoutFee(), now);
 		reservation.confirmDeposit();
 		notifyOwner(reservation, NotificationType.RESERVATION_DEPOSIT_CONFIRMED, "예약금 입금을 확인해 주세요");
 	}

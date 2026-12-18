@@ -57,8 +57,11 @@ public class ReservationPayment {
 		this.depositDueAt = depositDueAt;
 	}
 
-	/** 관리자가 고객의 입금을 확인한 시각을 남긴다. */
-	public void verifyDeposit(LocalDateTime verifiedAt) {
+	/** 관리자가 고객의 입금을 확인하고 사장님께 송금한 기록을 남긴다. 정산액은 예약금에서 수수료를 뺀 금액이다. */
+	public void verifyDeposit(int feePrice, LocalDateTime verifiedAt) {
 		this.depositVerifiedAt = verifiedAt;
+		this.feePrice = feePrice;
+		this.paymentPrice = depositPrice - feePrice;
+		this.paidAt = verifiedAt;
 	}
 }

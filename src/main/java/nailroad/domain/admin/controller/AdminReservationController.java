@@ -35,7 +35,8 @@ public class AdminReservationController {
 
 	@PatchMapping("/{reservationId}/deposit-confirm")
 	@Operation(summary = "예약금 입금 확인", description = """
-		고객의 예약금 입금을 확인하고 사장님께 송금한 것으로 처리합니다. 예약은 송금 완료(DEPOSIT_CONFIRMED)가 됩니다.
+		고객의 예약금 입금을 확인하고, 사장님께 정산액(예약금에서 수수료를 뺀 금액)을 송금한 뒤 호출합니다.
+		예약은 송금 완료(DEPOSIT_CONFIRMED)가 되고 수수료(초기 입점샵 0원, 그 외 100원), 정산액, 송금 시각이 기록됩니다.
 		입금 대기가 아니거나 입금 기한이 지난 예약은 확인할 수 없습니다.
 		""")
 	public ApiResponse<Void> confirmDeposit(@PathVariable Long reservationId) {
