@@ -5,6 +5,7 @@ import java.util.List;
 import java.util.UUID;
 import nailroad.domain.admin.dto.AdminEventQueryResponse.Item;
 import nailroad.domain.admin.dto.AdminEventQueryResponse.ListResponse;
+import nailroad.domain.admin.dto.EventSaveRequest;
 import nailroad.domain.event.entity.Event;
 import nailroad.domain.event.repository.EventRepository;
 import nailroad.domain.image.service.CloudFrontImageUrlService;
@@ -55,6 +56,16 @@ class AdminEventPersistenceTest {
 	@AfterEach
 	void cleanUp() {
 		events.deleteAll();
+	}
+
+	// 배너를 등록하면 앞뒤 공백을 뺀 제목과 내용, 이미지 URL까지 목록에 보이는지 확인한다.
+	@Test
+	void createsEvent() {
+		Long eventId = service.create(new EventSaveRequest(" 오픈 이벤트 ", " 첫 예약 혜택 ", IMAGE_KEY, START, END, 1, true))
+			.eventId();
+
+		assertEquals(new ListResponse(1, List.of(new Item(eventId, "오픈 이벤트", "첫 예약 혜택", IMAGE_KEY,
+			CDN + "/" + IMAGE_KEY, START, END, 1, true))), service.getList(null));
 	}
 
 	// 목록은 노출 순서대로, 순서가 같으면 최근 등록순으로 보여주고, 공개 여부로 거를 수 있는지 확인한다.

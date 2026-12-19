@@ -3,13 +3,20 @@ package nailroad.domain.admin.controller;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import nailroad.domain.admin.dto.AdminEventQueryResponse.ListResponse;
+import nailroad.domain.admin.dto.EventCreateResponse;
+import nailroad.domain.admin.dto.EventSaveRequest;
 import nailroad.domain.admin.service.AdminEventService;
 import nailroad.global.response.ApiResponse;
+import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
@@ -30,5 +37,13 @@ public class AdminEventController {
 		@RequestParam(required = false) Boolean visible
 	) {
 		return ApiResponse.onSuccess("배너 목록을 조회했습니다.", adminEventService.getList(visible));
+	}
+
+	@PostMapping
+	@ResponseStatus(HttpStatus.CREATED)
+	@Operation(summary = "홈 배너 등록",
+		description = "이미지는 이미지 업로드 URL 발급 API(purpose=EVENT)로 먼저 올리고, 받은 imageKey를 보냅니다.")
+	public ApiResponse<EventCreateResponse> create(@Valid @RequestBody EventSaveRequest request) {
+		return ApiResponse.onCreated(adminEventService.create(request));
 	}
 }

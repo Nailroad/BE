@@ -4,13 +4,15 @@ import java.util.List;
 import lombok.RequiredArgsConstructor;
 import nailroad.domain.admin.dto.AdminEventQueryResponse.Item;
 import nailroad.domain.admin.dto.AdminEventQueryResponse.ListResponse;
+import nailroad.domain.admin.dto.EventCreateResponse;
+import nailroad.domain.admin.dto.EventSaveRequest;
 import nailroad.domain.event.entity.Event;
 import nailroad.domain.event.repository.EventRepository;
 import nailroad.domain.image.service.CloudFrontImageUrlService;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-/** 관리자가 홈 상단 배너를 조회한다. */
+/** 관리자가 홈 상단 배너를 조회하고 등록한다. */
 @Service
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
@@ -30,5 +32,19 @@ public class AdminEventService {
 				event.getDisplayOrder(), event.getVisible()))
 			.toList();
 		return new ListResponse(items.size(), items);
+	}
+
+	@Transactional
+	public EventCreateResponse create(EventSaveRequest request) {
+		Event event = eventRepository.save(Event.builder()
+			.title(request.title().strip())
+			.content(request.content().strip())
+			.eventImageUrl(request.imageKey())
+			.startDate(request.startDate())
+			.endDate(request.endDate())
+			.displayOrder(request.displayOrder())
+			.visible(request.visible())
+			.build());
+		return new EventCreateResponse(event.getId());
 	}
 }

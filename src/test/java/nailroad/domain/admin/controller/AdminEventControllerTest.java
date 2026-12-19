@@ -4,21 +4,34 @@ import java.time.LocalDate;
 import java.util.List;
 import nailroad.domain.admin.dto.AdminEventQueryResponse.Item;
 import nailroad.domain.admin.dto.AdminEventQueryResponse.ListResponse;
+import nailroad.domain.admin.dto.EventCreateResponse;
+import nailroad.domain.admin.dto.EventSaveRequest;
 import nailroad.domain.admin.service.AdminEventService;
 import nailroad.global.handler.GlobalExceptionHandler;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 class AdminEventControllerTest {
 
 	private static final String IMAGE_KEY = "events/0b7a1f4e-3c52-4d8a-9f0e-6a1b2c3d4e5f.jpg";
+	private static final String BODY = """
+		{"title": "오픈 이벤트", "content": "첫 예약 혜택", "imageKey": "%s",
+		 "startDate": "2026-12-20", "endDate": "2026-12-20", "displayOrder": 0, "visible": true}
+		""".formatted(IMAGE_KEY);
+	private static final EventSaveRequest REQUEST = new EventSaveRequest("오픈 이벤트", "첫 예약 혜택", IMAGE_KEY,
+		LocalDate.of(2026, 12, 20), LocalDate.of(2026, 12, 20), 0, true);
 
 	private final AdminEventService adminEventService = mock(AdminEventService.class);
 	private final MockMvc mockMvc = MockMvcBuilders.standaloneSetup(new AdminEventController(adminEventService))
@@ -49,5 +62,36 @@ class AdminEventControllerTest {
 		mockMvc.perform(get("/api/v1/admin/events"))
 			.andExpect(status().isOk())
 			.andExpect(jsonPath("$.result.totalCount").value(0));
+	}
+
+	// POST /api/v1/admin/events가 배너를 등록하고 ID를 응답하는지 확인한다. 하루만 노출할 수도 있다.
+	@Test
+	void creates() throws Exception {
+		when(adminEventService.create(REQUEST)).thenReturn(new EventCreateResponse(3L));
+
+		mockMvc.perform(post("/api/v1/admin/events").contentType(MediaType.APPLICATION_JSON).content(BODY))
+			.andExpect(status().isCreated())
+			.andExpect(jsonPath("$.result.eventId").value(3));
+	}
+
+	// 빈 값, 다른 용도의 이미지 키, 시작일보다 빠른 종료일, 음수 순서는 등록하지 않는지 확인한다.
+	@ParameterizedTest
+	@CsvSource(delimiter = '|', value = {
+		"\"title\": \"오픈 이벤트\" | \"title\": \" \"",
+		"\"content\": \"첫 예약 혜택\" | \"content\": \"\"",
+		"\"events/ | \"designs/",
+		"\"endDate\": \"2026-12-20\" | \"endDate\": \"2026-12-19\"",
+		"\"startDate\": \"2026-12-20\" | \"startDate\": null",
+		"\"displayOrder\": 0 | \"displayOrder\": -1",
+		"\"visible\": true | \"visible\": null"
+	})
+	void refusesInvalidInput(String valid, String invalid) throws Exception {
+		String body = BODY.replace(valid, invalid);
+
+		mockMvc.perform(post("/api/v1/admin/events").contentType(MediaType.APPLICATION_JSON).content(body))
+			.andExpect(status().isBadRequest())
+			.andExpect(jsonPath("$.code").value("VALIDATION400"));
+
+		verifyNoInteractions(adminEventService);
 	}
 }
