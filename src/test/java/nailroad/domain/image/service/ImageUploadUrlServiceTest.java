@@ -103,7 +103,9 @@ class ImageUploadUrlServiceTest {
             "DESIGN, image/jpeg, designs, jpg, 3024",
             "DESIGN, image/webp, designs, webp, 1024",
             "SHOP, image/heic, shops/17, heic, 1234",
-            "DESIGNER, image/heif, designers, heif, 5242880"
+            "DESIGNER, image/heif, designers, heif, 5242880",
+            "EVENT, image/png, events, png, 1024",
+            "MAGAZINE, image/webp, magazines, webp, 1024"
     })
     void signsUrlWithExpectedKeyContentTypeAndSize(
             ImagePurpose purpose, String contentType, String prefix, String extension, long sizeBytes

@@ -104,6 +104,18 @@ class SecurityConfigAuthorizationTest {
 			.andExpect(status().isForbidden());
 	}
 
+	// 이미지 업로드 URL은 회원과 관리자가 함께 쓰고, 로그인하지 않았거나 가입을 마치지 않은 회원은 쓸 수 없는지 확인한다.
+	@Test
+	void opensImageUploadToMembersAndAdmin() throws Exception {
+		mockMvc.perform(post("/api/v1/images/presigned-url").header(ROLES_HEADER, "ROLE_ADMIN"))
+			.andExpect(status().isOk());
+		mockMvc.perform(post("/api/v1/images/presigned-url").header(ROLES_HEADER, "ROLE_USER,ROLE_CUSTOMER"))
+			.andExpect(status().isOk());
+		mockMvc.perform(post("/api/v1/images/presigned-url").header(ROLES_HEADER, "ROLE_ONBOARDING"))
+			.andExpect(status().isForbidden());
+		mockMvc.perform(post("/api/v1/images/presigned-url")).andExpect(status().is4xxClientError());
+	}
+
 	// 가입을 마치지 않은 회원도 내 정보, 온보딩, 탈퇴 경로는 계속 쓸 수 있는지 확인한다.
 	@Test
 	void keepsOnboardingPathsOpenToOnboardingMembers() throws Exception {
@@ -154,8 +166,8 @@ class SecurityConfigAuthorizationTest {
 			return "ok";
 		}
 
-		@PostMapping("/api/v1/admin/auth/login")
-		String login() {
+		@PostMapping({"/api/v1/admin/auth/login", "/api/v1/images/presigned-url"})
+		String post() {
 			return "ok";
 		}
 
