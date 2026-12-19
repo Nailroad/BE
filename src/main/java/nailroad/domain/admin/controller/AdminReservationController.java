@@ -2,15 +2,18 @@ package nailroad.domain.admin.controller;
 
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.Valid;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
 import nailroad.domain.admin.dto.AdminReservationQueryResponse.DepositItem;
+import nailroad.domain.admin.dto.ReservationCancelRequest;
 import nailroad.domain.admin.service.AdminReservationService;
 import nailroad.domain.reservation.service.ReservationService;
 import nailroad.global.response.ApiResponse;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -43,5 +46,18 @@ public class AdminReservationController {
 	public ApiResponse<Void> confirmDeposit(@PathVariable Long reservationId) {
 		reservationService.confirmDeposit(reservationId);
 		return ApiResponse.onSuccess("예약금 입금을 확인했습니다.");
+	}
+
+	@PatchMapping("/{reservationId}/cancel")
+	@Operation(summary = "예약 취소", description = """
+		예약 대기, 입금 대기, 송금 완료, 예약 확정 상태에서 시술 시작 시각 전까지 취소할 수 있습니다. 아니면 409를 반환합니다.
+		취소 사유는 선택(최대 100자)이며, 요청 본문 없이 보내도 됩니다. 고객과 사장님 모두에게 취소 알림이 갑니다.
+		""")
+	public ApiResponse<Void> cancel(
+		@PathVariable Long reservationId,
+		@Valid @RequestBody(required = false) ReservationCancelRequest request
+	) {
+		reservationService.cancelByAdmin(reservationId, request == null ? null : request.reason());
+		return ApiResponse.onSuccess("예약을 취소했습니다.");
 	}
 }

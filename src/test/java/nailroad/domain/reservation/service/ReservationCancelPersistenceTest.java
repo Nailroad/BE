@@ -42,6 +42,8 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.function.Executable;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.NullSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.autoconfigure.EnableAutoConfiguration;
 import org.springframework.boot.persistence.autoconfigure.EntityScan;
@@ -62,7 +64,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/** 고객의 예약 취소와 환불 대상 여부를 확인한다. */
+/** 고객의 예약 취소와 환불 대상 여부, 관리자의 예약 취소를 확인한다. */
 @SpringJUnitConfig(ReservationCancelPersistenceTest.PersistenceConfig.class)
 @DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
 @TestPropertySource(properties = {
@@ -196,6 +198,55 @@ class ReservationCancelPersistenceTest {
 			() -> service.cancel(other.getId(), reservation.getId()));
 		CustomException exception = assertThrows(CustomException.class,
 			() -> service.cancel(customer.getId(), reservation.getId() + 1000));
+		assertEquals(ReservationErrorCode.RESERVATION_NOT_FOUND, exception.getErrorCode());
+	}
+
+	// 관리자가 취소하면 취소한 주체와 시각, 앞뒤 공백을 뺀 사유가 저장되는지 확인한다.
+	// 고객과 사장님 모두에게 취소 알림을 보낸다.
+	@ParameterizedTest
+	@EnumSource(value = ReservationStatus.class,
+		names = {"REQUESTED", "DEPOSIT_PENDING", "DEPOSIT_CONFIRMED", "CONFIRMED"})
+	void adminCancelsReservation(ReservationStatus status) {
+		Reservation reservation = reservation(customer, status, NOW.plusMinutes(1));
+
+		service.cancelByAdmin(reservation.getId(), " 샵 사정으로 시술이 어렵습니다. ");
+
+		Reservation cancelled = reload(reservation);
+		assertEquals(ReservationStatus.CANCELLED, cancelled.getStatus());
+		assertEquals(CancelledBy.ADMIN, cancelled.getCancelledBy());
+		assertEquals(NOW, cancelled.getCancelledAt());
+		assertEquals("샵 사정으로 시술이 어렵습니다.", cancelled.getCancelReason());
+		assertEquals(List.of(
+			new Sent(customer.getId(), NotificationType.RESERVATION_CANCELLED, "예약이 취소되었어요", "손샘물 12월 12일(토)"),
+			new Sent(owner.getId(), NotificationType.RESERVATION_CANCELLED, "예약이 취소되었어요", "김민지 12월 12일(토)")),
+			notificationsOf(reservation));
+	}
+
+	// 관리자의 취소 사유는 선택이라, 없거나 비어 있으면 저장하지 않는지 확인한다.
+	@ParameterizedTest
+	@NullSource
+	@ValueSource(strings = " ")
+	void adminCancelsWithoutReason(String reason) {
+		Reservation reservation = reservation(customer, ReservationStatus.CONFIRMED, REFUNDABLE_STARTS_AT);
+
+		service.cancelByAdmin(reservation.getId(), reason);
+
+		assertEquals(ReservationStatus.CANCELLED, reload(reservation).getStatus());
+		assertNull(reload(reservation).getCancelReason());
+	}
+
+	// 관리자도 시술이 시작됐거나 이미 끝난 예약, 없는 예약은 취소할 수 없는지 확인한다.
+	@Test
+	void refusesAdminCancel() {
+		Reservation started = reservation(customer, ReservationStatus.CONFIRMED, NOW);
+		Reservation completed = reservation(customer, ReservationStatus.COMPLETED, REFUNDABLE_STARTS_AT);
+
+		assertRefused(started, ReservationStatus.CONFIRMED, ReservationErrorCode.CANCEL_EXPIRED,
+			() -> service.cancelByAdmin(started.getId(), null));
+		assertRefused(completed, ReservationStatus.COMPLETED, ReservationErrorCode.INVALID_STATUS,
+			() -> service.cancelByAdmin(completed.getId(), null));
+		CustomException exception = assertThrows(CustomException.class,
+			() -> service.cancelByAdmin(completed.getId() + 1000, null));
 		assertEquals(ReservationErrorCode.RESERVATION_NOT_FOUND, exception.getErrorCode());
 	}
 

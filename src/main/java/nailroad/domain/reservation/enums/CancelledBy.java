@@ -4,5 +4,6 @@ package nailroad.domain.reservation.enums;
 public enum CancelledBy {
 	CUSTOMER,
 	OWNER,
+	ADMIN,
 	SYSTEM
 }

@@ -9,11 +9,15 @@ import nailroad.domain.reservation.service.ReservationService;
 import nailroad.global.exception.CustomException;
 import nailroad.global.handler.GlobalExceptionHandler;
 import org.junit.jupiter.api.Test;
+import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -73,5 +77,38 @@ class AdminReservationControllerTest {
 		mockMvc.perform(patch("/api/v1/admin/reservations/11/deposit-confirm"))
 			.andExpect(status().isConflict())
 			.andExpect(jsonPath("$.code").value("RESERVATION_DEPOSIT_EXPIRED409"));
+	}
+
+	// PATCH /api/v1/admin/reservations/{reservationId}/cancel이 취소 사유와 함께 예약을 취소하는지 확인한다.
+	@Test
+	void cancelsWithReason() throws Exception {
+		mockMvc.perform(patch("/api/v1/admin/reservations/11/cancel")
+				.contentType(MediaType.APPLICATION_JSON)
+				.content("{\"reason\": \"샵 사정으로 시술이 어렵습니다.\"}"))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.message").value("예약을 취소했습니다."));
+
+		verify(reservationService).cancelByAdmin(11L, "샵 사정으로 시술이 어렵습니다.");
+	}
+
+	// 취소 사유는 선택이라 요청 본문 없이도 취소되는지 확인한다.
+	@Test
+	void cancelsWithoutBody() throws Exception {
+		mockMvc.perform(patch("/api/v1/admin/reservations/11/cancel"))
+			.andExpect(status().isOk());
+
+		verify(reservationService).cancelByAdmin(11L, null);
+	}
+
+	// 취소 사유가 100자를 넘으면 취소하지 않고 잘못된 요청으로 응답하는지 확인한다.
+	@Test
+	void refusesTooLongCancelReason() throws Exception {
+		mockMvc.perform(patch("/api/v1/admin/reservations/11/cancel")
+				.contentType(MediaType.APPLICATION_JSON)
+				.content("{\"reason\": \"" + "가".repeat(101) + "\"}"))
+			.andExpect(status().isBadRequest())
+			.andExpect(jsonPath("$.code").value("VALIDATION400"));
+
+		verify(reservationService, never()).cancelByAdmin(anyLong(), any());
 	}
 }

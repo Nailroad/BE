@@ -50,7 +50,7 @@ public class ReservationService {
 	static final Duration DECISION_VALID_DURATION = Duration.ofHours(24);
 	/** 사장님이 승인한 뒤 고객의 예약금 입금이 확인되어야 하는 기간 */
 	static final Duration DEPOSIT_VALID_DURATION = Duration.ofHours(2);
-	/** 고객이 취소할 수 있는 예약 상태 */
+	/** 고객이나 관리자가 취소할 수 있는 예약 상태 */
 	private static final Set<ReservationStatus> CANCELLABLE_STATUSES = Set.of(ReservationStatus.REQUESTED,
 		ReservationStatus.DEPOSIT_PENDING, ReservationStatus.DEPOSIT_CONFIRMED, ReservationStatus.CONFIRMED);
 	/** 운영팀이 입금을 확인한 예약 상태. 이때부터 환불 기한이 적용된다. */
@@ -205,6 +205,18 @@ public class ReservationService {
 		reservation.cancel(ReservationStatus.CANCELLED, CancelledBy.CUSTOMER, null, now);
 		notifyOwner(reservation, NotificationType.RESERVATION_CANCELLED, "예약이 취소되었어요");
 		return new ReservationCancelResponse(reservation.getId(), refundable);
+	}
+
+	/** 관리자가 시술 시작 전까지 예약을 취소하고 고객과 사장님 모두에게 알린다. 사유는 선택이다. */
+	@Transactional
+	public void cancelByAdmin(Long reservationId, String reason) {
+		Reservation reservation = reservationRepository.findByIdForUpdate(reservationId)
+			.orElseThrow(() -> new CustomException(ReservationErrorCode.RESERVATION_NOT_FOUND));
+		LocalDateTime now = LocalDateTime.now(clock);
+		validateCancellable(reservation, now);
+		reservation.cancel(ReservationStatus.CANCELLED, CancelledBy.ADMIN,
+			StringUtils.hasText(reason) ? reason.strip() : null, now);
+		notifyCancelled(reservation);
 	}
 
 	/**
