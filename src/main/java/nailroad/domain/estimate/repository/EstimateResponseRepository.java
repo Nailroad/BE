@@ -77,6 +77,15 @@ public interface EstimateResponseRepository extends JpaRepository<EstimateRespon
 		""")
 	List<EstimateResponse> findAllWithShopByEstimateId(@Param("estimateId") Long estimateId);
 
+	/** 견적들이 받은 샵별 응답을 샵과 함께 한 번에 가져온다(고객 견적 목록). 견적마다 따로 조회하지 않게 한다. */
+	@Query("""
+		select response from EstimateResponse response
+		join fetch response.shop
+		where response.estimate.id in :estimateIds
+		order by response.id
+		""")
+	List<EstimateResponse> findAllWithShopByEstimateIds(@Param("estimateIds") Collection<Long> estimateIds);
+
 	/** 이 샵이 받은 견적 응답 하나를 견적·고객과 함께 가져온다. 다른 샵의 응답이면 비어 있다. */
 	@Query("""
 		select response from EstimateResponse response
