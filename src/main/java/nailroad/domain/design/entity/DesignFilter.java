@@ -19,7 +19,7 @@ import lombok.NoArgsConstructor;
 import nailroad.domain.design.enums.FilterSource;
 import nailroad.global.common.BaseCreatedEntity;
 
-/** 디자인에 붙은 필터 항목. 누가 붙였는지 남겨, 사장님이 고친 결과를 AI 분류의 반례로 쓴다. */
+/** 디자인에 붙은 필터 항목. 누가 붙였는지 남겨, 관리자가 AI 검수에서 고친 결과를 AI 분류의 반례로 쓴다. */
 @Getter
 @Entity
 @Table(
