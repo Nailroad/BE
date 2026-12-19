@@ -26,6 +26,8 @@ public record CustomerEstimateListResponse(
 		@Schema(description = "여러 샵 요청에서 고객이 고른 위치", example = "서대문구") String location,
 		@Schema(description = "여러 샵 요청의 검색 반경(km). 지정샵 요청이면 null", example = "5") Integer radiusKm,
 		@Schema(description = "지정샵 요청이면 요청한 샵 이름. 여러 샵 요청이면 null", example = "손샘물") String shopName,
+		@Schema(description = "견적 요청을 받은 샵 수", example = "5") int requestedShopCount,
+		@Schema(description = "견적서를 보낸 샵 수. 고객이 고르지 않아 만료된 견적서도 셉니다.", example = "3") int proposalCount,
 		@Schema(description = "고객이 고른 희망 날짜 (중복 없이 오름차순)") List<LocalDate> preferredDates,
 		@Schema(description = "견적 요청 시각") LocalDateTime requestedAt
 	) {

@@ -54,6 +54,8 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.SliceImpl;
 import org.springframework.test.util.ReflectionTestUtils;
+import org.springframework.transaction.annotation.Isolation;
+import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.json.JsonMapper;
 
 class CustomerEstimateQueryServiceTest {
@@ -220,15 +222,23 @@ class CustomerEstimateQueryServiceTest {
 		assertEquals(EstimateErrorCode.NOT_FOUND, exception.getErrorCode());
 	}
 
-	// 목록 항목에 견적 상태, 위치·반경, 중복 없는 희망 날짜, 이미지 URL을 담고, 다음 페이지 cursor를 주는지 확인합니다.
+	// 목록 항목에 견적 상태, 위치·반경, 응답 수(만료된 견적서 포함), 중복 없는 희망 날짜, 이미지 URL을 담고,
+	// 다음 페이지 cursor를 주는지 확인합니다.
 	@Test
 	void listsMyEstimatesWithStatusLocationAndDates() {
 		Estimate region = estimate(101L, EstimateRequestType.REGION, "서대문구", 5);
 		EstimateResponse proposed = EstimateResponse.builder().estimate(region).shop(shop(21L, "네일로드"))
 			.status(EstimateResponseStatus.PENDING).expiresAt(NOW.plusHours(20)).build();
 		proposed.propose(68000, 90, null, NOW.minusHours(1));
+		EstimateResponse expiredProposal = EstimateResponse.builder().estimate(region).shop(shop(22L, "손끝"))
+			.status(EstimateResponseStatus.PENDING).expiresAt(NOW.plusHours(20)).build();
+		expiredProposal.propose(70000, 90, null, NOW.minusDays(2));
+		EstimateResponse declined = EstimateResponse.builder().estimate(region).shop(shop(23L, "다른샵"))
+			.status(EstimateResponseStatus.PENDING).expiresAt(NOW.plusHours(20)).build();
+		declined.decline("어려워요", NOW.minusHours(2));
 		givenPage(CustomerEstimateFilter.ALL, true, region);
-		when(responseRepository.findAllWithShopByEstimateIds(List.of(101L))).thenReturn(List.of(proposed));
+		when(responseRepository.findAllWithShopByEstimateIds(List.of(101L)))
+			.thenReturn(List.of(proposed, expiredProposal, declined));
 
 		CustomerEstimateListResponse response = service.getMyEstimates(CUSTOMER_ID, null, null, null);
 
@@ -239,6 +249,8 @@ class CustomerEstimateQueryServiceTest {
 		assertEquals("서대문구", item.location());
 		assertEquals(5, item.radiusKm());
 		assertNull(item.shopName());
+		assertEquals(3, item.requestedShopCount());
+		assertEquals(2, item.proposalCount());
 		assertEquals(List.of(THU, THU.plusDays(1)), item.preferredDates());
 		assertEquals(20, response.size());
 		assertTrue(response.hasNext());
@@ -350,5 +362,15 @@ class CustomerEstimateQueryServiceTest {
 			.startsAt(startsAt).endsAt(endsAt).timeType(SlotTimeType.RANGE).build();
 		ReflectionTestUtils.setField(schedule, "id", id);
 		return schedule;
+	}
+
+	// 목록 조회의 세 쿼리(견적·응답·예약)가 같은 시점의 데이터를 보도록 REPEATABLE_READ로 묶였는지 확인합니다.
+	@Test
+	void readsTheListInOneSnapshot() throws NoSuchMethodException {
+		Transactional transactional = CustomerEstimateQueryService.class.getMethod("getMyEstimates", Long.class,
+			CustomerEstimateFilter.class, Long.class, Integer.class).getAnnotation(Transactional.class);
+
+		assertEquals(Isolation.REPEATABLE_READ, transactional.isolation());
+		assertTrue(transactional.readOnly());
 	}
 }
