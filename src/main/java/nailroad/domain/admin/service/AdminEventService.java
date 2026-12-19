@@ -4,8 +4,9 @@ import java.util.List;
 import lombok.RequiredArgsConstructor;
 import nailroad.domain.admin.dto.AdminEventQueryResponse.Item;
 import nailroad.domain.admin.dto.AdminEventQueryResponse.ListResponse;
+import nailroad.domain.admin.dto.EventCreateRequest;
 import nailroad.domain.admin.dto.EventCreateResponse;
-import nailroad.domain.admin.dto.EventSaveRequest;
+import nailroad.domain.admin.dto.EventUpdateRequest;
 import nailroad.domain.event.code.EventErrorCode;
 import nailroad.domain.event.entity.Event;
 import nailroad.domain.event.repository.EventRepository;
@@ -29,7 +30,7 @@ public class AdminEventService {
 			? eventRepository.findAllByOrderByDisplayOrderAscIdDesc()
 			: eventRepository.findAllByVisibleOrderByDisplayOrderAscIdDesc(visible);
 		List<Item> items = events.stream()
-			.map(event -> new Item(event.getId(), event.getTitle(), event.getContent(), event.getEventImageUrl(),
+			.map(event -> new Item(event.getId(), event.getTitle(), event.getContent(),
 				imageUrlService.readUrl(event.getEventImageUrl()), event.getStartDate(), event.getEndDate(),
 				event.getDisplayOrder(), event.getVisible()))
 			.toList();
@@ -37,28 +38,38 @@ public class AdminEventService {
 	}
 
 	@Transactional
-	public EventCreateResponse create(EventSaveRequest request) {
-		Event event = eventRepository.save(Event.builder()
-			.title(request.title().strip())
-			.content(request.content().strip())
+	public EventCreateResponse create(EventCreateRequest request) {
+		Event event = Event.builder()
+			.title(request.title())
+			.content(request.content())
 			.eventImageUrl(request.imageKey())
 			.startDate(request.startDate())
 			.endDate(request.endDate())
 			.displayOrder(request.displayOrder())
 			.visible(request.visible())
-			.build());
-		return new EventCreateResponse(event.getId());
+			.build();
+		validatePeriod(event);
+		return new EventCreateResponse(eventRepository.save(event).getId());
 	}
 
+	/** 보낸 항목만 바꾼다. 노출 기간은 기존 값과 합친 뒤에 확인한다. */
 	@Transactional
-	public void update(Long eventId, EventSaveRequest request) {
-		find(eventId).update(request.title().strip(), request.content().strip(), request.imageKey(),
-			request.startDate(), request.endDate(), request.displayOrder(), request.visible());
+	public void update(Long eventId, EventUpdateRequest request) {
+		Event event = find(eventId);
+		event.update(request.title(), request.content(), request.imageKey(), request.startDate(), request.endDate(),
+			request.displayOrder(), request.visible());
+		validatePeriod(event);
 	}
 
 	@Transactional
 	public void delete(Long eventId) {
 		eventRepository.delete(find(eventId));
+	}
+
+	private void validatePeriod(Event event) {
+		if (event.getEndDate().isBefore(event.getStartDate())) {
+			throw new CustomException(EventErrorCode.INVALID_PERIOD);
+		}
 	}
 
 	private Event find(Long eventId) {

@@ -21,7 +21,6 @@ public final class AdminEventQueryResponse {
 		Long eventId,
 		String title,
 		String content,
-		@Schema(description = "이미지 키. 이미지를 바꾸지 않고 수정할 때 그대로 보냅니다.") String imageKey,
 		@Schema(description = "이미지 조회 URL") String imageUrl,
 		@Schema(description = "노출 시작일") LocalDate startDate,
 		@Schema(description = "노출 종료일") LocalDate endDate,

@@ -66,14 +66,29 @@ public class Event {
 		update(title, content, eventImageUrl, startDate, endDate, displayOrder, visible);
 	}
 
+	/** 보낸 항목만 바꾸고, null인 항목은 기존 값을 유지한다. */
 	public void update(String title, String content, String eventImageUrl, LocalDate startDate, LocalDate endDate,
 		Integer displayOrder, Boolean visible) {
-		this.title = title;
-		this.content = content;
-		this.eventImageUrl = eventImageUrl;
-		this.startDate = startDate;
-		this.endDate = endDate;
-		this.displayOrder = displayOrder;
-		this.visible = visible;
+		if (title != null) {
+			this.title = title.strip();
+		}
+		if (content != null) {
+			this.content = content.strip();
+		}
+		if (eventImageUrl != null) {
+			this.eventImageUrl = eventImageUrl;
+		}
+		if (startDate != null) {
+			this.startDate = startDate;
+		}
+		if (endDate != null) {
+			this.endDate = endDate;
+		}
+		if (displayOrder != null) {
+			this.displayOrder = displayOrder;
+		}
+		if (visible != null) {
+			this.visible = visible;
+		}
 	}
 }

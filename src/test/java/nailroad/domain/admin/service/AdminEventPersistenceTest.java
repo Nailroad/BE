@@ -5,7 +5,8 @@ import java.util.List;
 import java.util.UUID;
 import nailroad.domain.admin.dto.AdminEventQueryResponse.Item;
 import nailroad.domain.admin.dto.AdminEventQueryResponse.ListResponse;
-import nailroad.domain.admin.dto.EventSaveRequest;
+import nailroad.domain.admin.dto.EventCreateRequest;
+import nailroad.domain.admin.dto.EventUpdateRequest;
 import nailroad.domain.event.code.EventErrorCode;
 import nailroad.domain.event.entity.Event;
 import nailroad.domain.event.repository.EventRepository;
@@ -64,10 +65,10 @@ class AdminEventPersistenceTest {
 	// 배너를 등록하면 앞뒤 공백을 뺀 제목과 내용, 이미지 URL까지 목록에 보이는지 확인한다.
 	@Test
 	void createsEvent() {
-		Long eventId = service.create(new EventSaveRequest(" 오픈 이벤트 ", " 첫 예약 혜택 ", IMAGE_KEY, START, END, 1, true))
+		Long eventId = service.create(new EventCreateRequest(" 오픈 이벤트 ", " 첫 예약 혜택 ", IMAGE_KEY, START, END, 1, true))
 			.eventId();
 
-		assertEquals(new ListResponse(1, List.of(new Item(eventId, "오픈 이벤트", "첫 예약 혜택", IMAGE_KEY,
+		assertEquals(new ListResponse(1, List.of(new Item(eventId, "오픈 이벤트", "첫 예약 혜택",
 			CDN + "/" + IMAGE_KEY, START, END, 1, true))), service.getList(null));
 	}
 
@@ -84,19 +85,46 @@ class AdminEventPersistenceTest {
 		assertEquals(2, service.getList(true).totalCount());
 	}
 
-	// 배너를 수정하면 모든 항목이 새 값으로 바뀌고, 다른 배너는 그대로인지 확인한다.
+	// 모든 항목을 보내 수정하면 새 값으로 바뀌고, 다른 배너는 그대로인지 확인한다.
 	@Test
 	void updatesEvent() {
 		Long eventId = save(1, true);
 		Long other = save(5, true);
 		String newImageKey = "events/11111111-3c52-4d8a-9f0e-6a1b2c3d4e5f.png";
 
-		service.update(eventId, new EventSaveRequest("새 제목", "새 내용", newImageKey, START.plusDays(1), END.plusDays(1), 9,
-			false));
+		service.update(eventId, new EventUpdateRequest(" 새 제목 ", " 새 내용 ", newImageKey, START.plusDays(1),
+			END.plusDays(1), 9, false));
 
-		assertEquals(List.of(new Item(eventId, "새 제목", "새 내용", newImageKey, CDN + "/" + newImageKey,
+		assertEquals(List.of(new Item(eventId, "새 제목", "새 내용", CDN + "/" + newImageKey,
 			START.plusDays(1), END.plusDays(1), 9, false)), service.getList(false).events());
 		assertEquals(List.of(other), ids(service.getList(true)));
+	}
+
+	// 일부 항목만 보내면 나머지는 기존 값을 유지하는지 확인한다. 종료일을 시작일과 같게 해 하루만 노출할 수도 있다.
+	@Test
+	void keepsUnsentFields() {
+		Long eventId = save(1, true);
+
+		service.update(eventId, new EventUpdateRequest("새 제목", null, null, null, null, null, null));
+		service.update(eventId, new EventUpdateRequest(null, null, null, null, START, null, null));
+
+		assertEquals(List.of(new Item(eventId, "새 제목", "첫 예약 혜택", CDN + "/" + IMAGE_KEY, START, START, 1, true)), service.getList(null).events());
+	}
+
+	// 종료일이 시작일보다 빠르면 등록하지 않고, 종료일만 보내 수정해도 기존 시작일과 비교해 막는지 확인한다.
+	@Test
+	void refusesReversedPeriod() {
+		Long eventId = save(1, true);
+		List<Item> before = service.getList(null).events();
+		EventCreateRequest create = new EventCreateRequest("새 제목", "새 내용", IMAGE_KEY, START, START.minusDays(1), 1,
+			true);
+		EventUpdateRequest update = new EventUpdateRequest(null, null, null, null, START.minusDays(1), null, null);
+
+		assertEquals(EventErrorCode.INVALID_PERIOD,
+			assertThrows(CustomException.class, () -> service.create(create)).getErrorCode());
+		assertEquals(EventErrorCode.INVALID_PERIOD,
+			assertThrows(CustomException.class, () -> service.update(eventId, update)).getErrorCode());
+		assertEquals(before, service.getList(null).events());
 	}
 
 	// 배너를 삭제하면 그 배너만 사라지는지 확인한다.
@@ -113,7 +141,7 @@ class AdminEventPersistenceTest {
 	// 없는 배너는 수정하거나 삭제할 수 없는지 확인한다.
 	@Test
 	void refusesUnknownEvent() {
-		EventSaveRequest request = new EventSaveRequest("새 제목", "새 내용", IMAGE_KEY, START, END, 1, true);
+		EventUpdateRequest request = new EventUpdateRequest("새 제목", null, null, null, null, null, null);
 
 		assertEquals(EventErrorCode.NOT_FOUND,
 			assertThrows(CustomException.class, () -> service.update(1_000L, request)).getErrorCode());
