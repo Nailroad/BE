@@ -1,0 +1,34 @@
+package nailroad.domain.admin.controller;
+
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.tags.Tag;
+import lombok.RequiredArgsConstructor;
+import nailroad.domain.admin.dto.AdminEventQueryResponse.ListResponse;
+import nailroad.domain.admin.service.AdminEventService;
+import nailroad.global.response.ApiResponse;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
+
+@RestController
+@RequiredArgsConstructor
+@RequestMapping("/api/v1/admin/events")
+@Tag(name = "Admin", description = "관리자 API (관리자 토큰으로만 사용할 수 있습니다)")
+public class AdminEventController {
+
+	private final AdminEventService adminEventService;
+
+	@GetMapping
+	@Operation(summary = "홈 배너 목록 조회", description = """
+		홈 상단 배너를 노출 순서대로 조회합니다. 순서가 같으면 최근에 등록한 배너가 먼저입니다.
+		페이지를 나누지 않으며, 노출 기간이 지난 배너도 함께 내려줍니다.
+		""")
+	public ApiResponse<ListResponse> getList(
+		@Parameter(description = "공개(true) 또는 숨김(false)만 조회합니다. 비우면 전체를 조회합니다.")
+		@RequestParam(required = false) Boolean visible
+	) {
+		return ApiResponse.onSuccess("배너 목록을 조회했습니다.", adminEventService.getList(visible));
+	}
+}

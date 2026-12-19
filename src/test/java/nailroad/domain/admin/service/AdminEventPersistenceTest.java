@@ -1,0 +1,94 @@
+package nailroad.domain.admin.service;
+
+import java.time.LocalDate;
+import java.util.List;
+import java.util.UUID;
+import nailroad.domain.admin.dto.AdminEventQueryResponse.Item;
+import nailroad.domain.admin.dto.AdminEventQueryResponse.ListResponse;
+import nailroad.domain.event.entity.Event;
+import nailroad.domain.event.repository.EventRepository;
+import nailroad.domain.image.service.CloudFrontImageUrlService;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.autoconfigure.EnableAutoConfiguration;
+import org.springframework.boot.persistence.autoconfigure.EntityScan;
+import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Import;
+import org.springframework.data.jpa.repository.config.EnableJpaRepositories;
+import org.springframework.test.annotation.DirtiesContext;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.context.TestPropertySource;
+import org.springframework.test.context.junit.jupiter.SpringJUnitConfig;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+
+@SpringJUnitConfig(AdminEventPersistenceTest.PersistenceConfig.class)
+@DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
+@TestPropertySource(properties = {
+	"spring.datasource.url=${DB_URL}",
+	"spring.datasource.username=${DB_USERNAME}",
+	"spring.datasource.password=${DB_PASSWORD}",
+	"spring.jpa.hibernate.ddl-auto=create-drop",
+	"spring.jpa.properties.jakarta.persistence.create-database-schemas=true"
+})
+class AdminEventPersistenceTest {
+
+	private static final String CDN = "https://cdn.nailroad.test";
+	private static final String IMAGE_KEY = "events/0b7a1f4e-3c52-4d8a-9f0e-6a1b2c3d4e5f.jpg";
+	private static final LocalDate START = LocalDate.of(2026, 12, 20);
+	private static final LocalDate END = LocalDate.of(2026, 12, 31);
+
+	@DynamicPropertySource
+	static void isolateTestSchema(DynamicPropertyRegistry registry) {
+		String schema = "admin_event_test_" + UUID.randomUUID().toString().replace("-", "");
+		registry.add("spring.jpa.properties.hibernate.default_schema", () -> schema);
+	}
+
+	@Autowired
+	private AdminEventService service;
+	@Autowired
+	private EventRepository events;
+
+	@AfterEach
+	void cleanUp() {
+		events.deleteAll();
+	}
+
+	// 목록은 노출 순서대로, 순서가 같으면 최근 등록순으로 보여주고, 공개 여부로 거를 수 있는지 확인한다.
+	@Test
+	void listsInDisplayOrderAndFiltersByVisibility() {
+		Long last = save(2, true);
+		Long olderFirst = save(1, false);
+		Long newerFirst = save(1, true);
+
+		assertEquals(List.of(newerFirst, olderFirst, last), ids(service.getList(null)));
+		assertEquals(List.of(newerFirst, last), ids(service.getList(true)));
+		assertEquals(List.of(olderFirst), ids(service.getList(false)));
+		assertEquals(2, service.getList(true).totalCount());
+	}
+
+	private Long save(int displayOrder, boolean visible) {
+		return events.save(Event.builder().title("오픈 이벤트").content("첫 예약 혜택").eventImageUrl(IMAGE_KEY)
+			.startDate(START).endDate(END).displayOrder(displayOrder).visible(visible).build()).getId();
+	}
+
+	private List<Long> ids(ListResponse response) {
+		return response.events().stream().map(Item::eventId).toList();
+	}
+
+	@TestConfiguration(proxyBeanMethods = false)
+	@EnableAutoConfiguration
+	@EntityScan(basePackageClasses = Event.class)
+	@EnableJpaRepositories(basePackageClasses = EventRepository.class)
+	@Import(AdminEventService.class)
+	static class PersistenceConfig {
+
+		@Bean
+		CloudFrontImageUrlService cloudFrontImageUrlService() {
+			return new CloudFrontImageUrlService(CDN);
+		}
+	}
+}
