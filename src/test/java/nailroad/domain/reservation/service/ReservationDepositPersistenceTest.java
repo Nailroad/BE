@@ -7,7 +7,7 @@ import java.time.ZoneId;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
-import nailroad.domain.admin.dto.AdminReservationQueryResponse.DepositPendingItem;
+import nailroad.domain.admin.dto.AdminReservationQueryResponse.DepositItem;
 import nailroad.domain.admin.service.AdminReservationService;
 import nailroad.domain.design.entity.Design;
 import nailroad.domain.estimate.entity.Estimate;
@@ -113,7 +113,7 @@ class ReservationDepositPersistenceTest {
 			.forEach(entity -> entityManager.createQuery("delete from " + entity).executeUpdate()));
 	}
 
-	// 입금을 확인하면 송금 완료가 되고, 입금 확인 시각이 저장되는지 확인한다.
+	// 입금을 확인하면 송금 완료가 되고, 입금 확인 시각과 함께 수수료 100원을 뺀 송금 기록이 저장되는지 확인한다.
 	@Test
 	void confirmsDeposit() {
 		Reservation reservation = reservation(shop, designer, ReservationStatus.DEPOSIT_PENDING, STARTS_AT);
@@ -122,9 +122,26 @@ class ReservationDepositPersistenceTest {
 		service.confirmDeposit(reservation.getId());
 
 		assertEquals(ReservationStatus.DEPOSIT_CONFIRMED, reload(reservation).getStatus());
-		assertEquals(NOW, reloadPayment(reservation).getDepositVerifiedAt());
+		ReservationPayment payment = reloadPayment(reservation);
+		assertEquals(NOW, payment.getDepositVerifiedAt());
+		assertEquals(100, payment.getFeePrice());
+		assertEquals(19_900, payment.getPaymentPrice());
+		assertEquals(NOW, payment.getPaidAt());
 		assertEquals(List.of(new Sent(owner.getId(), NotificationType.RESERVATION_DEPOSIT_CONFIRMED,
 			"예약금 입금을 확인해 주세요", "김민지 12월 13일(일)")), notificationsOf(reservation.getId()));
+	}
+
+	// 초기 입점샵은 수수료 없이 예약금 20,000원을 그대로 송금한 것으로 기록하는지 확인한다.
+	@Test
+	void confirmsDepositWithoutFeeForEarlyPartner() {
+		markEarlyPartner(shop);
+		Reservation reservation = reservation(shop, designer, ReservationStatus.DEPOSIT_PENDING, STARTS_AT);
+		payment(reservation, NOW.plusHours(1));
+
+		service.confirmDeposit(reservation.getId());
+
+		assertEquals(0, reloadPayment(reservation).getFeePrice());
+		assertEquals(20_000, reloadPayment(reservation).getPaymentPrice());
 	}
 
 	// 입금 대기가 아닌 예약은 입금을 확인할 수 없는지 확인한다.
@@ -146,6 +163,7 @@ class ReservationDepositPersistenceTest {
 		assertRefused(reservation, ReservationStatus.DEPOSIT_PENDING, ReservationErrorCode.DEPOSIT_EXPIRED,
 			() -> service.confirmDeposit(reservation.getId()));
 		assertNull(reloadPayment(reservation).getDepositVerifiedAt());
+		assertNull(reloadPayment(reservation).getPaidAt());
 	}
 
 	// 없는 예약은 찾을 수 없다고 응답하는지 확인한다.
@@ -156,9 +174,10 @@ class ReservationDepositPersistenceTest {
 		assertEquals(ReservationErrorCode.RESERVATION_NOT_FOUND, exception.getErrorCode());
 	}
 
-	// 입금 대기 목록은 입금 대기 예약만 입금 기한이 가까운 순으로, 입금 확인에 필요한 정보와 함께 보여주는지 확인한다.
+	// 예약금 목록은 입금 대기를 입금 기한이 가까운 순으로 먼저, 그 뒤에 확인 완료를 최근 송금순으로 보여주는지 확인한다.
+	// 입금 대기는 송금할 금액(수수료를 뺀 정산액)을, 확인 완료는 저장된 송금 기록을 보여준다.
 	@Test
-	void listsDepositPendingReservationsByDueTime() {
+	void listsPendingDepositsThenCompletedOnes() {
 		User otherOwner = user("다른 사장님", AccountType.SHOP_OWNER);
 		Shop otherShop = shop(otherOwner, "봄네일");
 		markEarlyPartner(otherShop);
@@ -168,14 +187,16 @@ class ReservationDepositPersistenceTest {
 		Reservation sooner = reservation(otherShop, otherDesigner, ReservationStatus.DEPOSIT_PENDING,
 			STARTS_AT.plusHours(3));
 		payment(sooner, NOW.plusMinutes(30));
-		Reservation confirmed = reservation(shop, designer, ReservationStatus.DEPOSIT_CONFIRMED, STARTS_AT);
-		payment(confirmed, NOW.plusMinutes(10));
+		Reservation olderPaid = completed(100, NOW.minusDays(2));
+		// 초기 입점샵이던 때 수수료 없이 송금했다면, 지금 수수료 기준과 달라도 기록된 금액을 보여준다.
+		Reservation newerPaid = completed(0, NOW.minusDays(1));
+		reservation(shop, designer, ReservationStatus.REQUESTED, STARTS_AT);
 
-		List<DepositPendingItem> items = adminService.getDepositPendingList();
+		List<DepositItem> items = adminService.getDepositList();
 
-		assertEquals(List.of(sooner.getId(), later.getId()),
-			items.stream().map(DepositPendingItem::reservationId).toList());
-		DepositPendingItem first = items.getFirst();
+		assertEquals(List.of(sooner.getId(), later.getId(), newerPaid.getId(), olderPaid.getId()),
+			items.stream().map(DepositItem::reservationId).toList());
+		DepositItem first = items.getFirst();
 		assertEquals("김민지", first.customerName());
 		assertEquals("봄네일", first.shopName());
 		assertEquals(true, first.earlyPartner());
@@ -185,7 +206,27 @@ class ReservationDepositPersistenceTest {
 		assertEquals(STARTS_AT.plusHours(3), first.startsAt());
 		assertEquals(20_000, first.depositPrice());
 		assertEquals(NOW.plusMinutes(30), first.depositDueAt());
-		assertEquals(false, items.getLast().earlyPartner());
+		assertEquals(0, first.feePrice());
+		assertEquals(20_000, first.paymentPrice());
+		assertNull(first.paidAt());
+		assertEquals(100, items.get(1).feePrice());
+		assertEquals(19_900, items.get(1).paymentPrice());
+		DepositItem newerCompleted = items.get(2);
+		assertEquals(false, newerCompleted.earlyPartner());
+		assertEquals(0, newerCompleted.feePrice());
+		assertEquals(20_000, newerCompleted.paymentPrice());
+		assertEquals(NOW.minusDays(1), newerCompleted.paidAt());
+		assertEquals(100, items.get(3).feePrice());
+	}
+
+	/** 입금 확인과 송금이 끝난 예약을 만든다. */
+	private Reservation completed(int feePrice, LocalDateTime paidAt) {
+		Reservation reservation = reservation(shop, designer, ReservationStatus.DEPOSIT_CONFIRMED, STARTS_AT);
+		ReservationPayment payment = ReservationPayment.builder().reservation(reservation).depositPrice(20_000)
+			.depositDueAt(paidAt.plusHours(1)).build();
+		payment.verifyDeposit(feePrice, paidAt);
+		persist(payment);
+		return reservation;
 	}
 
 	// 사장님이 확정하면 예약 확정이 되고 확정 시각이 저장되는지 확인한다.

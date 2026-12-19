@@ -37,6 +37,9 @@ import org.hibernate.type.SqlTypes;
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class Shop extends BaseEntity {
 
+	/** 예약금을 사장님께 송금할 때 받는 수수료(원). 초기 입점샵은 받지 않는다. */
+	private static final int PAYOUT_FEE = 100;
+
 	@Id
 	@GeneratedValue(strategy = GenerationType.IDENTITY)
 	@Column(name = "shop_id")
@@ -154,6 +157,10 @@ public class Shop extends BaseEntity {
 		this.status = status;
 		this.facility = facility;
 		this.location = location;
+	}
+
+	public int payoutFee() {
+		return earlyPartner ? 0 : PAYOUT_FEE;
 	}
 
 	public void approve() {
