@@ -51,7 +51,7 @@ public class ReservationService {
 	/** 사장님이 승인한 뒤 고객의 예약금 입금이 확인되어야 하는 기간 */
 	static final Duration DEPOSIT_VALID_DURATION = Duration.ofHours(2);
 	/** 고객이 취소할 수 있는 예약 상태 */
-	private static final Set<ReservationStatus> CUSTOMER_CANCELLABLE_STATUSES = Set.of(ReservationStatus.REQUESTED,
+	private static final Set<ReservationStatus> CANCELLABLE_STATUSES = Set.of(ReservationStatus.REQUESTED,
 		ReservationStatus.DEPOSIT_PENDING, ReservationStatus.DEPOSIT_CONFIRMED, ReservationStatus.CONFIRMED);
 	/** 운영팀이 입금을 확인한 예약 상태. 이때부터 환불 기한이 적용된다. */
 	private static final Set<ReservationStatus> DEPOSIT_VERIFIED_STATUSES = Set.of(ReservationStatus.DEPOSIT_CONFIRMED,
@@ -196,13 +196,8 @@ public class ReservationService {
 	public ReservationCancelResponse cancel(Long userId, Long reservationId) {
 		Reservation reservation = reservationRepository.findByIdAndUser_Id(reservationId, userId)
 			.orElseThrow(() -> new CustomException(ReservationErrorCode.RESERVATION_NOT_FOUND));
-		if (!CUSTOMER_CANCELLABLE_STATUSES.contains(reservation.getStatus())) {
-			throw new CustomException(ReservationErrorCode.INVALID_STATUS);
-		}
 		LocalDateTime now = LocalDateTime.now(clock);
-		if (!now.isBefore(reservation.getStartsAt())) {
-			throw new CustomException(ReservationErrorCode.CANCEL_EXPIRED);
-		}
+		validateCancellable(reservation, now);
 		// 환불 기한은 시술 2일 전 23:59까지, 즉 시술 전날 00:00 전까지다.
 		LocalDateTime refundDeadline = reservation.getStartsAt().toLocalDate().minusDays(1).atStartOfDay();
 		boolean refundable = !DEPOSIT_VERIFIED_STATUSES.contains(reservation.getStatus())
@@ -240,10 +235,25 @@ public class ReservationService {
 		LocalDateTime now) {
 		reservations.forEach(reservation -> {
 			reservation.cancel(cancelledStatus, CancelledBy.SYSTEM, reason, now);
-			notifyCustomer(reservation, NotificationType.RESERVATION_CANCELLED, "예약이 취소되었어요");
-			notifyOwner(reservation, NotificationType.RESERVATION_CANCELLED, "예약이 취소되었어요");
+			notifyCancelled(reservation);
 		});
 		return reservations.size();
+	}
+
+	/** 취소할 수 있는 상태이고 시술이 시작되기 전인지 확인한다. */
+	private void validateCancellable(Reservation reservation, LocalDateTime now) {
+		if (!CANCELLABLE_STATUSES.contains(reservation.getStatus())) {
+			throw new CustomException(ReservationErrorCode.INVALID_STATUS);
+		}
+		if (!now.isBefore(reservation.getStartsAt())) {
+			throw new CustomException(ReservationErrorCode.CANCEL_EXPIRED);
+		}
+	}
+
+	/** 예약이 취소된 것을 고객과 사장님 모두에게 알린다. */
+	private void notifyCancelled(Reservation reservation) {
+		notifyCustomer(reservation, NotificationType.RESERVATION_CANCELLED, "예약이 취소되었어요");
+		notifyOwner(reservation, NotificationType.RESERVATION_CANCELLED, "예약이 취소되었어요");
 	}
 
 	/** 고객에게 샵 이름과 시술 날짜를 담아 알린다. */
