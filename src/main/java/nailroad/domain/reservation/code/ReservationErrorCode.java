@@ -27,7 +27,10 @@ public enum ReservationErrorCode implements BaseErrorCode {
 		"승인 기한이 지나 처리할 수 없는 예약입니다."),
 	DEPOSIT_EXPIRED(HttpStatus.CONFLICT, "RESERVATION_DEPOSIT_EXPIRED409", "입금 기한이 지나 입금을 확인할 수 없는 예약입니다."),
 	CONFIRM_EXPIRED(HttpStatus.CONFLICT, "RESERVATION_CONFIRM_EXPIRED409", "시술 시작 시각이 지나 확정할 수 없는 예약입니다."),
-	CANCEL_EXPIRED(HttpStatus.CONFLICT, "RESERVATION_CANCEL_EXPIRED409", "시술 시작 시각이 지나 취소할 수 없는 예약입니다.");
+	CANCEL_EXPIRED(HttpStatus.CONFLICT, "RESERVATION_CANCEL_EXPIRED409", "시술 시작 시각이 지나 취소할 수 없는 예약입니다."),
+	REFUND_ACCOUNT_REQUIRED(HttpStatus.BAD_REQUEST, "RESERVATION_REFUND_ACCOUNT_REQUIRED400",
+		"예약금을 돌려받을 계좌를 입력해 주세요."),
+	NOT_REFUNDABLE(HttpStatus.CONFLICT, "RESERVATION_NOT_REFUNDABLE409", "환불 대상이 아닌 예약입니다.");
 
 	private final HttpStatus status;
 	private final String code;

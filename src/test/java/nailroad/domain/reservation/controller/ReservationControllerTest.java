@@ -3,8 +3,9 @@ package nailroad.domain.reservation.controller;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.stream.Stream;
-import nailroad.domain.reservation.code.ReservationErrorCode;
 import nailroad.domain.estimate.enums.RemovalType;
+import nailroad.domain.reservation.code.ReservationErrorCode;
+import nailroad.domain.reservation.dto.request.RefundAccountRequest;
 import nailroad.domain.reservation.dto.request.ReservationCreateRequest;
 import nailroad.domain.reservation.dto.response.CustomerReservationQueryResponse.CurrentResponse;
 import nailroad.domain.reservation.dto.response.CustomerReservationQueryResponse.Deposit;
@@ -13,6 +14,7 @@ import nailroad.domain.reservation.dto.response.CustomerReservationQueryResponse
 import nailroad.domain.reservation.dto.response.ReservationCancelResponse;
 import nailroad.domain.reservation.dto.response.ReservationCreateResponse;
 import nailroad.domain.reservation.enums.CancelledBy;
+import nailroad.domain.reservation.enums.RefundAccountRequirement;
 import nailroad.domain.reservation.enums.ReservationStatus;
 import nailroad.domain.reservation.service.CustomerReservationService;
 import nailroad.domain.reservation.service.ReservationService;
@@ -23,6 +25,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.http.MediaType;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
@@ -167,7 +170,7 @@ class ReservationControllerTest {
 	void getsReservationDetail() throws Exception {
 		when(customerReservationService.getDetail(7L, 11L)).thenReturn(new DetailResponse(11L,
 			ReservationStatus.CANCELLED, "손샘물", IMAGE_URL, true, RemovalType.SAME_SALON, "짧게 해주세요.", STARTS_AT, 75,
-			null, CancelledBy.ADMIN, "샵 사정으로 시술이 어렵습니다."));
+			null, CancelledBy.ADMIN, "샵 사정으로 시술이 어렵습니다.", RefundAccountRequirement.NONE));
 
 		mockMvc.perform(get("/api/v1/reservations/11"))
 			.andExpect(status().isOk())
@@ -176,7 +179,8 @@ class ReservationControllerTest {
 			.andExpect(jsonPath("$.result.removalType").value("SAME_SALON"))
 			.andExpect(jsonPath("$.result.customerRequest").value("짧게 해주세요."))
 			.andExpect(jsonPath("$.result.cancelledBy").value("ADMIN"))
-			.andExpect(jsonPath("$.result.cancelReason").value("샵 사정으로 시술이 어렵습니다."));
+			.andExpect(jsonPath("$.result.cancelReason").value("샵 사정으로 시술이 어렵습니다."))
+			.andExpect(jsonPath("$.result.refundAccountRequirement").value("NONE"));
 	}
 
 	// 본인 예약이 아니면 서비스의 찾을 수 없음 오류를 그대로 응답하는지 확인한다.
@@ -193,12 +197,40 @@ class ReservationControllerTest {
 	// PATCH /api/v1/reservations/{reservationId}/cancel이 요청 본문 없이 내 예약을 취소하고 환불 대상 여부를 응답하는지 확인한다.
 	@Test
 	void cancelsReservation() throws Exception {
-		when(reservationService.cancel(7L, 11L)).thenReturn(new ReservationCancelResponse(11L, false));
+		when(reservationService.cancel(7L, 11L, null)).thenReturn(new ReservationCancelResponse(11L, false));
 
 		mockMvc.perform(patch("/api/v1/reservations/11/cancel"))
 			.andExpect(status().isOk())
 			.andExpect(jsonPath("$.message").value("예약을 취소했습니다."))
 			.andExpect(jsonPath("$.result.reservationId").value(11))
 			.andExpect(jsonPath("$.result.refundable").value(false));
+	}
+
+	// 환불 계좌를 보내면 계좌와 함께 취소하는지 확인한다.
+	@Test
+	void cancelsWithRefundAccount() throws Exception {
+		when(reservationService.cancel(7L, 11L, new RefundAccountRequest("국민은행", "12345678901234", "김민지")))
+			.thenReturn(new ReservationCancelResponse(11L, true));
+
+		mockMvc.perform(patch("/api/v1/reservations/11/cancel").contentType(MediaType.APPLICATION_JSON)
+				.content("""
+					{"bankName": "국민은행", "accountNumber": "12345678901234", "accountHolder": "김민지"}
+					"""))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.result.refundable").value(true));
+	}
+
+	// 환불 계좌에 빈 값이나 숫자가 아닌 계좌번호가 있으면 취소하지 않는지 확인한다.
+	@ParameterizedTest
+	@CsvSource({"'', 12345678901234, 김민지", "국민은행, 123-456, 김민지", "국민은행, 12345678901234, ''"})
+	void refusesInvalidRefundAccount(String bankName, String accountNumber, String accountHolder) throws Exception {
+		mockMvc.perform(patch("/api/v1/reservations/11/cancel").contentType(MediaType.APPLICATION_JSON)
+				.content("""
+					{"bankName": "%s", "accountNumber": "%s", "accountHolder": "%s"}
+					""".formatted(bankName, accountNumber, accountHolder)))
+			.andExpect(status().isBadRequest())
+			.andExpect(jsonPath("$.code").value("VALIDATION400"));
+
+		verifyNoInteractions(reservationService);
 	}
 }

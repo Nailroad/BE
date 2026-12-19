@@ -5,6 +5,7 @@ import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import nailroad.domain.reservation.dto.request.RefundAccountRequest;
 import nailroad.domain.reservation.dto.request.ReservationCreateRequest;
 import nailroad.domain.reservation.dto.response.CustomerReservationQueryResponse.CurrentResponse;
 import nailroad.domain.reservation.dto.response.CustomerReservationQueryResponse.DetailResponse;
@@ -81,15 +82,19 @@ public class ReservationController {
 
 	@PatchMapping("/{reservationId}/cancel")
 	@Operation(summary = "예약 취소", description = """
-		내 예약을 취소합니다. 
+		내 예약을 취소합니다.
 		예약 대기, 입금 대기, 송금 완료, 예약 확정 상태에서 시술 시작 시각 전까지 취소할 수 있습니다.
-		refundable은 입금한 예약금을 환불받을 수 있는지입니다.
+		환불 계좌는 예약 상세의 refundAccountRequirement에 맞춰 보냅니다. 받지 않는 경우(NONE)에는 요청 본문 없이 호출합니다.
+		필수인데 없으면 400, 환불 대상이 아닌데 보내면 409를 반환하고 취소하지 않습니다.
+		refundable은 환불이 접수됐는지입니다. 환불 계좌를 보내 취소하면 true입니다.
 		""")
 	public ApiResponse<ReservationCancelResponse> cancel(
 		@Parameter(hidden = true) @AuthenticationPrincipal User user,
-		@PathVariable Long reservationId
+		@PathVariable Long reservationId,
+		@Valid @RequestBody(required = false) RefundAccountRequest refundAccount
 	) {
-		return ApiResponse.onSuccess("예약을 취소했습니다.", reservationService.cancel(user.getId(), reservationId));
+		return ApiResponse.onSuccess("예약을 취소했습니다.",
+			reservationService.cancel(user.getId(), reservationId, refundAccount));
 	}
 
 	@GetMapping("/{reservationId}")

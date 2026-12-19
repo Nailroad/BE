@@ -1,7 +1,9 @@
 package nailroad.domain.reservation.service;
 
 import jakarta.persistence.EntityManager;
+import java.time.Clock;
 import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -25,6 +27,7 @@ import nailroad.domain.reservation.dto.response.CustomerReservationQueryResponse
 import nailroad.domain.reservation.entity.Reservation;
 import nailroad.domain.reservation.entity.ReservationPayment;
 import nailroad.domain.reservation.enums.CancelledBy;
+import nailroad.domain.reservation.enums.RefundAccountRequirement;
 import nailroad.domain.reservation.enums.ReservationStatus;
 import nailroad.domain.reservation.repository.ReservationRepository;
 import nailroad.domain.shop.entity.Designer;
@@ -41,6 +44,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -294,6 +298,24 @@ class CustomerReservationQueryPersistenceTest {
 		assertEquals("샵 사정으로 시술이 어렵습니다.", detail.cancelReason());
 	}
 
+	// 취소할 때 환불 계좌를 받아야 하는지 예약 상태와 환불 기한(시술 2일 전 23:59)으로 알려주는지 확인한다.
+	@ParameterizedTest
+	@CsvSource({
+		"REQUESTED, 2026-12-20T14:00, NONE",
+		"DEPOSIT_PENDING, 2026-12-13T14:00, OPTIONAL",
+		"DEPOSIT_CONFIRMED, 2026-12-14T00:00, REQUIRED",
+		"CONFIRMED, 2026-12-14T00:00, REQUIRED",
+		"DEPOSIT_CONFIRMED, 2026-12-13T23:30, NONE",
+		"CONFIRMED, 2026-12-13T23:30, NONE",
+		"CANCELLED, 2026-12-20T14:00, NONE"
+	})
+	void returnsRefundAccountRequirement(ReservationStatus status, LocalDateTime startsAt,
+		RefundAccountRequirement expected) {
+		Reservation reservation = reservation(customer, status, startsAt);
+
+		assertEquals(expected, service.getDetail(customer.getId(), reservation.getId()).refundAccountRequirement());
+	}
+
 	// 다른 고객의 예약이나 없는 예약은 찾을 수 없다고 응답하는지 확인한다.
 	@Test
 	void hidesReservationOfOtherCustomer() {
@@ -365,6 +387,11 @@ class CustomerReservationQueryPersistenceTest {
 		@Bean
 		CloudFrontImageUrlService cloudFrontImageUrlService() {
 			return new CloudFrontImageUrlService(CDN);
+		}
+
+		@Bean
+		Clock clock() {
+			return Clock.fixed(NOW.atZone(ZoneId.of("Asia/Seoul")).toInstant(), ZoneId.of("Asia/Seoul"));
 		}
 	}
 }

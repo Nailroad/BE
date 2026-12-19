@@ -20,8 +20,10 @@ import nailroad.domain.notification.enums.NotificationType;
 import nailroad.domain.notification.repository.NotificationRepository;
 import nailroad.domain.notification.service.NotificationService;
 import nailroad.domain.reservation.code.ReservationErrorCode;
+import nailroad.domain.reservation.dto.request.RefundAccountRequest;
 import nailroad.domain.reservation.dto.response.ReservationCancelResponse;
 import nailroad.domain.reservation.entity.Reservation;
+import nailroad.domain.reservation.entity.ReservationPayment;
 import nailroad.domain.reservation.enums.CancelledBy;
 import nailroad.domain.reservation.enums.ReservationStatus;
 import nailroad.domain.reservation.repository.ReservationRepository;
@@ -64,7 +66,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/** 고객의 예약 취소와 환불 대상 여부, 관리자의 예약 취소를 확인한다. */
+/** 고객의 예약 취소와 환불 계좌 입력, 관리자의 예약 취소를 확인한다. */
 @SpringJUnitConfig(ReservationCancelPersistenceTest.PersistenceConfig.class)
 @DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
 @TestPropertySource(properties = {
@@ -83,6 +85,8 @@ class ReservationCancelPersistenceTest {
 	private static final LocalDateTime REFUNDABLE_STARTS_AT = LocalDateTime.of(2026, 12, 14, 0, 0);
 	/** 12월 13일 시술은 환불 기한(12월 11일 23:59)이 지났다. */
 	private static final LocalDateTime NON_REFUNDABLE_STARTS_AT = LocalDateTime.of(2026, 12, 13, 23, 30);
+	private static final RefundAccountRequest REFUND_ACCOUNT = new RefundAccountRequest("국민은행", "12345678901234",
+		"김민지");
 
 	@DynamicPropertySource
 	static void isolateTestSchema(DynamicPropertyRegistry registry) {
@@ -113,8 +117,8 @@ class ReservationCancelPersistenceTest {
 
 	@AfterEach
 	void cleanUp() {
-		transactionTemplate.executeWithoutResult(status -> List.of("Notification", "Reservation", "EstimateSchedule",
-				"EstimateResponse", "Estimate", "Designer", "Shop", "User")
+		transactionTemplate.executeWithoutResult(status -> List.of("Notification", "ReservationPayment", "Reservation",
+				"EstimateSchedule", "EstimateResponse", "Estimate", "Designer", "Shop", "User")
 			.forEach(entity -> entityManager.createQuery("delete from " + entity).executeUpdate()));
 	}
 
@@ -124,7 +128,7 @@ class ReservationCancelPersistenceTest {
 	void cancelsReservation() {
 		Reservation reservation = reservation(customer, ReservationStatus.REQUESTED, NON_REFUNDABLE_STARTS_AT);
 
-		ReservationCancelResponse response = service.cancel(customer.getId(), reservation.getId());
+		ReservationCancelResponse response = service.cancel(customer.getId(), reservation.getId(), null);
 
 		assertEquals(reservation.getId(), response.reservationId());
 		Reservation cancelled = reload(reservation);
@@ -136,26 +140,55 @@ class ReservationCancelPersistenceTest {
 			"김민지 12월 13일(일)")), notificationsOf(reservation));
 	}
 
-	// 운영팀 입금 확인 전에는 환불 기한이 지나도 환불 대상인지 확인한다.
+	// 돌려받을 예약금이 있으면 환불 계좌를 저장하고 취소하는지 확인한다. 사장님 확정 여부와는 관계없다.
 	@ParameterizedTest
-	@EnumSource(value = ReservationStatus.class, names = {"REQUESTED", "DEPOSIT_PENDING"})
-	void refundsBeforeDepositVerification(ReservationStatus status) {
-		Reservation reservation = reservation(customer, status, NON_REFUNDABLE_STARTS_AT);
+	@EnumSource(value = ReservationStatus.class, names = {"DEPOSIT_PENDING", "DEPOSIT_CONFIRMED", "CONFIRMED"})
+	void cancelsWithRefundAccount(ReservationStatus status) {
+		Reservation reservation = reservation(customer, status, REFUNDABLE_STARTS_AT);
+		persist(ReservationPayment.builder().reservation(reservation).depositPrice(20_000)
+			.depositDueAt(NOW.plusHours(1)).build());
 
-		assertTrue(service.cancel(customer.getId(), reservation.getId()).refundable());
+		assertTrue(service.cancel(customer.getId(), reservation.getId(), REFUND_ACCOUNT).refundable());
+
+		assertEquals(ReservationStatus.CANCELLED, reload(reservation).getStatus());
+		ReservationPayment payment = Objects.requireNonNull(transactionTemplate.execute(
+			tx -> entityManager.find(ReservationPayment.class, reservation.getId())));
+		assertEquals("국민은행", payment.getRefundBankName());
+		assertEquals("12345678901234", payment.getRefundAccountNumber());
+		assertEquals("김민지", payment.getRefundAccountHolder());
+		assertNull(payment.getRefundedAt());
 	}
 
-	// 입금 확인 후에는 시술 2일 전 23:59까지 취소해야 환불 대상인지 확인한다. 사장님 확정 여부와는 관계없다.
+	// 입금 확인 후 환불 기한 전에는 환불 계좌 없이 취소할 수 없는지 확인한다.
 	@ParameterizedTest
 	@EnumSource(value = ReservationStatus.class, names = {"DEPOSIT_CONFIRMED", "CONFIRMED"})
-	void refundsVerifiedReservationOnlyUntilDeadline(ReservationStatus status) {
-		Reservation beforeDeadline = reservation(customer, status, REFUNDABLE_STARTS_AT);
-		Reservation afterDeadline = reservation(user("이수아", AccountType.CUSTOMER), status, NON_REFUNDABLE_STARTS_AT);
+	void requiresRefundAccountBeforeDeadline(ReservationStatus status) {
+		Reservation reservation = reservation(customer, status, REFUNDABLE_STARTS_AT);
 
-		assertTrue(service.cancel(customer.getId(), beforeDeadline.getId()).refundable());
-		ReservationCancelResponse late = service.cancel(afterDeadline.getUser().getId(), afterDeadline.getId());
-		assertFalse(late.refundable());
-		assertEquals(ReservationStatus.CANCELLED, reload(afterDeadline).getStatus());
+		assertRefused(reservation, status, ReservationErrorCode.REFUND_ACCOUNT_REQUIRED,
+			() -> service.cancel(customer.getId(), reservation.getId(), null));
+	}
+
+	// 입금 확인 전이거나 환불 기한이 지났으면 환불 계좌 없이 취소할 수 있고, 환불은 없는지 확인한다.
+	@ParameterizedTest
+	@EnumSource(value = ReservationStatus.class,
+		names = {"REQUESTED", "DEPOSIT_PENDING", "DEPOSIT_CONFIRMED", "CONFIRMED"})
+	void cancelsWithoutRefund(ReservationStatus status) {
+		Reservation reservation = reservation(customer, status, NON_REFUNDABLE_STARTS_AT);
+
+		assertFalse(service.cancel(customer.getId(), reservation.getId(), null).refundable());
+
+		assertEquals(ReservationStatus.CANCELLED, reload(reservation).getStatus());
+	}
+
+	// 환불받을 수 없는 예약에 환불 계좌를 보내면, 환불되는 줄 알고 취소하지 않도록 거부하는지 확인한다.
+	@ParameterizedTest
+	@EnumSource(value = ReservationStatus.class, names = {"REQUESTED", "DEPOSIT_CONFIRMED", "CONFIRMED"})
+	void refusesRefundAccountWhenNotRefundable(ReservationStatus status) {
+		Reservation reservation = reservation(customer, status, NON_REFUNDABLE_STARTS_AT);
+
+		assertRefused(reservation, status, ReservationErrorCode.NOT_REFUNDABLE,
+			() -> service.cancel(customer.getId(), reservation.getId(), REFUND_ACCOUNT));
 	}
 
 	// 시술 시작 직전까지는 취소할 수 있는지 확인한다.
@@ -163,7 +196,7 @@ class ReservationCancelPersistenceTest {
 	void cancelsJustBeforeServiceStarts() {
 		Reservation reservation = reservation(customer, ReservationStatus.CONFIRMED, NOW.plusMinutes(1));
 
-		service.cancel(customer.getId(), reservation.getId());
+		service.cancel(customer.getId(), reservation.getId(), null);
 
 		assertEquals(ReservationStatus.CANCELLED, reload(reservation).getStatus());
 	}
@@ -174,7 +207,7 @@ class ReservationCancelPersistenceTest {
 		Reservation reservation = reservation(customer, ReservationStatus.CONFIRMED, NOW);
 
 		assertRefused(reservation, ReservationStatus.CONFIRMED, ReservationErrorCode.CANCEL_EXPIRED,
-			() -> service.cancel(customer.getId(), reservation.getId()));
+			() -> service.cancel(customer.getId(), reservation.getId(), null));
 	}
 
 	// 이미 끝났거나 진행 중이 아닌 예약은 취소할 수 없는지 확인한다.
@@ -185,7 +218,7 @@ class ReservationCancelPersistenceTest {
 		Reservation reservation = reservation(customer, status, REFUNDABLE_STARTS_AT);
 
 		assertRefused(reservation, status, ReservationErrorCode.INVALID_STATUS,
-			() -> service.cancel(customer.getId(), reservation.getId()));
+			() -> service.cancel(customer.getId(), reservation.getId(), null));
 	}
 
 	// 다른 고객의 예약이나 없는 예약은 찾을 수 없다고 응답하는지 확인한다.
@@ -195,9 +228,9 @@ class ReservationCancelPersistenceTest {
 		User other = user("이수아", AccountType.CUSTOMER);
 
 		assertRefused(reservation, ReservationStatus.CONFIRMED, ReservationErrorCode.RESERVATION_NOT_FOUND,
-			() -> service.cancel(other.getId(), reservation.getId()));
+			() -> service.cancel(other.getId(), reservation.getId(), null));
 		CustomException exception = assertThrows(CustomException.class,
-			() -> service.cancel(customer.getId(), reservation.getId() + 1000));
+			() -> service.cancel(customer.getId(), reservation.getId() + 1000, null));
 		assertEquals(ReservationErrorCode.RESERVATION_NOT_FOUND, exception.getErrorCode());
 	}
 
