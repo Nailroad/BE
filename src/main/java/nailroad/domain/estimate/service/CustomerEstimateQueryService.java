@@ -6,10 +6,13 @@ import java.time.LocalTime;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import nailroad.domain.estimate.code.EstimateErrorCode;
 import nailroad.domain.estimate.dto.CustomerEstimateDetailResponse;
+import nailroad.domain.estimate.dto.CustomerEstimateListResponse;
 import nailroad.domain.estimate.dto.CustomerEstimateDetailResponse.Proposal;
 import nailroad.domain.estimate.dto.CustomerEstimateDetailResponse.Schedule;
 import nailroad.domain.estimate.dto.CustomerEstimateDetailResponse.ShopAnswer;
@@ -17,13 +20,19 @@ import nailroad.domain.estimate.entity.Estimate;
 import nailroad.domain.estimate.entity.EstimateResponse;
 import nailroad.domain.estimate.entity.EstimateSchedule;
 import nailroad.domain.estimate.entity.PreferredSlot;
+import nailroad.domain.estimate.enums.CustomerEstimateFilter;
+import nailroad.domain.estimate.enums.CustomerEstimateStatus;
+import nailroad.domain.estimate.enums.EstimateRequestType;
 import nailroad.domain.estimate.enums.EstimateResponseStatus;
 import nailroad.domain.estimate.repository.EstimateRepository;
 import nailroad.domain.estimate.repository.EstimateResponseRepository;
 import nailroad.domain.estimate.repository.EstimateScheduleRepository;
 import nailroad.domain.image.service.CloudFrontImageUrlService;
 import nailroad.domain.shop.entity.Shop;
+import nailroad.global.code.GlobalErrorCode;
 import nailroad.global.exception.CustomException;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Slice;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -36,11 +45,66 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional(readOnly = true)
 public class CustomerEstimateQueryService {
 
+	private static final int DEFAULT_PAGE_SIZE = 20;
+	private static final int MAX_PAGE_SIZE = 100;
+
 	private final EstimateRepository estimateRepository;
 	private final EstimateResponseRepository estimateResponseRepository;
 	private final EstimateScheduleRepository estimateScheduleRepository;
 	private final CloudFrontImageUrlService imageUrlService;
 	private final Clock clock;
+
+	/**
+	 * 내가 보낸 견적 요청을 최신순으로 본다. 상태 탭은 견적 단위 상태로 거른다.
+	 * 쿼리는 견적 목록, 페이지 견적들의 샵 응답, 예약 여부 세 번으로 견적 수와 상관없이 고정이다.
+	 */
+	public CustomerEstimateListResponse getMyEstimates(Long userId, CustomerEstimateFilter filter, Long cursor,
+			Integer size) {
+		int pageSize = Objects.requireNonNullElse(size, DEFAULT_PAGE_SIZE);
+		if (pageSize < 1 || pageSize > MAX_PAGE_SIZE || (cursor != null && cursor < 1)) {
+			throw new CustomException(GlobalErrorCode.BAD_REQUEST);
+		}
+		LocalDateTime now = LocalDateTime.now(clock);
+		Slice<Estimate> page = estimateRepository.findCustomerPage(userId,
+			Objects.requireNonNullElse(cursor, Long.MAX_VALUE), now,
+			Objects.requireNonNullElse(filter, CustomerEstimateFilter.ALL), PageRequest.ofSize(pageSize));
+
+		List<Long> estimateIds = page.stream().map(Estimate::getId).toList();
+		Map<Long, List<EstimateResponse>> responsesByEstimate = estimateIds.isEmpty() ? Map.of()
+			: estimateResponseRepository.findAllWithShopByEstimateIds(estimateIds).stream()
+				.collect(Collectors.groupingBy(response -> response.getEstimate().getId()));
+		Set<Long> reservedIds = estimateRepository.findReservedIds(estimateIds);
+
+		List<CustomerEstimateListResponse.Item> items = page.stream()
+			.map(estimate -> toItem(estimate, responsesByEstimate.getOrDefault(estimate.getId(), List.of()),
+				reservedIds.contains(estimate.getId()), now))
+			.toList();
+		Long nextCursor = page.hasNext() ? items.getLast().estimateId() : null;
+		return new CustomerEstimateListResponse(items, pageSize, page.hasNext(), nextCursor);
+	}
+
+	private CustomerEstimateListResponse.Item toItem(Estimate estimate, List<EstimateResponse> responses,
+			boolean reserved, LocalDateTime now) {
+		return new CustomerEstimateListResponse.Item(
+			estimate.getId(),
+			CustomerEstimateStatus.of(reserved, responses, now),
+			imageUrlService.readUrl(estimate.getEstimateImageUrl()),
+			estimate.getRequestType(),
+			estimate.getSelectedLocation(),
+			estimate.getRadiusKm(),
+			singleShopName(estimate, responses),
+			estimate.getPreferredSlots().stream().map(PreferredSlot::date).distinct().sorted().toList(),
+			estimate.getCreatedAt()
+		);
+	}
+
+	/** 지정샵 요청은 샵 하나에만 보내므로 그 샵 이름을, 여러 샵 요청이면 null을 준다. */
+	private static String singleShopName(Estimate estimate, List<EstimateResponse> responses) {
+		if (estimate.getRequestType() != EstimateRequestType.SINGLE || responses.isEmpty()) {
+			return null;
+		}
+		return responses.getFirst().getShop().getShopName();
+	}
 
 	/** 내 견적이 아니면 있는지도 드러내지 않도록 없는 견적과 같은 404로 답한다. */
 	public CustomerEstimateDetailResponse getMyEstimate(Long userId, Long estimateId) {
@@ -58,10 +122,16 @@ public class CustomerEstimateQueryService {
 			: estimateScheduleRepository.findAllWithDesignerByResponseIds(proposedIds).stream()
 				.collect(Collectors.groupingBy(schedule -> schedule.getEstimateResponse().getId()));
 
+		boolean reserved = estimateRepository.findReservedIds(List.of(estimateId)).contains(estimateId);
+
 		return new CustomerEstimateDetailResponse(
 			estimate.getId(),
+			CustomerEstimateStatus.of(reserved, responses, now),
 			imageUrlService.readUrl(estimate.getEstimateImageUrl()),
 			estimate.getRequestType(),
+			estimate.getSelectedLocation(),
+			estimate.getRadiusKm(),
+			singleShopName(estimate, responses),
 			estimate.getExtensionRequired(),
 			estimate.getRemovalType(),
 			estimate.getCustomerRequest(),

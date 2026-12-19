@@ -7,9 +7,11 @@ import jakarta.validation.Valid;
 import java.math.BigDecimal;
 import lombok.RequiredArgsConstructor;
 import nailroad.domain.estimate.dto.CustomerEstimateDetailResponse;
+import nailroad.domain.estimate.dto.CustomerEstimateListResponse;
 import nailroad.domain.estimate.dto.EstimateCandidateShopResponse;
 import nailroad.domain.estimate.dto.EstimateCreateRequest;
 import nailroad.domain.estimate.dto.EstimateCreateResponse;
+import nailroad.domain.estimate.enums.CustomerEstimateFilter;
 import nailroad.domain.estimate.service.CustomerEstimateQueryService;
 import nailroad.domain.estimate.service.EstimateCandidateService;
 import nailroad.domain.estimate.service.EstimateService;
@@ -37,6 +39,30 @@ public class EstimateController {
 	private final EstimateService estimateService;
 	private final EstimateCandidateService estimateCandidateService;
 	private final CustomerEstimateQueryService customerEstimateQueryService;
+
+	@GetMapping
+	@Operation(summary = "내 견적 목록 조회 (고객)", description = """
+		내가 보낸 견적 요청을 최신순으로 조회합니다. 첫 페이지는 cursor 없이, 다음 페이지는 이전 응답의 nextCursor로 요청합니다.
+		status 탭: ALL(전체), REQUESTED(견적 요청), ARRIVED(견적 도착), RESERVED(예약 완료), CLOSED(만료/거절).
+		견적 상태는 위에서부터 먼저 맞는 것으로 정합니다.
+		RESERVED: 이 견적으로 잡은 예약이 진행 중이거나 시술이 끝남 (거절·취소된 예약은 제외)
+		ARRIVED: 만료 전 견적서가 하나 이상 있음
+		REQUESTED: 답변을 기다리는(만료 전) 샵이 남아 있음
+		DECLINED: 모든 샵이 시술 불가로 거절함
+		EXPIRED: 그 밖의 경우 (요청이나 견적서가 만료됨)
+		""")
+	public ApiResponse<CustomerEstimateListResponse> getMyEstimates(
+		@Parameter(hidden = true) @AuthenticationPrincipal User user,
+		@Parameter(description = "상태 탭 (기본 ALL)") @RequestParam(required = false) CustomerEstimateFilter status,
+		@Parameter(description = "이전 응답의 nextCursor") @RequestParam(required = false) Long cursor,
+		@Parameter(description = "한 번에 조회할 개수 (기본 20, 최대 100)") @RequestParam(required = false) Integer size
+	) {
+		if (user == null) {
+			throw new CustomException(GlobalErrorCode.UNAUTHORIZED);
+		}
+		return ApiResponse.onSuccess("견적 목록을 조회했습니다.",
+			customerEstimateQueryService.getMyEstimates(user.getId(), status, cursor, size));
+	}
 
 	@GetMapping("/{estimateId}")
 	@Operation(summary = "내 견적 상세 조회 (고객)", description = """

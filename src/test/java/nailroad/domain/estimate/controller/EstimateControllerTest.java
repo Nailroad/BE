@@ -12,10 +12,12 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
 import nailroad.domain.estimate.dto.CustomerEstimateDetailResponse;
+import nailroad.domain.estimate.dto.CustomerEstimateListResponse;
 import nailroad.domain.estimate.dto.EstimateCandidateShopResponse;
 import nailroad.domain.estimate.dto.EstimateCreateRequest;
 import nailroad.domain.estimate.dto.EstimateCreateResponse;
 import nailroad.domain.estimate.entity.PreferredSlot;
+import nailroad.domain.estimate.enums.CustomerEstimateFilter;
 import nailroad.domain.estimate.enums.EstimateRequestType;
 import nailroad.domain.estimate.enums.RemovalType;
 import nailroad.domain.estimate.service.CustomerEstimateQueryService;
@@ -87,6 +89,20 @@ class EstimateControllerTest {
 		assertSame(detail, controller.getMyEstimate(user, 100L).getResult());
 
 		CustomException exception = assertThrows(CustomException.class, () -> controller.getMyEstimate(null, 100L));
+		assertEquals(GlobalErrorCode.UNAUTHORIZED, exception.getErrorCode());
+	}
+
+	// 내 견적 목록은 인증된 사용자 ID와 탭·cursor·size로 조회하고, 인증이 없으면 조회하지 않는지 확인합니다.
+	@Test
+	void listsMyEstimatesForAuthenticatedUserOnly() {
+		CustomerEstimateListResponse list = new CustomerEstimateListResponse(List.of(), 10, false, null);
+		when(user.getId()).thenReturn(7L);
+		when(customerQueryService.getMyEstimates(7L, CustomerEstimateFilter.ARRIVED, 50L, 10)).thenReturn(list);
+
+		assertSame(list, controller.getMyEstimates(user, CustomerEstimateFilter.ARRIVED, 50L, 10).getResult());
+
+		CustomException exception = assertThrows(CustomException.class,
+			() -> controller.getMyEstimates(null, null, null, null));
 		assertEquals(GlobalErrorCode.UNAUTHORIZED, exception.getErrorCode());
 	}
 }
