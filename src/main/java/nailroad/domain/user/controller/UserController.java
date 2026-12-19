@@ -5,7 +5,11 @@ import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
+import nailroad.domain.user.dto.MyLikeResponse.DesignItem;
+import nailroad.domain.user.dto.MyLikeResponse.LikePage;
+import nailroad.domain.user.dto.MyLikeResponse.ShopItem;
 import nailroad.domain.user.entity.User;
+import nailroad.domain.user.service.MyLikeService;
 import nailroad.domain.user.service.UserWithdrawalService;
 import nailroad.global.code.GlobalErrorCode;
 import nailroad.global.exception.CustomException;
@@ -14,7 +18,9 @@ import nailroad.global.security.util.AuthCookieUtil;
 import org.springframework.http.HttpHeaders;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
@@ -24,6 +30,7 @@ import org.springframework.web.bind.annotation.RestController;
 public class UserController {
 
 	private final UserWithdrawalService userWithdrawalService;
+	private final MyLikeService myLikeService;
 	private final AuthCookieUtil authCookieUtil;
 
 	@DeleteMapping("/me")
@@ -33,11 +40,41 @@ public class UserController {
 		@Parameter(hidden = true) @AuthenticationPrincipal User user,
 		HttpServletResponse response
 	) {
+		userWithdrawalService.withdraw(requireUserId(user));
+		response.addHeader(HttpHeaders.SET_COOKIE, authCookieUtil.clearRefreshToken().toString());
+		return ApiResponse.onSuccess("회원 탈퇴가 완료되었습니다.");
+	}
+
+	@GetMapping("/me/likes/designs")
+	@Operation(summary = "찜한 디자인 목록 조회", description = """
+		찜한 디자인을 최근에 찜한 순으로 조회합니다.
+		다음 페이지는 응답의 nextCursor를 cursor에 담아 요청합니다. nextCursor가 null이면 마지막 페이지입니다.
+		""")
+	public ApiResponse<LikePage<DesignItem>> getDesignLikes(
+		@Parameter(hidden = true) @AuthenticationPrincipal User user,
+		@Parameter(description = "이전 응답의 nextCursor. 첫 페이지는 비워 둡니다.") @RequestParam(required = false) Long cursor,
+		@Parameter(description = "한 번에 조회할 개수 (기본 20, 최대 100)") @RequestParam(required = false) Integer size
+	) {
+		return ApiResponse.onSuccess("찜한 디자인을 조회했습니다.", myLikeService.getDesignLikes(requireUserId(user), cursor, size));
+	}
+
+	@GetMapping("/me/likes/shops")
+	@Operation(summary = "찜한 네일샵 목록 조회", description = """
+		찜한 네일샵을 최근에 찜한 순으로 조회합니다.
+		다음 페이지는 응답의 nextCursor를 cursor에 담아 요청합니다. nextCursor가 null이면 마지막 페이지입니다.
+		""")
+	public ApiResponse<LikePage<ShopItem>> getShopLikes(
+		@Parameter(hidden = true) @AuthenticationPrincipal User user,
+		@Parameter(description = "이전 응답의 nextCursor. 첫 페이지는 비워 둡니다.") @RequestParam(required = false) Long cursor,
+		@Parameter(description = "한 번에 조회할 개수 (기본 20, 최대 100)") @RequestParam(required = false) Integer size
+	) {
+		return ApiResponse.onSuccess("찜한 네일샵을 조회했습니다.", myLikeService.getShopLikes(requireUserId(user), cursor, size));
+	}
+
+	private static Long requireUserId(User user) {
 		if (user == null) {
 			throw new CustomException(GlobalErrorCode.UNAUTHORIZED);
 		}
-		userWithdrawalService.withdraw(user.getId());
-		response.addHeader(HttpHeaders.SET_COOKIE, authCookieUtil.clearRefreshToken().toString());
-		return ApiResponse.onSuccess("회원 탈퇴가 완료되었습니다.");
+		return user.getId();
 	}
 }
