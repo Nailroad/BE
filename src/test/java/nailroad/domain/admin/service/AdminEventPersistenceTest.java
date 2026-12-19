@@ -6,9 +6,11 @@ import java.util.UUID;
 import nailroad.domain.admin.dto.AdminEventQueryResponse.Item;
 import nailroad.domain.admin.dto.AdminEventQueryResponse.ListResponse;
 import nailroad.domain.admin.dto.EventSaveRequest;
+import nailroad.domain.event.code.EventErrorCode;
 import nailroad.domain.event.entity.Event;
 import nailroad.domain.event.repository.EventRepository;
 import nailroad.domain.image.service.CloudFrontImageUrlService;
+import nailroad.global.exception.CustomException;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -25,6 +27,7 @@ import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.context.junit.jupiter.SpringJUnitConfig;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 @SpringJUnitConfig(AdminEventPersistenceTest.PersistenceConfig.class)
 @DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
@@ -79,6 +82,30 @@ class AdminEventPersistenceTest {
 		assertEquals(List.of(newerFirst, last), ids(service.getList(true)));
 		assertEquals(List.of(olderFirst), ids(service.getList(false)));
 		assertEquals(2, service.getList(true).totalCount());
+	}
+
+	// 배너를 수정하면 모든 항목이 새 값으로 바뀌고, 다른 배너는 그대로인지 확인한다.
+	@Test
+	void updatesEvent() {
+		Long eventId = save(1, true);
+		Long other = save(5, true);
+		String newImageKey = "events/11111111-3c52-4d8a-9f0e-6a1b2c3d4e5f.png";
+
+		service.update(eventId, new EventSaveRequest("새 제목", "새 내용", newImageKey, START.plusDays(1), END.plusDays(1), 9,
+			false));
+
+		assertEquals(List.of(new Item(eventId, "새 제목", "새 내용", newImageKey, CDN + "/" + newImageKey,
+			START.plusDays(1), END.plusDays(1), 9, false)), service.getList(false).events());
+		assertEquals(List.of(other), ids(service.getList(true)));
+	}
+
+	// 없는 배너는 수정할 수 없는지 확인한다.
+	@Test
+	void refusesUnknownEvent() {
+		EventSaveRequest request = new EventSaveRequest("새 제목", "새 내용", IMAGE_KEY, START, END, 1, true);
+
+		assertEquals(EventErrorCode.NOT_FOUND,
+			assertThrows(CustomException.class, () -> service.update(1_000L, request)).getErrorCode());
 	}
 
 	private Long save(int displayOrder, boolean visible) {

@@ -16,10 +16,12 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -74,7 +76,17 @@ class AdminEventControllerTest {
 			.andExpect(jsonPath("$.result.eventId").value(3));
 	}
 
-	// 빈 값, 다른 용도의 이미지 키, 시작일보다 빠른 종료일, 음수 순서는 등록하지 않는지 확인한다.
+	// PUT /api/v1/admin/events/{eventId}가 배너를 수정하는지 확인한다.
+	@Test
+	void updates() throws Exception {
+		mockMvc.perform(put("/api/v1/admin/events/3").contentType(MediaType.APPLICATION_JSON).content(BODY))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.message").value("배너를 수정했습니다."));
+
+		verify(adminEventService).update(3L, REQUEST);
+	}
+
+	// 빈 값, 다른 용도의 이미지 키, 시작일보다 빠른 종료일, 음수 순서는 등록도 수정도 하지 않는지 확인한다.
 	@ParameterizedTest
 	@CsvSource(delimiter = '|', value = {
 		"\"title\": \"오픈 이벤트\" | \"title\": \" \"",
@@ -91,6 +103,8 @@ class AdminEventControllerTest {
 		mockMvc.perform(post("/api/v1/admin/events").contentType(MediaType.APPLICATION_JSON).content(body))
 			.andExpect(status().isBadRequest())
 			.andExpect(jsonPath("$.code").value("VALIDATION400"));
+		mockMvc.perform(put("/api/v1/admin/events/3").contentType(MediaType.APPLICATION_JSON).content(body))
+			.andExpect(status().isBadRequest());
 
 		verifyNoInteractions(adminEventService);
 	}
