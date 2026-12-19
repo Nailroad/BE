@@ -233,10 +233,10 @@ class ReservationDepositPersistenceTest {
 		return reservation;
 	}
 
-	// 환불 목록은 환불 대기를 먼저 취소한 순으로, 그 뒤에 환불 완료를 최근 환불순으로 보여주는지 확인한다.
-	// 환불할 돈이 없거나 환불 기한이 지나 취소한 예약은 보여주지 않는다.
+	// 환불 목록은 환불 대기(먼저 취소한 순), 입금 확인 필요(최근 30일, 최근 취소순), 환불 완료(최근 환불순) 순으로 보여주는지 확인한다.
+	// 환불 기한이 지나 취소했거나 취소되지 않은 예약은 보여주지 않는다.
 	@Test
-	void listsPendingRefundsThenCompletedOnes() {
+	void listsPendingThenUnverifiedThenCompletedRefunds() {
 		ReservationPayment refundedFirst = cancelled(CancelledBy.CUSTOMER, true, true, NOW.minusDays(5));
 		ReservationPayment refundedLast = cancelled(CancelledBy.ADMIN, true, false, NOW.minusDays(6));
 		refunded(refundedFirst, NOW.minusDays(2));
@@ -245,19 +245,24 @@ class ReservationDepositPersistenceTest {
 		ReservationPayment byAdmin = cancelled(CancelledBy.ADMIN, true, false, NOW.minusHours(3));
 		ReservationPayment bySystem = cancelled(CancelledBy.SYSTEM, true, false, NOW.minusHours(4));
 		cancelled(CancelledBy.CUSTOMER, true, false, NOW.minusHours(5));
-		cancelled(CancelledBy.SYSTEM, false, false, NOW.minusHours(6));
+		ReservationPayment unpaid = cancelled(CancelledBy.SYSTEM, false, false, NOW.minusDays(30));
+		ReservationPayment unverified = cancelled(CancelledBy.CUSTOMER, false, false, NOW.minusHours(6));
+		cancelled(CancelledBy.CUSTOMER, false, false, NOW.minusDays(30).minusSeconds(1));
 		completed(100, NOW.minusDays(1));
+		payment(reservation(shop, designer, ReservationStatus.DEPOSIT_PENDING, STARTS_AT), NOW.plusHours(1));
 
 		List<RefundItem> items = adminService.getRefundList();
 
-		assertEquals(Stream.of(bySystem, byAdmin, byCustomer, refundedLast, refundedFirst)
+		assertEquals(Stream.of(bySystem, byAdmin, byCustomer, unverified, unpaid, refundedLast, refundedFirst)
 			.map(ReservationPayment::getId).toList(), items.stream().map(RefundItem::reservationId).toList());
 		assertEquals(new RefundItem(byCustomer.getId(), "김민지", "010-1234-5678", "손샘물", true, STARTS_AT,
-			NOW.minusHours(1), "고객 개인 사정", "시술 2일 전까지 취소", 20_000, "국민은행", "12345678901234", "김민지",
-			null), items.get(2));
+			NOW.minusHours(1), "고객 개인 사정", "시술 2일 전까지 취소", true, 20_000, "국민은행", "12345678901234",
+			"김민지", null), items.get(2));
 		assertEquals(new RefundItem(byAdmin.getId(), "김민지", "010-1234-5678", "손샘물", true, STARTS_AT,
-			NOW.minusHours(3), "샵 사정으로 시술이 어렵습니다.", "전액 환불", 20_000, null, null, null, null), items.get(1));
-		assertEquals(NOW.minusDays(1), items.get(3).refundedAt());
+			NOW.minusHours(3), "샵 사정으로 시술이 어렵습니다.", "전액 환불", true, 20_000, null, null, null, null), items.get(1));
+		assertEquals("입금 확인 전 취소", items.get(3).refundBasis());
+		assertEquals(false, items.get(3).depositVerified());
+		assertEquals(NOW.minusDays(1), items.get(5).refundedAt());
 	}
 
 	// 환불 완료를 누르면 환불 시각을 저장하면서 환불 계좌를 지우고, 같은 예약을 두 번 환불할 수 없는지 확인한다.
@@ -275,9 +280,23 @@ class ReservationDepositPersistenceTest {
 		assertRefundRefused(reservationId, ReservationErrorCode.NOT_REFUNDABLE);
 	}
 
+	// 입금 대기 중 취소된 예약도 입금 내역이 있으면 환불 완료로 바꿀 수 있는지 확인한다.
+	@Test
+	void completesRefundOfUnverifiedDeposit() {
+		Long reservationId = cancelled(CancelledBy.SYSTEM, false, false, NOW.minusHours(1)).getId();
+
+		service.completeRefund(reservationId);
+
+		assertEquals(NOW, adminService.getRefundList().getFirst().refundedAt());
+		assertRefundRefused(reservationId, ReservationErrorCode.NOT_REFUNDABLE);
+	}
+
 	// 환불 대상이 아니거나 없는 예약은 환불 완료로 바꿀 수 없는지 확인한다.
 	@Test
 	void refusesToCompleteRefundUnlessRefundable() {
+		Reservation pending = reservation(shop, designer, ReservationStatus.DEPOSIT_PENDING, STARTS_AT);
+		payment(pending, NOW.plusHours(1));
+		assertRefundRefused(pending.getId(), ReservationErrorCode.NOT_REFUNDABLE);
 		assertRefundRefused(completed(100, NOW).getId(), ReservationErrorCode.NOT_REFUNDABLE);
 		assertRefundRefused(cancelled(CancelledBy.CUSTOMER, true, false, NOW).getId(),
 			ReservationErrorCode.NOT_REFUNDABLE);

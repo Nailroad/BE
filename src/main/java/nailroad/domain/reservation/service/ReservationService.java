@@ -222,11 +222,11 @@ public class ReservationService {
 		notifyCancelled(reservation);
 	}
 
-	/** 관리자가 고객에게 예약금을 돌려준 뒤 환불 완료로 기록한다. 두 명이 동시에 눌러도 한 번만 기록된다. */
+	/** 관리자가 고객에게 예약금을 돌려준 뒤 환불 완료로 기록한다. 입금 대기 중 취소된 예약도 처리할 수 있다. 두 명이 동시에 눌러도 한 번만 기록된다. */
 	@Transactional
 	public void completeRefund(Long reservationId) {
 		findForAdmin(reservationId);
-		reservationPaymentRepository.findPendingRefund(reservationId)
+		reservationPaymentRepository.findUnrefunded(reservationId)
 			.orElseThrow(() -> new CustomException(ReservationErrorCode.NOT_REFUNDABLE))
 			.completeRefund(LocalDateTime.now(clock));
 	}

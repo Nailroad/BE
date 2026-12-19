@@ -184,7 +184,8 @@ class UserWithdrawalPersistenceTest {
 		reservation(customer, ReservationStatus.COMPLETED, lastWeek);
 		reservation(customer, ReservationStatus.COMPLETED, lastWeek);
 		reservation(customer, ReservationStatus.CANCELLED, LocalDateTime.now().plusDays(1));
-		reservation(customer, ReservationStatus.CANCELLED_UNPAID, LocalDateTime.now().plusDays(1));
+		Reservation unpaid = reservation(customer, ReservationStatus.CANCELLED_UNPAID, LocalDateTime.now().plusDays(1));
+		persist(ReservationPayment.builder().reservation(unpaid).depositPrice(20_000).depositDueAt(lastWeek).build());
 		reservation(customer, ReservationStatus.REJECTED, LocalDateTime.now().plusDays(1));
 
 		service.withdraw(customer.getId());

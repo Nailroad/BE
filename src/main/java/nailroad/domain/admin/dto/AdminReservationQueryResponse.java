@@ -39,8 +39,10 @@ public final class AdminReservationQueryResponse {
 		String cancelReason,
 		@Schema(description = "환불 기준", example = "시술 2일 전까지 취소")
 		String refundBasis,
+		@Schema(description = "운영팀이 입금을 확인한 예약이면 true. false면 실제로 입금됐는지 통장에서 확인한 뒤 환불합니다.")
+		boolean depositVerified,
 		@Schema(description = "환불 금액(원)") int refundPrice,
-		@Schema(description = "환불 계좌 은행명. 환불 완료, 관리자 취소, 자동 취소는 null입니다.") String bankName,
+		@Schema(description = "환불 계좌 은행명. 환불 대기 중인 고객 취소만 있고, 나머지는 null입니다.") String bankName,
 		@Schema(description = "환불 계좌번호 (숫자만)") String accountNumber,
 		@Schema(description = "환불 계좌 예금주") String accountHolder,
 		@Schema(description = "환불을 마친 시각. 환불 대기는 null입니다.") LocalDateTime refundedAt
