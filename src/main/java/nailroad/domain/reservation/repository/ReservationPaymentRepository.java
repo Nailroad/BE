@@ -5,7 +5,6 @@ import java.util.Optional;
 import nailroad.domain.reservation.entity.ReservationPayment;
 import nailroad.domain.reservation.enums.ReservationStatus;
 import org.springframework.data.jpa.repository.JpaRepository;
-import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -68,14 +67,4 @@ public interface ReservationPaymentRepository extends JpaRepository<ReservationP
 	@Query("SELECT COUNT(payment) > 0 FROM ReservationPayment payment JOIN payment.reservation reservation "
 		+ "WHERE reservation.user.id = :userId AND " + PENDING_REFUND)
 	boolean existsPendingRefundByUserId(@Param("userId") Long userId);
-
-	/** 탈퇴하는 고객이 남긴 환불 계좌를 지운다. 환불 기록은 남긴다. */
-	@Modifying
-	@Query("""
-		UPDATE ReservationPayment payment
-		SET payment.refundBankName = NULL, payment.refundAccountNumber = NULL, payment.refundAccountHolder = NULL
-		WHERE payment.id IN (
-		  SELECT reservation.id FROM Reservation reservation WHERE reservation.user.id = :userId)
-		""")
-	void clearRefundAccountsByUserId(@Param("userId") Long userId);
 }

@@ -54,7 +54,7 @@ public class UserWithdrawalService {
 		if (reservationRepository.existsByUser_IdAndStatusIn(userId, ReservationStatus.ACTIVE_STATUSES)) {
 			throw new CustomException(UserErrorCode.ACTIVE_RESERVATION_EXISTS);
 		}
-		// 탈퇴하면 연락처와 환불 계좌가 지워져 환불할 수 없으므로, 환불이 끝날 때까지 막는다.
+		// 탈퇴하면 연락처가 지워져 환불할 수 없으므로, 환불이 끝날 때까지 막는다.
 		if (reservationPaymentRepository.existsPendingRefundByUserId(userId)) {
 			throw new CustomException(UserErrorCode.REFUND_PENDING);
 		}
@@ -67,7 +67,6 @@ public class UserWithdrawalService {
 		phoneVerificationRepository.deleteByUserId(userId);
 		// 여기까지 왔으면 거절된 샵만 남아 있다. 샵에 적힌 사장님 개인 번호도 지운다.
 		shopRepository.clearOwnerPhoneByUserId(userId);
-		reservationPaymentRepository.clearRefundAccountsByUserId(userId);
 		user.withdraw(now);
 	}
 }

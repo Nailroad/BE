@@ -50,7 +50,7 @@ public class ReservationPayment {
 	@Column(name = "paid_at")
 	private LocalDateTime paidAt;
 
-	/** 고객이 취소하면서 입력한 환불 계좌. 관리자가 취소했거나 자동 취소된 예약은 비어 있다. */
+	/** 고객이 취소하면서 입력한 환불 계좌. 환불을 마치면 지운다. 관리자가 취소했거나 자동 취소된 예약은 비어 있다. */
 	@Column(name = "refund_bank_name", length = 50)
 	private String refundBankName;
 
@@ -85,8 +85,11 @@ public class ReservationPayment {
 		this.refundAccountHolder = accountHolder;
 	}
 
-	/** 운영팀이 고객에게 예약금을 돌려줬다. */
+	/** 운영팀이 고객에게 예약금을 돌려줬다. 다 쓴 환불 계좌는 지운다. */
 	public void completeRefund(LocalDateTime refundedAt) {
 		this.refundedAt = refundedAt;
+		this.refundBankName = null;
+		this.refundAccountNumber = null;
+		this.refundAccountHolder = null;
 	}
 }

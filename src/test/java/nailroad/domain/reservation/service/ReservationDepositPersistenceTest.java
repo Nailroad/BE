@@ -263,14 +263,18 @@ class ReservationDepositPersistenceTest {
 		assertEquals(NOW.minusDays(1), items.get(4).refundedAt());
 	}
 
-	// 환불 완료를 누르면 환불 시각이 저장되고, 같은 예약을 두 번 환불할 수 없는지 확인한다.
+	// 환불 완료를 누르면 환불 시각을 저장하면서 환불 계좌를 지우고, 같은 예약을 두 번 환불할 수 없는지 확인한다.
 	@Test
 	void completesRefundOnce() {
 		Long reservationId = cancelled(CancelledBy.CUSTOMER, true, true, NOW.minusHours(1)).getId();
 
 		service.completeRefund(reservationId);
 
-		assertEquals(List.of(NOW), adminService.getRefundList().stream().map(RefundItem::refundedAt).toList());
+		RefundItem refunded = adminService.getRefundList().getFirst();
+		assertEquals(NOW, refunded.refundedAt());
+		assertNull(refunded.bankName());
+		assertNull(refunded.accountNumber());
+		assertNull(refunded.accountHolder());
 		assertRefundRefused(reservationId, ReservationErrorCode.NOT_REFUNDABLE);
 	}
 

@@ -193,9 +193,9 @@ class UserWithdrawalPersistenceTest {
 		assertEquals(5, countOwnedBy(Reservation.class, customer));
 	}
 
-	// 환불이 끝나지 않은 예약이 있으면 탈퇴를 막고, 환불이 끝나면 탈퇴하면서 환불 계좌를 지우는지 확인한다.
+	// 환불이 끝나지 않은 예약이 있으면 탈퇴를 막고, 환불이 끝나면 탈퇴할 수 있는지 확인한다.
 	@Test
-	void blocksWithdrawalUntilRefundedThenErasesRefundAccount() {
+	void blocksWithdrawalUntilRefunded() {
 		User customer = user(null);
 		Long reservationId = pendingRefund(customer);
 
@@ -205,24 +205,18 @@ class UserWithdrawalPersistenceTest {
 			.find(ReservationPayment.class, reservationId).completeRefund(LocalDateTime.now()));
 		service.withdraw(customer.getId());
 
-		ReservationPayment erased = entityManager.find(ReservationPayment.class, reservationId);
-		assertNull(erased.getRefundBankName());
-		assertNull(erased.getRefundAccountNumber());
-		assertNull(erased.getRefundAccountHolder());
-		assertNotNull(erased.getRefundedAt());
+		assertNotNull(users.findById(customer.getId()).orElseThrow().getDeletedAt());
 	}
 
-	// 다른 고객의 환불은 탈퇴를 막지 않고, 탈퇴해도 다른 고객의 환불 계좌는 그대로인지 확인한다.
+	// 다른 고객의 환불은 탈퇴를 막지 않는지 확인한다.
 	@Test
 	void ignoresRefundOfOtherCustomer() {
-		Long othersReservationId = pendingRefund(user(null));
+		pendingRefund(user(null));
 		User customer = user(null);
 
 		service.withdraw(customer.getId());
 
 		assertNotNull(users.findById(customer.getId()).orElseThrow().getDeletedAt());
-		assertEquals("12345678901234",
-			entityManager.find(ReservationPayment.class, othersReservationId).getRefundAccountNumber());
 	}
 
 	// 심사 중이거나 승인된 샵이 있는 사장님은 탈퇴를 막는지 확인한다.

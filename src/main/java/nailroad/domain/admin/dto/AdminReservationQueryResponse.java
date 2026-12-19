@@ -40,7 +40,7 @@ public final class AdminReservationQueryResponse {
 		@Schema(description = "환불 기준. '입금 확인 전 취소'면 실제로 입금됐는지 확인한 뒤 환불합니다.", example = "시술 2일 전까지 취소")
 		String refundBasis,
 		@Schema(description = "환불 금액(원)") int refundPrice,
-		@Schema(description = "환불 계좌 은행명. 관리자 취소와 자동 취소는 null입니다.") String bankName,
+		@Schema(description = "환불 계좌 은행명. 환불 완료, 관리자 취소, 자동 취소는 null입니다.") String bankName,
 		@Schema(description = "환불 계좌번호 (숫자만)") String accountNumber,
 		@Schema(description = "환불 계좌 예금주") String accountHolder,
 		@Schema(description = "환불을 마친 시각. 환불 대기는 null입니다.") LocalDateTime refundedAt

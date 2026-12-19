@@ -73,7 +73,7 @@ public class AdminReservationController {
 	}
 
 	@PatchMapping("/{reservationId}/refund-complete")
-	@Operation(summary = "환불 완료 처리", description = "고객에게 예약금을 돌려준 뒤 호출합니다. 환불 대기인 예약이 아니면 409를 반환합니다.")
+	@Operation(summary = "환불 완료 처리", description = "고객에게 예약금을 돌려준 뒤 호출합니다. 저장된 환불 계좌는 지워집니다. 환불 대기인 예약이 아니면 409를 반환합니다.")
 	public ApiResponse<Void> completeRefund(@PathVariable Long reservationId) {
 		reservationService.completeRefund(reservationId);
 		return ApiResponse.onSuccess("환불을 완료 처리했습니다.");
