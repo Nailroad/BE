@@ -242,7 +242,6 @@ class ReservationDepositPersistenceTest {
 		refunded(refundedFirst, NOW.minusDays(2));
 		refunded(refundedLast, NOW.minusDays(1));
 		ReservationPayment byCustomer = cancelled(CancelledBy.CUSTOMER, true, true, NOW.minusHours(1));
-		ReservationPayment beforeVerification = cancelled(CancelledBy.CUSTOMER, false, true, NOW.minusHours(2));
 		ReservationPayment byAdmin = cancelled(CancelledBy.ADMIN, true, false, NOW.minusHours(3));
 		ReservationPayment bySystem = cancelled(CancelledBy.SYSTEM, true, false, NOW.minusHours(4));
 		cancelled(CancelledBy.CUSTOMER, true, false, NOW.minusHours(5));
@@ -251,16 +250,14 @@ class ReservationDepositPersistenceTest {
 
 		List<RefundItem> items = adminService.getRefundList();
 
-		assertEquals(Stream.of(bySystem, byAdmin, beforeVerification, byCustomer, refundedLast, refundedFirst)
+		assertEquals(Stream.of(bySystem, byAdmin, byCustomer, refundedLast, refundedFirst)
 			.map(ReservationPayment::getId).toList(), items.stream().map(RefundItem::reservationId).toList());
 		assertEquals(new RefundItem(byCustomer.getId(), "김민지", "010-1234-5678", "손샘물", true, STARTS_AT,
 			NOW.minusHours(1), "고객 개인 사정", "시술 2일 전까지 취소", 20_000, "국민은행", "12345678901234", "김민지",
-			null), items.get(3));
+			null), items.get(2));
 		assertEquals(new RefundItem(byAdmin.getId(), "김민지", "010-1234-5678", "손샘물", true, STARTS_AT,
 			NOW.minusHours(3), "샵 사정으로 시술이 어렵습니다.", "전액 환불", 20_000, null, null, null, null), items.get(1));
-		assertEquals("입금 확인 전 취소", items.get(2).refundBasis());
-		assertEquals(false, items.get(2).confirmed());
-		assertEquals(NOW.minusDays(1), items.get(4).refundedAt());
+		assertEquals(NOW.minusDays(1), items.get(3).refundedAt());
 	}
 
 	// 환불 완료를 누르면 환불 시각을 저장하면서 환불 계좌를 지우고, 같은 예약을 두 번 환불할 수 없는지 확인한다.

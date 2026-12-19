@@ -140,9 +140,9 @@ class ReservationCancelPersistenceTest {
 			"김민지 12월 13일(일)")), notificationsOf(reservation));
 	}
 
-	// 돌려받을 예약금이 있으면 환불 계좌를 저장하고 취소하는지 확인한다. 사장님 확정 여부와는 관계없다.
+	// 입금 확인 후 환불 기한 전이면 환불 계좌를 저장하고 취소하는지 확인한다. 사장님 확정 여부와는 관계없다.
 	@ParameterizedTest
-	@EnumSource(value = ReservationStatus.class, names = {"DEPOSIT_PENDING", "DEPOSIT_CONFIRMED", "CONFIRMED"})
+	@EnumSource(value = ReservationStatus.class, names = {"DEPOSIT_CONFIRMED", "CONFIRMED"})
 	void cancelsWithRefundAccount(ReservationStatus status) {
 		Reservation reservation = reservation(customer, status, REFUNDABLE_STARTS_AT);
 		persist(ReservationPayment.builder().reservation(reservation).depositPrice(20_000)
@@ -183,7 +183,8 @@ class ReservationCancelPersistenceTest {
 
 	// 환불받을 수 없는 예약에 환불 계좌를 보내면, 환불되는 줄 알고 취소하지 않도록 거부하는지 확인한다.
 	@ParameterizedTest
-	@EnumSource(value = ReservationStatus.class, names = {"REQUESTED", "DEPOSIT_CONFIRMED", "CONFIRMED"})
+	@EnumSource(value = ReservationStatus.class,
+		names = {"REQUESTED", "DEPOSIT_PENDING", "DEPOSIT_CONFIRMED", "CONFIRMED"})
 	void refusesRefundAccountWhenNotRefundable(ReservationStatus status) {
 		Reservation reservation = reservation(customer, status, NON_REFUNDABLE_STARTS_AT);
 

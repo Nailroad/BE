@@ -45,16 +45,9 @@ public class AdminReservationService {
 		return new RefundItem(reservation.getId(), reservation.getUser().getName(), reservation.getUser().getPhone(),
 			reservation.getEstimateSchedule().getEstimateResponse().getShop().getShopName(),
 			reservation.getConfirmedAt() != null, reservation.getStartsAt(), reservation.getCancelledAt(),
-			byCustomer ? "고객 개인 사정" : reservation.getCancelReason(), refundBasis(payment, byCustomer),
+			byCustomer ? "고객 개인 사정" : reservation.getCancelReason(), byCustomer ? "시술 2일 전까지 취소" : "전액 환불",
 			payment.getDepositPrice(), payment.getRefundBankName(), payment.getRefundAccountNumber(),
 			payment.getRefundAccountHolder(), payment.getRefundedAt());
-	}
-
-	private String refundBasis(ReservationPayment payment, boolean byCustomer) {
-		if (payment.getDepositVerifiedAt() == null) {
-			return "입금 확인 전 취소";
-		}
-		return byCustomer ? "시술 2일 전까지 취소" : "전액 환불";
 	}
 
 	/** 입금 대기는 송금할 때 뺄 수수료를, 확인 완료는 기록된 수수료를 보여준다. */

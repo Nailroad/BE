@@ -81,7 +81,7 @@ public class CustomerReservationService {
 			estimate.getRemovalType(), estimate.getCustomerRequest(), reservation.getStartsAt(),
 			response.getDurationTimes(), deposit(reservation),
 			reservation.getCancelledBy(), reservation.getCancelReason(),
-			reservation.refundAccountRequirement(LocalDateTime.now(clock)));
+			reservation.isRefundable(LocalDateTime.now(clock)));
 	}
 
 	private PastListResponse.Item toItem(Reservation reservation) {

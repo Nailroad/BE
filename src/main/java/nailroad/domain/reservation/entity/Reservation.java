@@ -9,7 +9,6 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 import nailroad.domain.estimate.entity.EstimateSchedule;
 import nailroad.domain.reservation.enums.CancelledBy;
-import nailroad.domain.reservation.enums.RefundAccountRequirement;
 import nailroad.domain.reservation.enums.ReservationStatus;
 import nailroad.domain.user.entity.User;
 import nailroad.global.common.BaseEntity;
@@ -108,16 +107,12 @@ public class Reservation extends BaseEntity {
 	}
 
 	/**
-	 * 고객이 지금 취소하면 환불 계좌를 받아야 하는지 알려준다.
-	 * 입금이 확인된 예약의 환불 기한은 시술 2일 전 23:59까지, 즉 시술 전날 00:00 전까지다.
+	 * 고객이 지금 취소하면 예약금을 환불받는지 알려준다. 입금이 확인된 예약만 환불한다.
+	 * 환불 기한은 시술 2일 전 23:59까지, 즉 시술 전날 00:00 전까지다.
 	 */
-	public RefundAccountRequirement refundAccountRequirement(LocalDateTime now) {
-		return switch (status) {
-			case DEPOSIT_PENDING -> RefundAccountRequirement.OPTIONAL;
-			case DEPOSIT_CONFIRMED, CONFIRMED -> now.isBefore(startsAt.toLocalDate().minusDays(1).atStartOfDay())
-				? RefundAccountRequirement.REQUIRED : RefundAccountRequirement.NONE;
-			default -> RefundAccountRequirement.NONE;
-		};
+	public boolean isRefundable(LocalDateTime now) {
+		return (status == ReservationStatus.DEPOSIT_CONFIRMED || status == ReservationStatus.CONFIRMED)
+			&& now.isBefore(startsAt.toLocalDate().minusDays(1).atStartOfDay());
 	}
 
 	/** 시술 종료 시각이 지난 확정 예약을 시술 완료로 바꾼다. */

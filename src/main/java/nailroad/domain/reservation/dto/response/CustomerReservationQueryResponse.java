@@ -5,7 +5,6 @@ import java.time.LocalDateTime;
 import java.util.List;
 import nailroad.domain.estimate.enums.RemovalType;
 import nailroad.domain.reservation.enums.CancelledBy;
-import nailroad.domain.reservation.enums.RefundAccountRequirement;
 import nailroad.domain.reservation.enums.ReservationStatus;
 
 public final class CustomerReservationQueryResponse {
@@ -73,8 +72,8 @@ public final class CustomerReservationQueryResponse {
 		@Schema(description = "취소한 주체 (CUSTOMER: 고객, OWNER: 사장님, ADMIN: 운영팀, SYSTEM: 자동 취소). 취소된 예약이 아니면 null")
 		CancelledBy cancelledBy,
 		@Schema(description = "취소 사유. 없으면 null") String cancelReason,
-		@Schema(description = "지금 취소할 때 환불 계좌를 받아야 하는지 (NONE: 받지 않음, OPTIONAL: 이미 입금한 고객만 입력, REQUIRED: 필수)")
-		RefundAccountRequirement refundAccountRequirement
+		@Schema(description = "지금 취소하면 예약금을 환불받는지. true면 취소할 때 환불 계좌를 반드시 보내고, false면 보내지 않습니다.")
+		boolean refundable
 	) {
 	}
 }

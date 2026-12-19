@@ -25,7 +25,6 @@ import nailroad.domain.reservation.dto.response.ReservationCreateResponse;
 import nailroad.domain.reservation.entity.Reservation;
 import nailroad.domain.reservation.entity.ReservationPayment;
 import nailroad.domain.reservation.enums.CancelledBy;
-import nailroad.domain.reservation.enums.RefundAccountRequirement;
 import nailroad.domain.reservation.enums.ReservationStatus;
 import nailroad.domain.reservation.repository.ReservationPaymentRepository;
 import nailroad.domain.reservation.repository.ReservationRepository;
@@ -188,7 +187,7 @@ public class ReservationService {
 
 	/**
 	 * 고객이 시술 시작 전까지 예약을 취소한다. 취소 사유는 받지 않는다.
-	 * 돌려받을 예약금이 있으면 환불 계좌를 함께 받는다. 환불되는 줄 알고 취소하지 않도록, 환불 대상이 아닌데 계좌를 보내면 거부한다.
+	 * 환불 대상이면 환불 계좌를 함께 받는다. 환불되는 줄 알고 취소하지 않도록, 환불 대상이 아닌데 계좌를 보내면 거부한다.
 	 */
 	@Transactional
 	public ReservationCancelResponse cancel(Long userId, Long reservationId, RefundAccountRequest refundAccount) {
@@ -196,20 +195,20 @@ public class ReservationService {
 			.orElseThrow(() -> new CustomException(ReservationErrorCode.RESERVATION_NOT_FOUND));
 		LocalDateTime now = LocalDateTime.now(clock);
 		validateCancellable(reservation, now);
-		RefundAccountRequirement requirement = reservation.refundAccountRequirement(now);
-		if (refundAccount == null && requirement == RefundAccountRequirement.REQUIRED) {
+		boolean refundable = reservation.isRefundable(now);
+		if (refundable && refundAccount == null) {
 			throw new CustomException(ReservationErrorCode.REFUND_ACCOUNT_REQUIRED);
 		}
-		if (refundAccount != null) {
-			if (requirement == RefundAccountRequirement.NONE) {
-				throw new CustomException(ReservationErrorCode.NOT_REFUNDABLE);
-			}
+		if (!refundable && refundAccount != null) {
+			throw new CustomException(ReservationErrorCode.NOT_REFUNDABLE);
+		}
+		if (refundable) {
 			reservationPaymentRepository.findById(reservationId).orElseThrow().registerRefundAccount(
 				refundAccount.bankName(), refundAccount.accountNumber(), refundAccount.accountHolder());
 		}
 		reservation.cancel(ReservationStatus.CANCELLED, CancelledBy.CUSTOMER, null, now);
 		notifyOwner(reservation, NotificationType.RESERVATION_CANCELLED, "예약이 취소되었어요");
-		return new ReservationCancelResponse(reservation.getId(), refundAccount != null);
+		return new ReservationCancelResponse(reservation.getId(), refundable);
 	}
 
 	/** 관리자가 시술 시작 전까지 예약을 취소하고 고객과 사장님 모두에게 알린다. 사유는 선택이다. */

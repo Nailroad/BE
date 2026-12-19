@@ -37,7 +37,7 @@ public final class AdminReservationQueryResponse {
 		@Schema(description = "취소 시각") LocalDateTime cancelledAt,
 		@Schema(description = "취소 사유. 고객 취소는 항상 '고객 개인 사정'이고, 사유 없이 취소한 관리자 취소는 null입니다.")
 		String cancelReason,
-		@Schema(description = "환불 기준. '입금 확인 전 취소'면 실제로 입금됐는지 확인한 뒤 환불합니다.", example = "시술 2일 전까지 취소")
+		@Schema(description = "환불 기준", example = "시술 2일 전까지 취소")
 		String refundBasis,
 		@Schema(description = "환불 금액(원)") int refundPrice,
 		@Schema(description = "환불 계좌 은행명. 환불 완료, 관리자 취소, 자동 취소는 null입니다.") String bankName,
