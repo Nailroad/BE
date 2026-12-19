@@ -120,6 +120,12 @@ class SecurityConfigAuthorizationTest {
 		mockMvc.perform(get("/api/v1/shops/3/reviews/summary")).andExpect(status().isOk());
 	}
 
+	// 샵 리뷰 목록은 로그인하지 않아도 조회할 수 있는지 확인한다.
+	@Test
+	void opensShopReviewListWithoutToken() throws Exception {
+		mockMvc.perform(get("/api/v1/shops/3/reviews")).andExpect(status().isOk());
+	}
+
 	@Configuration
 	@EnableWebMvc
 	@EnableWebSecurity
@@ -143,7 +149,7 @@ class SecurityConfigAuthorizationTest {
 	static class StubController {
 
 		@GetMapping({"/api/v1/owner/reservations", "/api/v1/reservations/current", "/api/v1/admin/reservations",
-			"/api/v1/auth/me", "/api/v1/onboarding/terms", "/api/v1/shops/{shopId}/reviews/summary"})
+			"/api/v1/auth/me", "/api/v1/onboarding/terms", "/api/v1/shops/{shopId}/reviews", "/api/v1/shops/{shopId}/reviews/summary"})
 		String ok() {
 			return "ok";
 		}

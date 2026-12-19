@@ -7,6 +7,7 @@ import static org.mockito.Mockito.when;
 import java.util.List;
 import nailroad.domain.shop.dto.request.ReviewCreateRequest;
 import nailroad.domain.shop.dto.response.ReviewCreateResponse;
+import nailroad.domain.shop.dto.response.ReviewListResponse;
 import nailroad.domain.shop.dto.response.ReviewSummaryResponse;
 import nailroad.domain.shop.service.ShopReviewQueryService;
 import nailroad.domain.shop.service.ShopReviewService;
@@ -44,5 +45,16 @@ class ReviewControllerTest {
 		ApiResponse<ReviewSummaryResponse> response = controller.getSummary(3L);
 
 		assertSame(summary, response.getResult());
+	}
+
+	// 경로의 샵 ID와 cursor, size로 리뷰 목록을 조회해 그대로 돌려주는지 확인합니다.
+	@Test
+	void returnsReviewListOfShop() {
+		ReviewListResponse list = new ReviewListResponse(List.of(), 10, false, null);
+		when(queryService.getList(3L, 50L, 10)).thenReturn(list);
+
+		ApiResponse<ReviewListResponse> response = controller.getList(3L, 50L, 10);
+
+		assertSame(list, response.getResult());
 	}
 }

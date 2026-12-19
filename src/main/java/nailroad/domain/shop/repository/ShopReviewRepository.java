@@ -3,6 +3,8 @@ package nailroad.domain.shop.repository;
 import java.util.Collection;
 import java.util.List;
 import nailroad.domain.shop.entity.ShopReview;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Slice;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -40,4 +42,13 @@ public interface ShopReviewRepository extends JpaRepository<ShopReview, Long> {
 
 		long getReviewCount();
 	}
+
+	/** 샵 리뷰를 최신순(ID 내림차순)으로, cursor보다 작은 ID부터 한 페이지 가져온다. */
+	@Query("""
+		SELECT review
+		FROM ShopReview review
+		WHERE review.shop.id = :shopId AND review.id < :cursor
+		ORDER BY review.id DESC
+		""")
+	Slice<ShopReview> findPage(@Param("shopId") Long shopId, @Param("cursor") long cursor, Pageable pageable);
 }
