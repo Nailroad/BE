@@ -12,6 +12,7 @@ import nailroad.domain.reservation.dto.response.CustomerReservationQueryResponse
 import nailroad.domain.reservation.dto.response.CustomerReservationQueryResponse.PastListResponse;
 import nailroad.domain.reservation.dto.response.ReservationCancelResponse;
 import nailroad.domain.reservation.dto.response.ReservationCreateResponse;
+import nailroad.domain.reservation.enums.CancelledBy;
 import nailroad.domain.reservation.enums.ReservationStatus;
 import nailroad.domain.reservation.service.CustomerReservationService;
 import nailroad.domain.reservation.service.ReservationService;
@@ -165,15 +166,17 @@ class ReservationControllerTest {
 	@Test
 	void getsReservationDetail() throws Exception {
 		when(customerReservationService.getDetail(7L, 11L)).thenReturn(new DetailResponse(11L,
-			ReservationStatus.REQUESTED, "손샘물", IMAGE_URL, true, RemovalType.SAME_SALON, "짧게 해주세요.", STARTS_AT, 75,
-			null));
+			ReservationStatus.CANCELLED, "손샘물", IMAGE_URL, true, RemovalType.SAME_SALON, "짧게 해주세요.", STARTS_AT, 75,
+			null, CancelledBy.ADMIN, "샵 사정으로 시술이 어렵습니다."));
 
 		mockMvc.perform(get("/api/v1/reservations/11"))
 			.andExpect(status().isOk())
 			.andExpect(jsonPath("$.result.reservationId").value(11))
 			.andExpect(jsonPath("$.result.extensionRequired").value(true))
 			.andExpect(jsonPath("$.result.removalType").value("SAME_SALON"))
-			.andExpect(jsonPath("$.result.customerRequest").value("짧게 해주세요."));
+			.andExpect(jsonPath("$.result.customerRequest").value("짧게 해주세요."))
+			.andExpect(jsonPath("$.result.cancelledBy").value("ADMIN"))
+			.andExpect(jsonPath("$.result.cancelReason").value("샵 사정으로 시술이 어렵습니다."));
 	}
 
 	// 본인 예약이 아니면 서비스의 찾을 수 없음 오류를 그대로 응답하는지 확인한다.

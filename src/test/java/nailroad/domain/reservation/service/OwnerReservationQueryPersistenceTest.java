@@ -18,6 +18,7 @@ import nailroad.domain.reservation.code.ReservationErrorCode;
 import nailroad.domain.reservation.dto.response.OwnerReservationQueryResponse.DetailResponse;
 import nailroad.domain.reservation.dto.response.OwnerReservationQueryResponse.ListResponse;
 import nailroad.domain.reservation.entity.Reservation;
+import nailroad.domain.reservation.enums.CancelledBy;
 import nailroad.domain.reservation.enums.ReservationStatus;
 import nailroad.domain.reservation.repository.ReservationRepository;
 import nailroad.domain.shop.entity.Designer;
@@ -209,6 +210,21 @@ class OwnerReservationQueryPersistenceTest {
 		assertEquals(PRICE, detail.price());
 		assertEquals(DURATION_MINUTES, detail.durationMinutes());
 		assertEquals("투명한 핑크 시럽네일로 부탁드려요.", detail.customerRequest());
+		assertNull(detail.cancelledBy());
+		assertNull(detail.cancelReason());
+	}
+
+	// 취소된 예약이면 누가 왜 취소했는지 함께 보여주는지 확인한다.
+	@Test
+	void returnsCancelInfoOfCancelledReservation() {
+		Reservation reservation = reservation(customer("김민지"), ReservationStatus.CONFIRMED, CHANGED_AT);
+		transactionTemplate.executeWithoutResult(tx -> entityManager.find(Reservation.class, reservation.getId())
+			.cancel(ReservationStatus.CANCELLED, CancelledBy.ADMIN, "샵 사정으로 시술이 어렵습니다.", CHANGED_AT));
+
+		DetailResponse detail = service.getDetail(owner.getId(), reservation.getId());
+
+		assertEquals(CancelledBy.ADMIN, detail.cancelledBy());
+		assertEquals("샵 사정으로 시술이 어렵습니다.", detail.cancelReason());
 	}
 
 	// 다른 샵의 예약이나 없는 예약은 찾을 수 없다고 응답하는지 확인한다.
