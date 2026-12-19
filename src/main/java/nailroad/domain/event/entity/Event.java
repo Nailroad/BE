@@ -14,10 +14,12 @@ import lombok.Builder;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import nailroad.domain.event.enums.EventType;
+import org.hibernate.annotations.DynamicUpdate;
 
 /** 홈 상단 배너와, 배너를 눌렀을 때 보여줄 이벤트 */
 @Getter
 @Entity
+@DynamicUpdate
 @Table(name = "event")
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class Event {
