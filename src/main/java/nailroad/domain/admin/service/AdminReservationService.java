@@ -1,24 +1,32 @@
 package nailroad.domain.admin.service;
 
+import java.time.Clock;
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
 import nailroad.domain.admin.dto.AdminReservationQueryResponse.DepositItem;
+import nailroad.domain.admin.dto.AdminReservationQueryResponse.RefundItem;
 import nailroad.domain.reservation.entity.Reservation;
 import nailroad.domain.reservation.entity.ReservationPayment;
+import nailroad.domain.reservation.enums.CancelledBy;
 import nailroad.domain.reservation.enums.ReservationStatus;
 import nailroad.domain.reservation.repository.ReservationPaymentRepository;
 import nailroad.domain.shop.entity.Shop;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-/** 관리자가 예약금 입금을 확인하고 사장님께 송금할 예약과, 송금을 마친 예약을 조회한다. */
+/** 관리자가 사장님께 송금할 예약금과 고객에게 환불할 예약금을, 처리를 마친 내역과 함께 조회한다. */
 @Service
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
 public class AdminReservationService {
 
+	/** 입금 대기 중 취소된 예약을 환불 목록에 보여주는 기간. 입금하지 않은 예약이 계속 쌓이지 않게 한다. */
+	private static final int UNVERIFIED_CANCEL_DAYS = 30;
+
 	private final ReservationPaymentRepository reservationPaymentRepository;
+	private final Clock clock;
 
 	/** 입금 대기를 입금 기한이 가까운 순으로 먼저, 그 뒤에 확인 완료를 최근 송금순으로 보여준다. */
 	public List<DepositItem> getDepositList() {
@@ -27,6 +35,36 @@ public class AdminReservationService {
 				reservationPaymentRepository.findAllPaid().stream())
 			.map(this::toItem)
 			.toList();
+	}
+
+	/** 환불 대기, 입금 확인 필요(입금 대기 중 취소), 환불 완료 순으로 보여준다. */
+	public List<RefundItem> getRefundList() {
+		return Stream.of(reservationPaymentRepository.findAllPendingRefunds(),
+				reservationPaymentRepository.findAllUnverifiedCancels(
+					LocalDateTime.now(clock).minusDays(UNVERIFIED_CANCEL_DAYS)),
+				reservationPaymentRepository.findAllRefunded())
+			.flatMap(List::stream)
+			.map(this::toRefundItem)
+			.toList();
+	}
+
+	private RefundItem toRefundItem(ReservationPayment payment) {
+		Reservation reservation = payment.getReservation();
+		boolean byCustomer = reservation.getCancelledBy() == CancelledBy.CUSTOMER;
+		boolean depositVerified = payment.getDepositVerifiedAt() != null;
+		return new RefundItem(reservation.getId(), reservation.getUser().getName(), reservation.getUser().getPhone(),
+			reservation.getEstimateSchedule().getEstimateResponse().getShop().getShopName(),
+			reservation.getConfirmedAt() != null, reservation.getStartsAt(), reservation.getCancelledAt(),
+			byCustomer ? "고객 개인 사정" : reservation.getCancelReason(), refundBasis(depositVerified, byCustomer),
+			depositVerified, payment.getDepositPrice(), payment.getRefundBankName(), payment.getRefundAccountNumber(),
+			payment.getRefundAccountHolder(), payment.getRefundedAt());
+	}
+
+	private String refundBasis(boolean depositVerified, boolean byCustomer) {
+		if (!depositVerified) {
+			return "입금 확인 전 취소";
+		}
+		return byCustomer ? "시술 2일 전까지 취소" : "전액 환불";
 	}
 
 	/** 입금 대기는 송금할 때 뺄 수수료를, 확인 완료는 기록된 수수료를 보여준다. */

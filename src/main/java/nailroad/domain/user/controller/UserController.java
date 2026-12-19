@@ -35,7 +35,7 @@ public class UserController {
 
 	@DeleteMapping("/me")
 	@Operation(summary = "회원 탈퇴",
-		description = "진행 중인 예약이나 등록한 샵이 있으면 탈퇴할 수 없습니다. 탈퇴하면 리프레시 토큰 쿠키도 만료시킵니다.")
+		description = "진행 중인 예약, 환불이 끝나지 않은 예약, 등록한 샵이 있으면 탈퇴할 수 없습니다. 탈퇴하면 리프레시 토큰 쿠키도 만료시킵니다.")
 	public ApiResponse<Void> withdraw(
 		@Parameter(hidden = true) @AuthenticationPrincipal User user,
 		HttpServletResponse response

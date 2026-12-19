@@ -9,6 +9,7 @@ import nailroad.domain.design.repository.DesignLikeRepository;
 import nailroad.domain.notification.repository.FcmTokenRepository;
 import nailroad.domain.notification.repository.NotificationRepository;
 import nailroad.domain.reservation.enums.ReservationStatus;
+import nailroad.domain.reservation.repository.ReservationPaymentRepository;
 import nailroad.domain.reservation.repository.ReservationRepository;
 import nailroad.domain.shop.enums.ShopApprovalStatus;
 import nailroad.domain.shop.repository.ShopLikeRepository;
@@ -28,6 +29,7 @@ public class UserWithdrawalService {
 	private final UserRepository userRepository;
 	private final ShopRepository shopRepository;
 	private final ReservationRepository reservationRepository;
+	private final ReservationPaymentRepository reservationPaymentRepository;
 	private final RefreshTokenRepository refreshTokenRepository;
 	private final FcmTokenRepository fcmTokenRepository;
 	private final NotificationRepository notificationRepository;
@@ -51,6 +53,10 @@ public class UserWithdrawalService {
 		}
 		if (reservationRepository.existsByUser_IdAndStatusIn(userId, ReservationStatus.ACTIVE_STATUSES)) {
 			throw new CustomException(UserErrorCode.ACTIVE_RESERVATION_EXISTS);
+		}
+		// 탈퇴하면 연락처가 지워져 환불할 수 없으므로, 환불이 끝날 때까지 막는다.
+		if (reservationPaymentRepository.existsPendingRefundByUserId(userId)) {
+			throw new CustomException(UserErrorCode.REFUND_PENDING);
 		}
 
 		refreshTokenRepository.deleteAllByUserId(userId);

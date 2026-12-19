@@ -71,7 +71,9 @@ public final class CustomerReservationQueryResponse {
 		@Schema(description = "입금 대기가 아니면 null") Deposit deposit,
 		@Schema(description = "취소한 주체 (CUSTOMER: 고객, OWNER: 사장님, ADMIN: 운영팀, SYSTEM: 자동 취소). 취소된 예약이 아니면 null")
 		CancelledBy cancelledBy,
-		@Schema(description = "취소 사유. 없으면 null") String cancelReason
+		@Schema(description = "취소 사유. 없으면 null") String cancelReason,
+		@Schema(description = "지금 취소하면 예약금을 환불받는지. true면 취소할 때 환불 계좌를 반드시 보내고, false면 보내지 않습니다.")
+		boolean refundable
 	) {
 	}
 }

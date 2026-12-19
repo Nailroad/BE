@@ -1,7 +1,9 @@
 package nailroad.domain.reservation.service;
 
 import jakarta.persistence.EntityManager;
+import java.time.Clock;
 import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -41,6 +43,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -294,6 +297,23 @@ class CustomerReservationQueryPersistenceTest {
 		assertEquals("샵 사정으로 시술이 어렵습니다.", detail.cancelReason());
 	}
 
+	// 지금 취소하면 환불받는지 알려주는지 확인한다. 입금이 확인됐고 환불 기한(시술 2일 전 23:59) 전이어야 한다.
+	@ParameterizedTest
+	@CsvSource({
+		"REQUESTED, 2026-12-20T14:00, false",
+		"DEPOSIT_PENDING, 2026-12-20T14:00, false",
+		"DEPOSIT_CONFIRMED, 2026-12-14T00:00, true",
+		"CONFIRMED, 2026-12-14T00:00, true",
+		"DEPOSIT_CONFIRMED, 2026-12-13T23:30, false",
+		"CONFIRMED, 2026-12-13T23:30, false",
+		"CANCELLED, 2026-12-20T14:00, false"
+	})
+	void returnsWhetherRefundable(ReservationStatus status, LocalDateTime startsAt, boolean expected) {
+		Reservation reservation = reservation(customer, status, startsAt);
+
+		assertEquals(expected, service.getDetail(customer.getId(), reservation.getId()).refundable());
+	}
+
 	// 다른 고객의 예약이나 없는 예약은 찾을 수 없다고 응답하는지 확인한다.
 	@Test
 	void hidesReservationOfOtherCustomer() {
@@ -365,6 +385,11 @@ class CustomerReservationQueryPersistenceTest {
 		@Bean
 		CloudFrontImageUrlService cloudFrontImageUrlService() {
 			return new CloudFrontImageUrlService(CDN);
+		}
+
+		@Bean
+		Clock clock() {
+			return Clock.fixed(NOW.atZone(ZoneId.of("Asia/Seoul")).toInstant(), ZoneId.of("Asia/Seoul"));
 		}
 	}
 }

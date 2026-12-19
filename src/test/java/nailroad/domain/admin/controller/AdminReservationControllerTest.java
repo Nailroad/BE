@@ -3,6 +3,7 @@ package nailroad.domain.admin.controller;
 import java.time.LocalDateTime;
 import java.util.List;
 import nailroad.domain.admin.dto.AdminReservationQueryResponse.DepositItem;
+import nailroad.domain.admin.dto.AdminReservationQueryResponse.RefundItem;
 import nailroad.domain.admin.service.AdminReservationService;
 import nailroad.domain.reservation.code.ReservationErrorCode;
 import nailroad.domain.reservation.service.ReservationService;
@@ -13,6 +14,7 @@ import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
+import static org.hamcrest.Matchers.nullValue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.doThrow;
@@ -110,5 +112,32 @@ class AdminReservationControllerTest {
 			.andExpect(jsonPath("$.code").value("VALIDATION400"));
 
 		verify(reservationService, never()).cancelByAdmin(anyLong(), any());
+	}
+
+	// GET /api/v1/admin/reservations/refunds가 환불 목록을 송금에 필요한 정보와 함께 응답하는지 확인한다.
+	@Test
+	void getsRefundList() throws Exception {
+		when(adminReservationService.getRefundList()).thenReturn(List.of(new RefundItem(11L, "김민지", "010-1234-5678",
+			"손샘물", true, LocalDateTime.of(2026, 12, 20, 13, 0), LocalDateTime.of(2026, 12, 12, 14, 0), "고객 개인 사정",
+			"시술 2일 전까지 취소", true, 20_000, "국민은행", "12345678901234", "김민지", null)));
+
+		mockMvc.perform(get("/api/v1/admin/reservations/refunds"))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.result[0].reservationId").value(11))
+			.andExpect(jsonPath("$.result[0].customerPhone").value("010-1234-5678"))
+			.andExpect(jsonPath("$.result[0].depositVerified").value(true))
+			.andExpect(jsonPath("$.result[0].refundPrice").value(20000))
+			.andExpect(jsonPath("$.result[0].accountNumber").value("12345678901234"))
+			.andExpect(jsonPath("$.result[0].refundedAt").value(nullValue()));
+	}
+
+	// PATCH /api/v1/admin/reservations/{reservationId}/refund-complete가 환불을 완료 처리하는지 확인한다.
+	@Test
+	void completesRefund() throws Exception {
+		mockMvc.perform(patch("/api/v1/admin/reservations/11/refund-complete"))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.message").value("환불을 완료 처리했습니다."));
+
+		verify(reservationService).completeRefund(11L);
 	}
 }

@@ -25,4 +25,27 @@ public final class AdminReservationQueryResponse {
 		@Schema(description = "입금 확인과 송금을 마친 시각. 입금 대기는 null입니다.") LocalDateTime paidAt
 	) {
 	}
+
+	@Schema(name = "AdminRefundItem")
+	public record RefundItem(
+		Long reservationId,
+		String customerName,
+		@Schema(description = "고객 전화번호. 환불 계좌가 없으면 이 번호로 연락해 확인합니다.") String customerPhone,
+		String shopName,
+		@Schema(description = "사장님이 최종 확정한 예약이면 true") boolean confirmed,
+		@Schema(description = "시술 시작 시각") LocalDateTime startsAt,
+		@Schema(description = "취소 시각") LocalDateTime cancelledAt,
+		@Schema(description = "취소 사유. 고객 취소는 항상 '고객 개인 사정'이고, 사유 없이 취소한 관리자 취소는 null입니다.")
+		String cancelReason,
+		@Schema(description = "환불 기준", example = "시술 2일 전까지 취소")
+		String refundBasis,
+		@Schema(description = "운영팀이 입금을 확인한 예약이면 true. false면 실제로 입금됐는지 통장에서 확인한 뒤 환불합니다.")
+		boolean depositVerified,
+		@Schema(description = "환불 금액(원)") int refundPrice,
+		@Schema(description = "환불 계좌 은행명. 환불 대기 중인 고객 취소만 있고, 나머지는 null입니다.") String bankName,
+		@Schema(description = "환불 계좌번호 (숫자만)") String accountNumber,
+		@Schema(description = "환불 계좌 예금주") String accountHolder,
+		@Schema(description = "환불을 마친 시각. 환불 대기는 null입니다.") LocalDateTime refundedAt
+	) {
+	}
 }

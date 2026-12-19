@@ -106,6 +106,15 @@ public class Reservation extends BaseEntity {
 		this.cancelledAt = cancelledAt;
 	}
 
+	/**
+	 * 고객이 지금 취소하면 예약금을 환불받는지 알려준다. 입금이 확인된 예약만 환불한다.
+	 * 환불 기한은 시술 2일 전 23:59까지, 즉 시술 전날 00:00 전까지다.
+	 */
+	public boolean isRefundable(LocalDateTime now) {
+		return (status == ReservationStatus.DEPOSIT_CONFIRMED || status == ReservationStatus.CONFIRMED)
+			&& now.isBefore(startsAt.toLocalDate().minusDays(1).atStartOfDay());
+	}
+
 	/** 시술 종료 시각이 지난 확정 예약을 시술 완료로 바꾼다. */
 	public void complete() {
 		this.status = ReservationStatus.COMPLETED;

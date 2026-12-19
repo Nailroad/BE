@@ -1,5 +1,7 @@
 package nailroad.domain.reservation.service;
 
+import java.time.Clock;
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Objects;
 import lombok.RequiredArgsConstructor;
@@ -35,6 +37,7 @@ public class CustomerReservationService {
 	private final ReservationRepository reservationRepository;
 	private final ReservationPaymentRepository reservationPaymentRepository;
 	private final CloudFrontImageUrlService imageUrlService;
+	private final Clock clock;
 
 	@Value("${app.reservation.deposit-account.bank-name:}")
 	private String depositBankName;
@@ -77,7 +80,8 @@ public class CustomerReservationService {
 			response.getShop().getShopName(), imageUrl(estimate), estimate.getExtensionRequired(),
 			estimate.getRemovalType(), estimate.getCustomerRequest(), reservation.getStartsAt(),
 			response.getDurationTimes(), deposit(reservation),
-			reservation.getCancelledBy(), reservation.getCancelReason());
+			reservation.getCancelledBy(), reservation.getCancelReason(),
+			reservation.isRefundable(LocalDateTime.now(clock)));
 	}
 
 	private PastListResponse.Item toItem(Reservation reservation) {
