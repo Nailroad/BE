@@ -11,6 +11,7 @@ import nailroad.domain.admin.dto.EventSaveRequest;
 import nailroad.domain.admin.service.AdminEventService;
 import nailroad.global.response.ApiResponse;
 import org.springframework.http.HttpStatus;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -54,5 +55,12 @@ public class AdminEventController {
 	public ApiResponse<Void> update(@PathVariable Long eventId, @Valid @RequestBody EventSaveRequest request) {
 		adminEventService.update(eventId, request);
 		return ApiResponse.onSuccess("배너를 수정했습니다.");
+	}
+
+	@DeleteMapping("/{eventId}")
+	@Operation(summary = "홈 배너 삭제", description = "되돌릴 수 없습니다. 잠시 내리려면 숨김으로 수정합니다.")
+	public ApiResponse<Void> delete(@PathVariable Long eventId) {
+		adminEventService.delete(eventId);
+		return ApiResponse.onSuccess("배너를 삭제했습니다.");
 	}
 }

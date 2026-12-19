@@ -99,13 +99,26 @@ class AdminEventPersistenceTest {
 		assertEquals(List.of(other), ids(service.getList(true)));
 	}
 
-	// 없는 배너는 수정할 수 없는지 확인한다.
+	// 배너를 삭제하면 그 배너만 사라지는지 확인한다.
+	@Test
+	void deletesEvent() {
+		Long eventId = save(1, true);
+		Long other = save(2, true);
+
+		service.delete(eventId);
+
+		assertEquals(List.of(other), ids(service.getList(null)));
+	}
+
+	// 없는 배너는 수정하거나 삭제할 수 없는지 확인한다.
 	@Test
 	void refusesUnknownEvent() {
 		EventSaveRequest request = new EventSaveRequest("새 제목", "새 내용", IMAGE_KEY, START, END, 1, true);
 
 		assertEquals(EventErrorCode.NOT_FOUND,
 			assertThrows(CustomException.class, () -> service.update(1_000L, request)).getErrorCode());
+		assertEquals(EventErrorCode.NOT_FOUND,
+			assertThrows(CustomException.class, () -> service.delete(1_000L)).getErrorCode());
 	}
 
 	private Long save(int displayOrder, boolean visible) {

@@ -19,6 +19,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
@@ -84,6 +85,16 @@ class AdminEventControllerTest {
 			.andExpect(jsonPath("$.message").value("배너를 수정했습니다."));
 
 		verify(adminEventService).update(3L, REQUEST);
+	}
+
+	// DELETE /api/v1/admin/events/{eventId}가 배너를 삭제하는지 확인한다.
+	@Test
+	void deletes() throws Exception {
+		mockMvc.perform(delete("/api/v1/admin/events/3"))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.message").value("배너를 삭제했습니다."));
+
+		verify(adminEventService).delete(3L);
 	}
 
 	// 빈 값, 다른 용도의 이미지 키, 시작일보다 빠른 종료일, 음수 순서는 등록도 수정도 하지 않는지 확인한다.

@@ -14,7 +14,7 @@ import nailroad.global.exception.CustomException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-/** 관리자가 홈 상단 배너를 조회하고 등록, 수정한다. */
+/** 관리자가 홈 상단 배너를 조회하고 등록, 수정, 삭제한다. */
 @Service
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
@@ -54,6 +54,11 @@ public class AdminEventService {
 	public void update(Long eventId, EventSaveRequest request) {
 		find(eventId).update(request.title().strip(), request.content().strip(), request.imageKey(),
 			request.startDate(), request.endDate(), request.displayOrder(), request.visible());
+	}
+
+	@Transactional
+	public void delete(Long eventId) {
+		eventRepository.delete(find(eventId));
 	}
 
 	private Event find(Long eventId) {
