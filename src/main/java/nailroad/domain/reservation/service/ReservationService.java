@@ -157,8 +157,7 @@ public class ReservationService {
 	 */
 	@Transactional
 	public void confirmDeposit(Long reservationId) {
-		Reservation reservation = reservationRepository.findByIdForUpdate(reservationId)
-			.orElseThrow(() -> new CustomException(ReservationErrorCode.RESERVATION_NOT_FOUND));
+		Reservation reservation = findForAdmin(reservationId);
 		requireStatus(reservation, ReservationStatus.DEPOSIT_PENDING);
 		ReservationPayment payment = reservationPaymentRepository.findById(reservationId).orElseThrow();
 		LocalDateTime now = LocalDateTime.now(clock);
@@ -216,13 +215,21 @@ public class ReservationService {
 	/** 관리자가 시술 시작 전까지 예약을 취소하고 고객과 사장님 모두에게 알린다. 사유는 선택이다. */
 	@Transactional
 	public void cancelByAdmin(Long reservationId, String reason) {
-		Reservation reservation = reservationRepository.findByIdForUpdate(reservationId)
-			.orElseThrow(() -> new CustomException(ReservationErrorCode.RESERVATION_NOT_FOUND));
+		Reservation reservation = findForAdmin(reservationId);
 		LocalDateTime now = LocalDateTime.now(clock);
 		validateCancellable(reservation, now);
 		reservation.cancel(ReservationStatus.CANCELLED, CancelledBy.ADMIN,
 			StringUtils.hasText(reason) ? reason.strip() : null, now);
 		notifyCancelled(reservation);
+	}
+
+	/** 관리자가 고객에게 예약금을 돌려준 뒤 환불 완료로 기록한다. 두 명이 동시에 눌러도 한 번만 기록된다. */
+	@Transactional
+	public void completeRefund(Long reservationId) {
+		findForAdmin(reservationId);
+		reservationPaymentRepository.findPendingRefund(reservationId)
+			.orElseThrow(() -> new CustomException(ReservationErrorCode.NOT_REFUNDABLE))
+			.completeRefund(LocalDateTime.now(clock));
 	}
 
 	/**
@@ -301,6 +308,12 @@ public class ReservationService {
 			|| startsAt.getNano() != 0) {
 			throw new CustomException(ReservationErrorCode.INVALID_START_TIME);
 		}
+	}
+
+	/** 관리자가 처리할 예약을 잠그고 조회한다. */
+	private Reservation findForAdmin(Long reservationId) {
+		return reservationRepository.findByIdForUpdate(reservationId)
+			.orElseThrow(() -> new CustomException(ReservationErrorCode.RESERVATION_NOT_FOUND));
 	}
 
 	/** 내 샵의 해당 상태인 예약을 잠그고 가져온다. 같은 예약을 동시에 처리해도 한 번만 반영된다. */

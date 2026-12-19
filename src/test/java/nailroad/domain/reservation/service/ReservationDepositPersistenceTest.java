@@ -7,7 +7,9 @@ import java.time.ZoneId;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
+import java.util.stream.Stream;
 import nailroad.domain.admin.dto.AdminReservationQueryResponse.DepositItem;
+import nailroad.domain.admin.dto.AdminReservationQueryResponse.RefundItem;
 import nailroad.domain.admin.service.AdminReservationService;
 import nailroad.domain.design.entity.Design;
 import nailroad.domain.estimate.entity.Estimate;
@@ -24,6 +26,7 @@ import nailroad.domain.notification.service.NotificationService;
 import nailroad.domain.reservation.code.ReservationErrorCode;
 import nailroad.domain.reservation.entity.Reservation;
 import nailroad.domain.reservation.entity.ReservationPayment;
+import nailroad.domain.reservation.enums.CancelledBy;
 import nailroad.domain.reservation.enums.ReservationStatus;
 import nailroad.domain.reservation.repository.ReservationRepository;
 import nailroad.domain.shop.entity.Designer;
@@ -61,7 +64,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
-/** 관리자의 예약금 입금 확인과 입금 대기 목록, 사장님의 최종 확정을 확인한다. */
+/** 관리자의 예약금 입금 확인과 예약금 목록, 환불 목록과 환불 완료, 사장님의 최종 확정을 확인한다. */
 @SpringJUnitConfig(ReservationDepositPersistenceTest.PersistenceConfig.class)
 @DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
 @TestPropertySource(properties = {
@@ -103,7 +106,8 @@ class ReservationDepositPersistenceTest {
 		owner = user("사장님", AccountType.SHOP_OWNER);
 		shop = shop(owner, "손샘물");
 		designer = persist(Designer.builder().shop(shop).name("수연").build());
-		customer = user("김민지", AccountType.CUSTOMER);
+		customer = persist(User.builder().authProvider(AuthProvider.KAKAO).providerUserId("user-" + UUID.randomUUID())
+			.name("김민지").phone("010-1234-5678").accountType(AccountType.CUSTOMER).build());
 	}
 
 	@AfterEach
@@ -227,6 +231,88 @@ class ReservationDepositPersistenceTest {
 		payment.verifyDeposit(feePrice, paidAt);
 		persist(payment);
 		return reservation;
+	}
+
+	// 환불 목록은 환불 대기를 먼저 취소한 순으로, 그 뒤에 환불 완료를 최근 환불순으로 보여주는지 확인한다.
+	// 환불할 돈이 없거나 환불 기한이 지나 취소한 예약은 보여주지 않는다.
+	@Test
+	void listsPendingRefundsThenCompletedOnes() {
+		ReservationPayment refundedFirst = cancelled(CancelledBy.CUSTOMER, true, true, NOW.minusDays(5));
+		ReservationPayment refundedLast = cancelled(CancelledBy.ADMIN, true, false, NOW.minusDays(6));
+		refunded(refundedFirst, NOW.minusDays(2));
+		refunded(refundedLast, NOW.minusDays(1));
+		ReservationPayment byCustomer = cancelled(CancelledBy.CUSTOMER, true, true, NOW.minusHours(1));
+		ReservationPayment beforeVerification = cancelled(CancelledBy.CUSTOMER, false, true, NOW.minusHours(2));
+		ReservationPayment byAdmin = cancelled(CancelledBy.ADMIN, true, false, NOW.minusHours(3));
+		ReservationPayment bySystem = cancelled(CancelledBy.SYSTEM, true, false, NOW.minusHours(4));
+		cancelled(CancelledBy.CUSTOMER, true, false, NOW.minusHours(5));
+		cancelled(CancelledBy.SYSTEM, false, false, NOW.minusHours(6));
+		completed(100, NOW.minusDays(1));
+
+		List<RefundItem> items = adminService.getRefundList();
+
+		assertEquals(Stream.of(bySystem, byAdmin, beforeVerification, byCustomer, refundedLast, refundedFirst)
+			.map(ReservationPayment::getId).toList(), items.stream().map(RefundItem::reservationId).toList());
+		assertEquals(new RefundItem(byCustomer.getId(), "김민지", "010-1234-5678", "손샘물", true, STARTS_AT,
+			NOW.minusHours(1), "고객 개인 사정", "시술 2일 전까지 취소", 20_000, "국민은행", "12345678901234", "김민지",
+			null), items.get(3));
+		assertEquals(new RefundItem(byAdmin.getId(), "김민지", "010-1234-5678", "손샘물", true, STARTS_AT,
+			NOW.minusHours(3), "샵 사정으로 시술이 어렵습니다.", "전액 환불", 20_000, null, null, null, null), items.get(1));
+		assertEquals("입금 확인 전 취소", items.get(2).refundBasis());
+		assertEquals(false, items.get(2).confirmed());
+		assertEquals(NOW.minusDays(1), items.get(4).refundedAt());
+	}
+
+	// 환불 완료를 누르면 환불 시각이 저장되고, 같은 예약을 두 번 환불할 수 없는지 확인한다.
+	@Test
+	void completesRefundOnce() {
+		Long reservationId = cancelled(CancelledBy.CUSTOMER, true, true, NOW.minusHours(1)).getId();
+
+		service.completeRefund(reservationId);
+
+		assertEquals(List.of(NOW), adminService.getRefundList().stream().map(RefundItem::refundedAt).toList());
+		assertRefundRefused(reservationId, ReservationErrorCode.NOT_REFUNDABLE);
+	}
+
+	// 환불 대상이 아니거나 없는 예약은 환불 완료로 바꿀 수 없는지 확인한다.
+	@Test
+	void refusesToCompleteRefundUnlessRefundable() {
+		assertRefundRefused(completed(100, NOW).getId(), ReservationErrorCode.NOT_REFUNDABLE);
+		assertRefundRefused(cancelled(CancelledBy.CUSTOMER, true, false, NOW).getId(),
+			ReservationErrorCode.NOT_REFUNDABLE);
+		assertRefundRefused(Long.MAX_VALUE, ReservationErrorCode.RESERVATION_NOT_FOUND);
+	}
+
+	private void assertRefundRefused(Long reservationId, ReservationErrorCode errorCode) {
+		CustomException exception = assertThrows(CustomException.class, () -> service.completeRefund(reservationId));
+		assertEquals(errorCode, exception.getErrorCode());
+	}
+
+	/** 취소된 예약의 예약금 정보를 만든다. 입금이 확인된 예약은 사장님이 확정까지 한 것으로 본다. */
+	private ReservationPayment cancelled(CancelledBy cancelledBy, boolean depositVerified, boolean withRefundAccount,
+		LocalDateTime cancelledAt) {
+		Reservation reservation = reservation(shop, designer, ReservationStatus.REQUESTED, STARTS_AT);
+		return transactionTemplate.execute(status -> {
+			Reservation managed = entityManager.find(Reservation.class, reservation.getId());
+			ReservationPayment payment = ReservationPayment.builder().reservation(managed).depositPrice(20_000)
+				.depositDueAt(NOW).build();
+			if (depositVerified) {
+				payment.verifyDeposit(100, cancelledAt.minusDays(1));
+				managed.confirm(cancelledAt.minusHours(1));
+			}
+			if (withRefundAccount) {
+				payment.registerRefundAccount("국민은행", "12345678901234", "김민지");
+			}
+			managed.cancel(ReservationStatus.CANCELLED, cancelledBy,
+				cancelledBy == CancelledBy.CUSTOMER ? null : "샵 사정으로 시술이 어렵습니다.", cancelledAt);
+			entityManager.persist(payment);
+			return payment;
+		});
+	}
+
+	private void refunded(ReservationPayment payment, LocalDateTime refundedAt) {
+		transactionTemplate.executeWithoutResult(status -> entityManager
+			.find(ReservationPayment.class, payment.getId()).completeRefund(refundedAt));
 	}
 
 	// 사장님이 확정하면 예약 확정이 되고 확정 시각이 저장되는지 확인한다.

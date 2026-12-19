@@ -6,6 +6,7 @@ import jakarta.validation.Valid;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
 import nailroad.domain.admin.dto.AdminReservationQueryResponse.DepositItem;
+import nailroad.domain.admin.dto.AdminReservationQueryResponse.RefundItem;
 import nailroad.domain.admin.dto.ReservationCancelRequest;
 import nailroad.domain.admin.service.AdminReservationService;
 import nailroad.domain.reservation.service.ReservationService;
@@ -59,5 +60,22 @@ public class AdminReservationController {
 	) {
 		reservationService.cancelByAdmin(reservationId, request == null ? null : request.reason());
 		return ApiResponse.onSuccess("예약을 취소했습니다.");
+	}
+
+	@GetMapping("/refunds")
+	@Operation(summary = "환불 목록 조회", description = """
+		환불 대기 예약을 먼저 취소한 순으로, 그 뒤에 환불 완료 예약을 최근 환불순으로 조회합니다.
+		refundedAt이 null이면 환불 대기, 있으면 환불 완료입니다.
+		관리자 취소와 자동 취소는 환불 계좌가 없으므로 고객 전화번호로 연락해 확인합니다.
+		""")
+	public ApiResponse<List<RefundItem>> getRefundList() {
+		return ApiResponse.onSuccess("환불 목록을 조회했습니다.", adminReservationService.getRefundList());
+	}
+
+	@PatchMapping("/{reservationId}/refund-complete")
+	@Operation(summary = "환불 완료 처리", description = "고객에게 예약금을 돌려준 뒤 호출합니다. 환불 대기인 예약이 아니면 409를 반환합니다.")
+	public ApiResponse<Void> completeRefund(@PathVariable Long reservationId) {
+		reservationService.completeRefund(reservationId);
+		return ApiResponse.onSuccess("환불을 완료 처리했습니다.");
 	}
 }
