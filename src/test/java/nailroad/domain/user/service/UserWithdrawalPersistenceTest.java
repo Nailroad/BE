@@ -27,6 +27,7 @@ import nailroad.domain.notification.entity.Notification;
 import nailroad.domain.notification.enums.NotificationType;
 import nailroad.domain.notification.repository.FcmTokenRepository;
 import nailroad.domain.reservation.entity.Reservation;
+import nailroad.domain.reservation.entity.ReservationPayment;
 import nailroad.domain.reservation.enums.ReservationStatus;
 import nailroad.domain.reservation.repository.ReservationRepository;
 import nailroad.domain.shop.entity.Designer;
@@ -192,6 +193,38 @@ class UserWithdrawalPersistenceTest {
 		assertEquals(5, countOwnedBy(Reservation.class, customer));
 	}
 
+	// 환불이 끝나지 않은 예약이 있으면 탈퇴를 막고, 환불이 끝나면 탈퇴하면서 환불 계좌를 지우는지 확인한다.
+	@Test
+	void blocksWithdrawalUntilRefundedThenErasesRefundAccount() {
+		User customer = user(null);
+		Long reservationId = pendingRefund(customer);
+
+		assertBlocked(customer, UserErrorCode.REFUND_PENDING);
+
+		transactionTemplate.executeWithoutResult(status -> entityManager
+			.find(ReservationPayment.class, reservationId).completeRefund(LocalDateTime.now()));
+		service.withdraw(customer.getId());
+
+		ReservationPayment erased = entityManager.find(ReservationPayment.class, reservationId);
+		assertNull(erased.getRefundBankName());
+		assertNull(erased.getRefundAccountNumber());
+		assertNull(erased.getRefundAccountHolder());
+		assertNotNull(erased.getRefundedAt());
+	}
+
+	// 다른 고객의 환불은 탈퇴를 막지 않고, 탈퇴해도 다른 고객의 환불 계좌는 그대로인지 확인한다.
+	@Test
+	void ignoresRefundOfOtherCustomer() {
+		Long othersReservationId = pendingRefund(user(null));
+		User customer = user(null);
+
+		service.withdraw(customer.getId());
+
+		assertNotNull(users.findById(customer.getId()).orElseThrow().getDeletedAt());
+		assertEquals("12345678901234",
+			entityManager.find(ReservationPayment.class, othersReservationId).getRefundAccountNumber());
+	}
+
 	// 심사 중이거나 승인된 샵이 있는 사장님은 탈퇴를 막는지 확인한다.
 	@ParameterizedTest
 	@EnumSource(value = ShopApprovalStatus.class, names = {"PENDING", "NEEDS_REVISION", "APPROVED"})
@@ -268,7 +301,16 @@ class UserWithdrawalPersistenceTest {
 			.shopName("민서네일").shopAddress("서울특별시 마포구 양화로 123").approvalStatus(approvalStatus).build());
 	}
 
-	private void reservation(User customer, ReservationStatus status, LocalDateTime visitStartsAt) {
+	/** 환불 계좌를 남기고 취소했지만 아직 환불받지 못한 예약을 만든다. */
+	private Long pendingRefund(User customer) {
+		Reservation reservation = reservation(customer, ReservationStatus.CANCELLED, LocalDateTime.now().plusDays(3));
+		ReservationPayment payment = ReservationPayment.builder().reservation(reservation).depositPrice(20_000)
+			.depositDueAt(LocalDateTime.now()).build();
+		payment.registerRefundAccount("국민은행", "12345678901234", "김네일");
+		return persist(payment).getId();
+	}
+
+	private Reservation reservation(User customer, ReservationStatus status, LocalDateTime visitStartsAt) {
 		Shop shop = shop(user(null), ShopApprovalStatus.APPROVED);
 		Designer designer = persist(Designer.builder().shop(shop).name("디자이너").build());
 		Estimate estimate = persist(Estimate.builder().user(customer).estimateImageUrl("estimates/1.jpg")
@@ -278,7 +320,7 @@ class UserWithdrawalPersistenceTest {
 			.status(EstimateResponseStatus.PROPOSED).build());
 		EstimateSchedule schedule = persist(EstimateSchedule.builder().estimateResponse(response).designer(designer)
 			.startsAt(visitStartsAt).endsAt(visitStartsAt.plusHours(2)).build());
-		persist(Reservation.builder().user(customer).estimateSchedule(schedule).status(status)
+		return persist(Reservation.builder().user(customer).estimateSchedule(schedule).status(status)
 			.startsAt(visitStartsAt).endsAt(visitStartsAt.plusHours(2)).build());
 	}
 
