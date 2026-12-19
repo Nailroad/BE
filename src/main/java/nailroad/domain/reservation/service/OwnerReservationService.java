@@ -54,7 +54,8 @@ public class OwnerReservationService {
 		return new DetailResponse(reservation.getId(), reservation.getStatus(), reservation.getUser().getName(),
 			imageUrlService.readUrl(estimate.getEstimateImageUrl()), estimate.getExtensionRequired(),
 			estimate.getRemovalType(), reservation.getStartsAt(), schedule.getDesigner().getName(),
-			response.getPrice(), response.getDurationTimes(), estimate.getCustomerRequest());
+			response.getPrice(), response.getDurationTimes(), estimate.getCustomerRequest(),
+			reservation.getCancelledBy(), reservation.getCancelReason());
 	}
 
 	private ListResponse.Item toItem(Reservation reservation) {

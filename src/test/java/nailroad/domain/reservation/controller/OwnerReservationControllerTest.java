@@ -6,6 +6,7 @@ import nailroad.domain.estimate.enums.RemovalType;
 import nailroad.domain.reservation.code.ReservationErrorCode;
 import nailroad.domain.reservation.dto.response.OwnerReservationQueryResponse.DetailResponse;
 import nailroad.domain.reservation.dto.response.OwnerReservationQueryResponse.ListResponse;
+import nailroad.domain.reservation.enums.CancelledBy;
 import nailroad.domain.reservation.enums.ReservationStatus;
 import nailroad.domain.reservation.service.OwnerReservationService;
 import nailroad.domain.reservation.service.ReservationService;
@@ -79,15 +80,18 @@ class OwnerReservationControllerTest {
 	@Test
 	void getsReservationDetail() throws Exception {
 		when(ownerReservationService.getDetail(5L, 11L)).thenReturn(new DetailResponse(11L,
-			ReservationStatus.REQUESTED, "김민지", "https://cdn.nailroad.test/estimates/nail.jpg", false,
-			RemovalType.DIFFERENT_SALON, LocalDateTime.of(2026, 12, 12, 12, 0), "수연", 68_000, 90, "참고사항"));
+			ReservationStatus.CANCELLED, "김민지", "https://cdn.nailroad.test/estimates/nail.jpg", false,
+			RemovalType.DIFFERENT_SALON, LocalDateTime.of(2026, 12, 12, 12, 0), "수연", 68_000, 90, "참고사항",
+			CancelledBy.ADMIN, "샵 사정으로 시술이 어렵습니다."));
 
 		mockMvc.perform(get("/api/v1/owner/reservations/11"))
 			.andExpect(status().isOk())
 			.andExpect(jsonPath("$.result.reservationId").value(11))
 			.andExpect(jsonPath("$.result.designerName").value("수연"))
 			.andExpect(jsonPath("$.result.price").value(68000))
-			.andExpect(jsonPath("$.result.durationMinutes").value(90));
+			.andExpect(jsonPath("$.result.durationMinutes").value(90))
+			.andExpect(jsonPath("$.result.cancelledBy").value("ADMIN"))
+			.andExpect(jsonPath("$.result.cancelReason").value("샵 사정으로 시술이 어렵습니다."));
 	}
 
 	// 내 샵의 예약이 아니면 서비스의 오류 코드를 그대로 응답하는지 확인한다.

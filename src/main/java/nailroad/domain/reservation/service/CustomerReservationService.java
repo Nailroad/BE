@@ -76,7 +76,8 @@ public class CustomerReservationService {
 		return new DetailResponse(reservation.getId(), reservation.getStatus(),
 			response.getShop().getShopName(), imageUrl(estimate), estimate.getExtensionRequired(),
 			estimate.getRemovalType(), estimate.getCustomerRequest(), reservation.getStartsAt(),
-			response.getDurationTimes(), deposit(reservation));
+			response.getDurationTimes(), deposit(reservation),
+			reservation.getCancelledBy(), reservation.getCancelReason());
 	}
 
 	private PastListResponse.Item toItem(Reservation reservation) {
