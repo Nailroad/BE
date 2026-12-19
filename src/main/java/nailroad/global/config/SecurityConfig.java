@@ -66,6 +66,8 @@ public class SecurityConfig {
 			.requestMatchers(HttpMethod.GET, "/api/v1/designs/**").permitAll()
 			.requestMatchers(HttpMethod.GET, "/api/v1/shops", "/api/v1/shops/{shopId}",
 				"/api/v1/shops/{shopId}/reviews", "/api/v1/shops/{shopId}/reviews/summary").permitAll()
+			// 관리자는 홈 배너와 매거진 이미지를 올린다. 용도별 권한은 ImageController에서 확인한다.
+			.requestMatchers(HttpMethod.POST, "/api/v1/images/presigned-url").hasAnyRole("USER", "ADMIN")
 			// 사장님 전용 경로. 고객 계정은 로그인했더라도 403으로 막는다.
 			.requestMatchers("/api/v1/owner/**").hasRole("SHOP_OWNER")
 			.requestMatchers("/api/v1/**").hasRole("USER")
