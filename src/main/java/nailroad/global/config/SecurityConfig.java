@@ -63,7 +63,7 @@ public class SecurityConfig {
 			// 온보딩 도중 그만둔 회원도 카카오 로그인 때 저장된 정보를 지울 수 있게 탈퇴만 연다.
 			.requestMatchers(HttpMethod.DELETE, "/api/v1/users/me").hasAnyRole("USER", "ONBOARDING")
 			.requestMatchers("/api/v1/auth/**").permitAll()
-			.requestMatchers(HttpMethod.GET, "/api/v1/designs/**").permitAll()
+			.requestMatchers(HttpMethod.GET, "/api/v1/designs/**", "/api/v1/events/**").permitAll()
 			.requestMatchers(HttpMethod.GET, "/api/v1/shops", "/api/v1/shops/{shopId}",
 				"/api/v1/shops/{shopId}/reviews", "/api/v1/shops/{shopId}/reviews/summary").permitAll()
 			// 관리자는 홈 배너와 매거진 이미지를 올린다. 용도별 권한은 ImageController에서 확인한다.

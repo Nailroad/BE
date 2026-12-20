@@ -2,18 +2,19 @@ package nailroad.domain.event.entity;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
-import jakarta.persistence.EnumType;
-import jakarta.persistence.Enumerated;
+import jakarta.persistence.FetchType;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
+import jakarta.persistence.JoinColumn;
+import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
 import java.time.LocalDate;
 import lombok.AccessLevel;
 import lombok.Builder;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
-import nailroad.domain.event.enums.EventType;
+import nailroad.domain.shop.entity.Shop;
 import org.hibernate.annotations.DynamicUpdate;
 
 /** 홈 상단 배너와, 배너를 눌렀을 때 보여줄 이벤트 */
@@ -29,13 +30,10 @@ public class Event {
 	@Column(name = "event_id")
 	private Long id;
 
-	/** 배너를 눌렀을 때 이동할 화면을 정하면 쓴다. 아직 입력받지 않는다. */
-	@Enumerated(EnumType.STRING)
-	@Column(name = "event_type")
-	private EventType eventType;
-
-	@Column(name = "target_id")
-	private Long targetId;
+	/** 배너를 눌렀을 때 이동할 샵. 없으면 이벤트 상세를 보여준다. */
+	@ManyToOne(fetch = FetchType.LAZY)
+	@JoinColumn(name = "shop_id")
+	private Shop shop;
 
 	@Column(name = "title", nullable = false, length = 100)
 	private String title;
@@ -64,8 +62,18 @@ public class Event {
 
 	@Builder
 	public Event(String title, String content, String eventImageUrl, LocalDate startDate, LocalDate endDate,
-		Integer displayOrder, Boolean visible) {
+		Integer displayOrder, Boolean visible, Shop shop) {
 		update(title, content, eventImageUrl, startDate, endDate, displayOrder, visible);
+		this.shop = shop;
+	}
+
+	public Long getShopId() {
+		return shop == null ? null : shop.getId();
+	}
+
+	/** 이동할 샵을 바꾼다. null이면 연결을 끊어 이벤트 상세를 보여준다. */
+	public void changeShop(Shop shop) {
+		this.shop = shop;
 	}
 
 	/** 보낸 항목만 바꾸고, null인 항목은 기존 값을 유지한다. */

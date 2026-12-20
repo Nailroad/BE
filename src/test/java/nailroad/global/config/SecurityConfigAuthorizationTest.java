@@ -138,6 +138,13 @@ class SecurityConfigAuthorizationTest {
 		mockMvc.perform(get("/api/v1/shops/3/reviews")).andExpect(status().isOk());
 	}
 
+	// 홈 배너 목록과 이벤트 상세는 로그인하지 않아도 조회할 수 있는지 확인한다.
+	@ParameterizedTest
+	@ValueSource(strings = {"/api/v1/events", "/api/v1/events/3"})
+	void opensEventsWithoutToken(String path) throws Exception {
+		mockMvc.perform(get(path)).andExpect(status().isOk());
+	}
+
 	@Configuration
 	@EnableWebMvc
 	@EnableWebSecurity
@@ -161,7 +168,8 @@ class SecurityConfigAuthorizationTest {
 	static class StubController {
 
 		@GetMapping({"/api/v1/owner/reservations", "/api/v1/reservations/current", "/api/v1/admin/reservations",
-			"/api/v1/auth/me", "/api/v1/onboarding/terms", "/api/v1/shops/{shopId}/reviews", "/api/v1/shops/{shopId}/reviews/summary"})
+			"/api/v1/auth/me", "/api/v1/onboarding/terms", "/api/v1/shops/{shopId}/reviews", "/api/v1/shops/{shopId}/reviews/summary",
+			"/api/v1/events", "/api/v1/events/{eventId}"})
 		String ok() {
 			return "ok";
 		}

@@ -35,10 +35,10 @@ class AdminEventControllerTest {
 	private static final String IMAGE_KEY = "events/0b7a1f4e-3c52-4d8a-9f0e-6a1b2c3d4e5f.jpg";
 	private static final String BODY = """
 		{"title": "오픈 이벤트", "content": "첫 예약 혜택", "imageKey": "%s",
-		 "startDate": "2026-12-20", "endDate": "2026-12-20", "displayOrder": 0, "visible": true}
+		 "startDate": "2026-12-20", "endDate": "2026-12-20", "displayOrder": 0, "visible": true, "shopId": 7}
 		""".formatted(IMAGE_KEY);
 	private static final EventCreateRequest REQUEST = new EventCreateRequest("오픈 이벤트", "첫 예약 혜택", IMAGE_KEY,
-		LocalDate.of(2026, 12, 20), LocalDate.of(2026, 12, 20), 0, true);
+		LocalDate.of(2026, 12, 20), LocalDate.of(2026, 12, 20), 0, true, 7L);
 
 	private final AdminEventService adminEventService = mock(AdminEventService.class);
 	private final MockMvc mockMvc = MockMvcBuilders.standaloneSetup(new AdminEventController(adminEventService))
@@ -50,7 +50,7 @@ class AdminEventControllerTest {
 	void getsList() throws Exception {
 		when(adminEventService.getList(true)).thenReturn(new ListResponse(1, List.of(new Item(3L, "오픈 이벤트",
 			"첫 예약 혜택", "https://cdn.nailroad.test/" + IMAGE_KEY, LocalDate.of(2026, 12, 20),
-			LocalDate.of(2026, 12, 31), 1, true))));
+			LocalDate.of(2026, 12, 31), 1, true, 7L))));
 
 		mockMvc.perform(get("/api/v1/admin/events").param("visible", "true"))
 			.andExpect(status().isOk())
@@ -58,7 +58,8 @@ class AdminEventControllerTest {
 			.andExpect(jsonPath("$.result.events[0].eventId").value(3))
 			.andExpect(jsonPath("$.result.events[0].imageUrl").value("https://cdn.nailroad.test/" + IMAGE_KEY))
 			.andExpect(jsonPath("$.result.events[0].startDate").value("2026-12-20"))
-			.andExpect(jsonPath("$.result.events[0].visible").value(true));
+			.andExpect(jsonPath("$.result.events[0].visible").value(true))
+			.andExpect(jsonPath("$.result.events[0].shopId").value(7));
 	}
 
 	// 공개 여부를 보내지 않으면 전체를 조회하는지 확인한다.
@@ -90,7 +91,8 @@ class AdminEventControllerTest {
 		"\"startDate\": \"2026-12-21\"",
 		"\"endDate\": \"2026-12-31\"",
 		"\"displayOrder\": 0",
-		"\"visible\": false"
+		"\"visible\": false",
+		"\"shopId\": 0"
 	})
 	void updates(String field) throws Exception {
 		mockMvc.perform(patch("/api/v1/admin/events/3").contentType(MediaType.APPLICATION_JSON)
@@ -111,7 +113,7 @@ class AdminEventControllerTest {
 		verify(adminEventService).delete(3L);
 	}
 
-	// 빈 값, 빠진 값, 다른 용도의 이미지 키, 음수 순서는 등록하지 않는지 확인한다.
+	// 빈 값, 빠진 값, 다른 용도의 이미지 키, 음수 순서, 잘못된 샵 ID는 등록하지 않는지 확인한다.
 	@ParameterizedTest
 	@CsvSource(delimiter = '|', value = {
 		"\"title\": \"오픈 이벤트\" | \"title\": \" \"",
@@ -119,7 +121,8 @@ class AdminEventControllerTest {
 		"\"events/ | \"designs/",
 		"\"startDate\": \"2026-12-20\" | \"startDate\": null",
 		"\"displayOrder\": 0 | \"displayOrder\": -1",
-		"\"visible\": true | \"visible\": null"
+		"\"visible\": true | \"visible\": null",
+		"\"shopId\": 7 | \"shopId\": 0"
 	})
 	void refusesInvalidCreate(String valid, String invalid) throws Exception {
 		String body = BODY.replace(valid, invalid);
@@ -131,14 +134,15 @@ class AdminEventControllerTest {
 		verifyNoInteractions(adminEventService);
 	}
 
-	// 수정할 항목이 없거나, 빈 값, 다른 용도의 이미지 키, 음수 순서를 보내면 수정하지 않는지 확인한다.
+	// 수정할 항목이 없거나, 빈 값, 다른 용도의 이미지 키, 음수 순서나 샵 ID를 보내면 수정하지 않는지 확인한다.
 	@ParameterizedTest
 	@ValueSource(strings = {
 		"{}",
 		"{\"title\": \" \"}",
 		"{\"content\": \"\"}",
 		"{\"imageKey\": \"designs/0b7a1f4e-3c52-4d8a-9f0e-6a1b2c3d4e5f.jpg\"}",
-		"{\"displayOrder\": -1}"
+		"{\"displayOrder\": -1}",
+		"{\"shopId\": -1}"
 	})
 	void refusesInvalidUpdate(String body) throws Exception {
 		mockMvc.perform(patch("/api/v1/admin/events/3").contentType(MediaType.APPLICATION_JSON).content(body))

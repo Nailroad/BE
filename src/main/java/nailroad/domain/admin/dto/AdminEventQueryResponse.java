@@ -25,7 +25,8 @@ public final class AdminEventQueryResponse {
 		@Schema(description = "노출 시작일") LocalDate startDate,
 		@Schema(description = "노출 종료일") LocalDate endDate,
 		@Schema(description = "노출 순서") int displayOrder,
-		@Schema(description = "공개 여부") boolean visible
+		@Schema(description = "공개 여부") boolean visible,
+		@Schema(description = "배너를 누르면 이동할 샵 ID. 없으면 이벤트 상세를 보여줍니다.") Long shopId
 	) {
 	}
 }
