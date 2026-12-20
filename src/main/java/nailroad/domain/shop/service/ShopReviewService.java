@@ -3,7 +3,6 @@ package nailroad.domain.shop.service;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
-import java.util.regex.Pattern;
 import lombok.RequiredArgsConstructor;
 import nailroad.domain.image.enums.ImagePurpose;
 import nailroad.domain.reservation.entity.Reservation;
@@ -21,9 +20,6 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 @RequiredArgsConstructor
 public class ShopReviewService {
-
-	/** 업로드 URL 발급 시 만드는 파일 이름: {UUID}.{확장자} */
-	private static final Pattern UPLOADED_KEY_FILE = Pattern.compile("[0-9a-f-]{36}\\.(jpg|png|webp|heic|heif)");
 
 	private final ReservationRepository reservationRepository;
 	private final ShopReviewRepository shopReviewRepository;
@@ -60,8 +56,7 @@ public class ShopReviewService {
 	private static List<String> validateImageKeys(Long userId, List<String> imageKeys) {
 		String prefix = ImagePurpose.REVIEW.getKeyPrefix() + "/" + userId + "/";
 		for (String imageKey : imageKeys) {
-			if (!imageKey.startsWith(prefix)
-					|| !UPLOADED_KEY_FILE.matcher(imageKey.substring(prefix.length())).matches()) {
+			if (!imageKey.matches(prefix + ImagePurpose.FILE_NAME_PATTERN)) {
 				throw new CustomException(ReviewErrorCode.INVALID_IMAGE_KEY);
 			}
 		}
