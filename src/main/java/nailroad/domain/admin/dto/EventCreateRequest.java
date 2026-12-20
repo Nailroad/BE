@@ -25,8 +25,7 @@ public record EventCreateRequest(
 	@NotNull @PositiveOrZero Integer displayOrder,
 	@Schema(description = "공개 여부. false면 노출 기간이어도 숨깁니다.", example = "true")
 	@NotNull Boolean visible,
-	@Schema(description = "배너를 누르면 이동할 샵 ID. 고객에게 공개된 샵만 가능하고, 비우면 이벤트 상세를 보여줍니다.", example = "1",
-		nullable = true)
+	@Schema(description = "배너를 누르면 이동할 샵 ID. 고객에게 공개된 샵만 가능하고, 비우면 이벤트 상세를 보여줍니다.", example = "1")
 	@Positive Long shopId
 ) {
 

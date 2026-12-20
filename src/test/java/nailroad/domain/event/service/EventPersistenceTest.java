@@ -3,7 +3,6 @@ package nailroad.domain.event.service;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
-import java.util.Arrays;
 import java.util.List;
 import java.util.UUID;
 import nailroad.domain.design.entity.Design;
@@ -78,27 +77,18 @@ class EventPersistenceTest {
 		users.deleteAll();
 	}
 
-	// 배너는 노출 순서대로, 순서가 같으면 최근 등록순으로 보여주는지 확인한다.
+	// 배너는 노출 순서대로, 순서가 같으면 최근 등록순으로 보여주고, 연결한 샵이 있으면 샵 ID도 내려주는지 확인한다.
 	@Test
 	void listsBannersInDisplayOrder() {
-		Long last = save(2, TODAY, TODAY, true);
+		User owner = users.save(User.builder().authProvider(AuthProvider.KAKAO).providerUserId("owner").build());
+		Shop shop = shops.save(Shop.builder().user(owner).shopName("민서네일").build());
+		Long last = save(2, TODAY, TODAY, true, shop);
 		Long olderFirst = save(1, TODAY, TODAY, true);
 		Long newerFirst = save(1, TODAY, TODAY, true);
 
 		String imageUrl = CDN + "/" + IMAGE_KEY;
 		assertEquals(List.of(new Banner(newerFirst, imageUrl, null), new Banner(olderFirst, imageUrl, null),
-			new Banner(last, imageUrl, null)), service.getBanners());
-	}
-
-	// 샵과 연결한 배너만 이동할 샵 ID를 내려주는지 확인한다.
-	@Test
-	void showsLinkedShop() {
-		User owner = users.save(User.builder().authProvider(AuthProvider.KAKAO).providerUserId("owner").build());
-		Shop shop = shops.save(Shop.builder().user(owner).shopName("민서네일").build());
-		save(1, TODAY, TODAY, true, shop);
-		save(2, TODAY, TODAY, true);
-
-		assertEquals(Arrays.asList(shop.getId(), null), service.getBanners().stream().map(Banner::shopId).toList());
+			new Banner(last, imageUrl, shop.getId())), service.getBanners());
 	}
 
 	// 시작일과 종료일 당일에는 배너와 상세를 모두 볼 수 있는지 확인한다.
