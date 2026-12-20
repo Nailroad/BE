@@ -4,9 +4,12 @@ import java.time.Clock;
 import java.time.LocalDate;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
+import nailroad.domain.event.code.EventErrorCode;
 import nailroad.domain.event.dto.EventQueryResponse.Banner;
+import nailroad.domain.event.dto.EventQueryResponse.Detail;
 import nailroad.domain.event.repository.EventRepository;
 import nailroad.domain.image.service.CloudFrontImageUrlService;
+import nailroad.global.exception.CustomException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -24,5 +27,12 @@ public class EventService {
 		return eventRepository.findAllShown(LocalDate.now(clock)).stream()
 			.map(event -> new Banner(event.getId(), imageUrlService.readUrl(event.getEventImageUrl())))
 			.toList();
+	}
+
+	public Detail getDetail(Long eventId) {
+		return eventRepository.findShown(eventId, LocalDate.now(clock))
+			.map(event -> new Detail(event.getId(), event.getTitle(), event.getContent(),
+				imageUrlService.readUrl(event.getEventImageUrl()), event.getStartDate(), event.getEndDate()))
+			.orElseThrow(() -> new CustomException(EventErrorCode.NOT_FOUND));
 	}
 }

@@ -1,7 +1,9 @@
 package nailroad.domain.event.controller;
 
+import java.time.LocalDate;
 import java.util.List;
 import nailroad.domain.event.dto.EventQueryResponse.Banner;
+import nailroad.domain.event.dto.EventQueryResponse.Detail;
 import nailroad.domain.event.service.EventService;
 import org.junit.jupiter.api.Test;
 import org.springframework.test.web.servlet.MockMvc;
@@ -29,5 +31,19 @@ class EventControllerTest {
 			.andExpect(status().isOk())
 			.andExpect(jsonPath("$.result[0].eventId").value(3))
 			.andExpect(jsonPath("$.result[0].imageUrl").value(IMAGE_URL));
+	}
+
+	// GET /api/v1/events/{eventId}가 이벤트 상세를 응답하는지 확인한다.
+	@Test
+	void getsDetail() throws Exception {
+		when(eventService.getDetail(3L)).thenReturn(new Detail(3L, "오픈 이벤트", "첫 예약 혜택", IMAGE_URL,
+			LocalDate.of(2026, 12, 20), LocalDate.of(2026, 12, 31)));
+
+		mockMvc.perform(get("/api/v1/events/3"))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.result.title").value("오픈 이벤트"))
+			.andExpect(jsonPath("$.result.content").value("첫 예약 혜택"))
+			.andExpect(jsonPath("$.result.startDate").value("2026-12-20"))
+			.andExpect(jsonPath("$.result.endDate").value("2026-12-31"));
 	}
 }
