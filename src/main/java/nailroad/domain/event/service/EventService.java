@@ -25,7 +25,8 @@ public class EventService {
 
 	public List<Banner> getBanners() {
 		return eventRepository.findAllShown(LocalDate.now(clock)).stream()
-			.map(event -> new Banner(event.getId(), imageUrlService.readUrl(event.getEventImageUrl())))
+			.map(event -> new Banner(event.getId(), imageUrlService.readUrl(event.getEventImageUrl()),
+				event.getShopId()))
 			.toList();
 	}
 

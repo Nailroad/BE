@@ -10,8 +10,9 @@ public final class EventQueryResponse {
 
 	@Schema(name = "EventBanner")
 	public record Banner(
-		@Schema(description = "이벤트 ID. 배너를 누르면 이 ID로 이벤트 상세를 조회합니다.") Long eventId,
-		@Schema(description = "배너 이미지 조회 URL") String imageUrl
+		@Schema(description = "이벤트 ID. shopId가 없으면 이 ID로 이벤트 상세를 조회합니다.") Long eventId,
+		@Schema(description = "배너 이미지 조회 URL") String imageUrl,
+		@Schema(description = "배너를 누르면 이동할 샵 ID. 없으면 이벤트 상세를 보여줍니다.") Long shopId
 	) {
 	}
 

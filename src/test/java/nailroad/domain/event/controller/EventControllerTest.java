@@ -22,15 +22,16 @@ class EventControllerTest {
 	private final EventService eventService = mock(EventService.class);
 	private final MockMvc mockMvc = MockMvcBuilders.standaloneSetup(new EventController(eventService)).build();
 
-	// GET /api/v1/events가 배너의 이벤트 ID와 이미지를 응답하는지 확인한다.
+	// GET /api/v1/events가 배너의 이벤트 ID, 이미지, 이동할 샵을 응답하는지 확인한다.
 	@Test
 	void getsBanners() throws Exception {
-		when(eventService.getBanners()).thenReturn(List.of(new Banner(3L, IMAGE_URL)));
+		when(eventService.getBanners()).thenReturn(List.of(new Banner(3L, IMAGE_URL, 7L)));
 
 		mockMvc.perform(get("/api/v1/events"))
 			.andExpect(status().isOk())
 			.andExpect(jsonPath("$.result[0].eventId").value(3))
-			.andExpect(jsonPath("$.result[0].imageUrl").value(IMAGE_URL));
+			.andExpect(jsonPath("$.result[0].imageUrl").value(IMAGE_URL))
+			.andExpect(jsonPath("$.result[0].shopId").value(7));
 	}
 
 	// GET /api/v1/events/{eventId}가 이벤트 상세를 응답하는지 확인한다.

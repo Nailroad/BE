@@ -3,6 +3,7 @@ package nailroad.domain.event.service;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.Arrays;
 import java.util.List;
 import java.util.UUID;
 import nailroad.domain.design.entity.Design;
@@ -15,8 +16,12 @@ import nailroad.domain.event.repository.EventRepository;
 import nailroad.domain.image.service.CloudFrontImageUrlService;
 import nailroad.domain.reservation.entity.Reservation;
 import nailroad.domain.shop.entity.Shop;
+import nailroad.domain.shop.repository.ShopRepository;
 import nailroad.domain.user.entity.User;
+import nailroad.domain.user.enums.AuthProvider;
+import nailroad.domain.user.repository.UserRepository;
 import nailroad.global.config.ClockConfig;
+import nailroad.global.config.JpaAuditingConfig;
 import nailroad.global.exception.CustomException;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
@@ -61,10 +66,16 @@ class EventPersistenceTest {
 	private EventService service;
 	@Autowired
 	private EventRepository events;
+	@Autowired
+	private ShopRepository shops;
+	@Autowired
+	private UserRepository users;
 
 	@AfterEach
 	void cleanUp() {
 		events.deleteAll();
+		shops.deleteAll();
+		users.deleteAll();
 	}
 
 	// 배너는 노출 순서대로, 순서가 같으면 최근 등록순으로 보여주는지 확인한다.
@@ -75,8 +86,19 @@ class EventPersistenceTest {
 		Long newerFirst = save(1, TODAY, TODAY, true);
 
 		String imageUrl = CDN + "/" + IMAGE_KEY;
-		assertEquals(List.of(new Banner(newerFirst, imageUrl), new Banner(olderFirst, imageUrl),
-			new Banner(last, imageUrl)), service.getBanners());
+		assertEquals(List.of(new Banner(newerFirst, imageUrl, null), new Banner(olderFirst, imageUrl, null),
+			new Banner(last, imageUrl, null)), service.getBanners());
+	}
+
+	// 샵과 연결한 배너만 이동할 샵 ID를 내려주는지 확인한다.
+	@Test
+	void showsLinkedShop() {
+		User owner = users.save(User.builder().authProvider(AuthProvider.KAKAO).providerUserId("owner").build());
+		Shop shop = shops.save(Shop.builder().user(owner).shopName("민서네일").build());
+		save(1, TODAY, TODAY, true, shop);
+		save(2, TODAY, TODAY, true);
+
+		assertEquals(Arrays.asList(shop.getId(), null), service.getBanners().stream().map(Banner::shopId).toList());
 	}
 
 	// 시작일과 종료일 당일에는 배너와 상세를 모두 볼 수 있는지 확인한다.
@@ -104,8 +126,12 @@ class EventPersistenceTest {
 	}
 
 	private Long save(int displayOrder, LocalDate startDate, LocalDate endDate, boolean visible) {
+		return save(displayOrder, startDate, endDate, visible, null);
+	}
+
+	private Long save(int displayOrder, LocalDate startDate, LocalDate endDate, boolean visible, Shop shop) {
 		return events.save(Event.builder().title("오픈 이벤트").content("첫 예약 혜택").eventImageUrl(IMAGE_KEY)
-			.startDate(startDate).endDate(endDate).displayOrder(displayOrder).visible(visible).build()).getId();
+			.startDate(startDate).endDate(endDate).displayOrder(displayOrder).visible(visible).shop(shop).build()).getId();
 	}
 
 	@TestConfiguration(proxyBeanMethods = false)
@@ -113,8 +139,8 @@ class EventPersistenceTest {
 	// 샵 리뷰(ShopReview)가 예약을 참조하므로 예약과 견적, 디자인 엔티티도 함께 등록한다.
 	@EntityScan(basePackageClasses = {Event.class, Shop.class, User.class, Reservation.class, Estimate.class,
 		Design.class})
-	@EnableJpaRepositories(basePackageClasses = EventRepository.class)
-	@Import(EventService.class)
+	@EnableJpaRepositories(basePackageClasses = {EventRepository.class, ShopRepository.class, UserRepository.class})
+	@Import({EventService.class, JpaAuditingConfig.class})
 	static class PersistenceConfig {
 
 		/** 한국 시각 12월 25일 0시. UTC로는 아직 24일이라, 한국 날짜로 판단하는지도 함께 확인한다. */
