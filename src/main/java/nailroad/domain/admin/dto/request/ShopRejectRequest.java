@@ -1,4 +1,4 @@
-package nailroad.domain.admin.dto;
+package nailroad.domain.admin.dto.request;
 
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.Size;

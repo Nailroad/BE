@@ -2,10 +2,10 @@ package nailroad.domain.admin.service;
 
 import java.util.List;
 import java.util.UUID;
-import nailroad.domain.admin.dto.AdminMagazineQueryResponse.Image;
-import nailroad.domain.admin.dto.AdminMagazineQueryResponse.Item;
-import nailroad.domain.admin.dto.MagazineCreateRequest;
-import nailroad.domain.admin.dto.MagazineUpdateRequest;
+import nailroad.domain.admin.dto.request.MagazineCreateRequest;
+import nailroad.domain.admin.dto.request.MagazineUpdateRequest;
+import nailroad.domain.admin.dto.response.AdminMagazineQueryResponse.Image;
+import nailroad.domain.admin.dto.response.AdminMagazineQueryResponse.Item;
 import nailroad.domain.design.entity.Design;
 import nailroad.domain.estimate.entity.Estimate;
 import nailroad.domain.image.service.CloudFrontImageUrlService;

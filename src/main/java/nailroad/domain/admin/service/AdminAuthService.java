@@ -1,6 +1,6 @@
 package nailroad.domain.admin.service;
 
-import nailroad.domain.admin.dto.AdminTokenResponse;
+import nailroad.domain.admin.dto.response.AdminTokenResponse;
 import nailroad.domain.auth.code.AuthErrorCode;
 import nailroad.domain.auth.exception.AuthException;
 import nailroad.domain.auth.service.JwtService;

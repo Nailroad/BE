@@ -2,9 +2,9 @@ package nailroad.domain.admin.service;
 
 import java.util.List;
 import lombok.RequiredArgsConstructor;
-import nailroad.domain.admin.dto.AdminShopQueryResponse.Detail;
-import nailroad.domain.admin.dto.AdminShopQueryResponse.Item;
-import nailroad.domain.admin.dto.AdminShopQueryResponse.ListResponse;
+import nailroad.domain.admin.dto.response.AdminShopQueryResponse.Detail;
+import nailroad.domain.admin.dto.response.AdminShopQueryResponse.Item;
+import nailroad.domain.admin.dto.response.AdminShopQueryResponse.ListResponse;
 import nailroad.domain.shop.code.ShopErrorCode;
 import nailroad.domain.shop.entity.Shop;
 import nailroad.domain.shop.enums.ShopApprovalStatus;
