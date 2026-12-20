@@ -12,8 +12,10 @@ import nailroad.domain.user.entity.User;
 import nailroad.global.code.GlobalErrorCode;
 import nailroad.global.exception.CustomException;
 import nailroad.global.response.ApiResponse;
+import nailroad.global.security.filter.JwtAuthFilter;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -100,6 +102,42 @@ class ImageControllerTest {
 
         assertSame(issued, response.getResult());
         verify(service).issueForReview(7L, FILES);
+    }
+
+    // 배너와 매거진 이미지는 관리자에게 발급하는지 확인합니다.
+    @ParameterizedTest
+    @EnumSource(value = ImagePurpose.class, names = {"EVENT", "MAGAZINE"})
+    void issuesContentImagesToAdmin(ImagePurpose purpose) {
+        ImageUploadUrlResponse issued = new ImageUploadUrlResponse(List.of());
+        when(service.issue(purpose, FILES)).thenReturn(issued);
+
+        ApiResponse<ImageUploadUrlResponse> response = controller.issueUploadUrl(JwtAuthFilter.ADMIN_PRINCIPAL,
+                new ImageUploadUrlRequest(purpose.name(), null, FILES));
+
+        assertSame(issued, response.getResult());
+    }
+
+    // 배너와 매거진 이미지는 회원에게 발급하지 않는지 확인합니다.
+    @ParameterizedTest
+    @EnumSource(value = ImagePurpose.class, names = {"EVENT", "MAGAZINE"})
+    void refusesContentImagesToMembers(ImagePurpose purpose) {
+        CustomException exception = assertThrows(CustomException.class, () -> controller.issueUploadUrl(user,
+                new ImageUploadUrlRequest(purpose.name(), null, FILES)));
+
+        assertEquals(GlobalErrorCode.FORBIDDEN, exception.getErrorCode());
+        verifyNoInteractions(service);
+    }
+
+    // 관리자에게는 배너와 매거진 외의 용도로 발급하지 않는지 확인합니다.
+    @ParameterizedTest
+    @EnumSource(value = ImagePurpose.class, names = {"EVENT", "MAGAZINE"}, mode = EnumSource.Mode.EXCLUDE)
+    void refusesMemberImagesToAdmin(ImagePurpose purpose) {
+        CustomException exception = assertThrows(CustomException.class,
+                () -> controller.issueUploadUrl(JwtAuthFilter.ADMIN_PRINCIPAL,
+                        new ImageUploadUrlRequest(purpose.name(), 17L, FILES)));
+
+        assertEquals(GlobalErrorCode.FORBIDDEN, exception.getErrorCode());
+        verifyNoInteractions(service);
     }
 
     // 인증된 사용자가 없으면 URL 발급을 거절하는지 확인합니다.

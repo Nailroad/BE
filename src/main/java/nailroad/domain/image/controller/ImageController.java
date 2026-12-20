@@ -14,6 +14,7 @@ import nailroad.domain.user.entity.User;
 import nailroad.global.code.GlobalErrorCode;
 import nailroad.global.exception.CustomException;
 import nailroad.global.response.ApiResponse;
+import nailroad.global.security.filter.JwtAuthFilter;
 import org.springframework.http.MediaType;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -36,20 +37,29 @@ public class ImageController {
                     SHOP은 승인된 샵의 소유자가 shopId를 전달해야 합니다.
                     ESTIMATE는 매칭(직접 업로드) 견적 요청 이미지이며, 로그인한 회원의 경로(estimates/{userId})로 발급합니다.
                     REVIEW는 리뷰 사진이며, 로그인한 회원의 경로(reviews/{userId})로 발급합니다.
+                    EVENT(홈 배너)와 MAGAZINE(매거진)은 관리자 토큰으로만, 나머지는 회원 토큰으로만 발급합니다.
                     """)
     public ApiResponse<ImageUploadUrlResponse> issueUploadUrl(
-            @Parameter(hidden = true) @AuthenticationPrincipal User user,
+            @Parameter(hidden = true) @AuthenticationPrincipal Object principal,
             @Valid @RequestBody ImageUploadUrlRequest request
     ) {
-        if (user == null) {
+        if (principal == null) {
             throw new CustomException(GlobalErrorCode.UNAUTHORIZED);
         }
 
         ImagePurpose purpose = parsePurpose(request.purpose());
+        boolean allowed = purpose.isAdminOnly()
+                ? JwtAuthFilter.ADMIN_PRINCIPAL.equals(principal)
+                : principal instanceof User;
+        if (!allowed) {
+            throw new CustomException(GlobalErrorCode.FORBIDDEN);
+        }
+
+        Long userId = principal instanceof User user ? user.getId() : null;
         ImageUploadUrlResponse response = switch (purpose) {
-            case SHOP -> imageUploadUrlService.issueForShop(user.getId(), request.shopId(), request.files());
-            case ESTIMATE -> imageUploadUrlService.issueForEstimate(user.getId(), request.files());
-            case REVIEW -> imageUploadUrlService.issueForReview(user.getId(), request.files());
+            case SHOP -> imageUploadUrlService.issueForShop(userId, request.shopId(), request.files());
+            case ESTIMATE -> imageUploadUrlService.issueForEstimate(userId, request.files());
+            case REVIEW -> imageUploadUrlService.issueForReview(userId, request.files());
             default -> imageUploadUrlService.issue(purpose, request.files());
         };
         return ApiResponse.onSuccess("이미지 업로드 URL을 발급했습니다.", response);
