@@ -8,20 +8,26 @@ import nailroad.domain.admin.dto.AdminMagazineQueryResponse.Item;
 import nailroad.domain.admin.dto.AdminMagazineQueryResponse.ListResponse;
 import nailroad.domain.admin.dto.MagazineCreateRequest;
 import nailroad.domain.admin.dto.MagazineCreateResponse;
+import nailroad.domain.admin.dto.MagazineUpdateRequest;
 import nailroad.domain.admin.service.AdminMagazineService;
 import nailroad.global.handler.GlobalExceptionHandler;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -67,6 +73,23 @@ class AdminMagazineControllerTest {
 			.andExpect(jsonPath("$.result.magazineId").value(3));
 	}
 
+	// PATCH /api/v1/admin/magazines/{magazineId}가 어느 항목이든 하나만 보내도 매거진을 수정하는지 확인한다.
+	@ParameterizedTest
+	@ValueSource(strings = {
+		"\"title\": \"새 제목\"",
+		"\"content\": \"새 내용\"",
+		"\"imageKeys\": [\"" + IMAGE_KEY + "\"]",
+		"\"visible\": false"
+	})
+	void updates(String field) throws Exception {
+		mockMvc.perform(patch("/api/v1/admin/magazines/3").contentType(MediaType.APPLICATION_JSON)
+				.content("{" + field + "}"))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.message").value("매거진을 수정했습니다."));
+
+		verify(adminMagazineService).update(eq(3L), any(MagazineUpdateRequest.class));
+	}
+
 	// 빈 값, 빠진 값, 빈 이미지 목록, 다른 용도의 이미지 키는 등록하지 않는지 확인한다.
 	@ParameterizedTest
 	@CsvSource(delimiter = '|', value = {
@@ -80,12 +103,27 @@ class AdminMagazineControllerTest {
 		assertRefused(post("/api/v1/admin/magazines"), BODY.replace(valid, invalid));
 	}
 
-	// 이미지는 10장까지만 등록할 수 있는지 확인한다.
+	// 수정할 항목이 없거나, 빈 값, 빈 이미지 목록, 다른 용도의 이미지 키를 보내면 수정하지 않는지 확인한다.
+	@ParameterizedTest
+	@ValueSource(strings = {
+		"{}",
+		"{\"title\": \" \"}",
+		"{\"content\": \"\"}",
+		"{\"imageKeys\": []}",
+		"{\"imageKeys\": [null]}",
+		"{\"imageKeys\": [\"events/0b7a1f4e-3c52-4d8a-9f0e-6a1b2c3d4e5f.jpg\"]}"
+	})
+	void refusesInvalidUpdate(String body) throws Exception {
+		assertRefused(patch("/api/v1/admin/magazines/3"), body);
+	}
+
+	// 이미지는 10장까지만 등록하고 수정할 수 있는지 확인한다.
 	@Test
 	void refusesTooManyImages() throws Exception {
 		String keys = String.join(", ", Collections.nCopies(11, "\"" + IMAGE_KEY + "\""));
 
 		assertRefused(post("/api/v1/admin/magazines"), BODY.replace("\"" + IMAGE_KEY + "\"", keys));
+		assertRefused(patch("/api/v1/admin/magazines/3"), "{\"imageKeys\": [" + keys + "]}");
 	}
 
 	private void assertRefused(MockHttpServletRequestBuilder request, String body) throws Exception {

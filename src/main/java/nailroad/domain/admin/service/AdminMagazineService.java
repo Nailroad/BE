@@ -7,13 +7,16 @@ import nailroad.domain.admin.dto.AdminMagazineQueryResponse.Item;
 import nailroad.domain.admin.dto.AdminMagazineQueryResponse.ListResponse;
 import nailroad.domain.admin.dto.MagazineCreateRequest;
 import nailroad.domain.admin.dto.MagazineCreateResponse;
+import nailroad.domain.admin.dto.MagazineUpdateRequest;
 import nailroad.domain.image.service.CloudFrontImageUrlService;
+import nailroad.domain.magazine.code.MagazineErrorCode;
 import nailroad.domain.magazine.entity.Magazine;
 import nailroad.domain.magazine.repository.MagazineRepository;
+import nailroad.global.exception.CustomException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-/** 관리자가 매거진을 조회하고 등록한다. */
+/** 관리자가 매거진을 조회하고 등록, 수정한다. */
 @Service
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
@@ -31,6 +34,16 @@ public class AdminMagazineService {
 	public MagazineCreateResponse create(MagazineCreateRequest request) {
 		Magazine magazine = new Magazine(request.title(), request.content(), request.imageKeys());
 		return new MagazineCreateResponse(magazineRepository.save(magazine).getId());
+	}
+
+	@Transactional
+	public void update(Long magazineId, MagazineUpdateRequest request) {
+		find(magazineId).update(request.title(), request.content(), request.imageKeys(), request.visible());
+	}
+
+	private Magazine find(Long magazineId) {
+		return magazineRepository.findById(magazineId)
+			.orElseThrow(() -> new CustomException(MagazineErrorCode.NOT_FOUND));
 	}
 
 	private Item toItem(Magazine magazine) {

@@ -5,15 +5,18 @@ import java.util.UUID;
 import nailroad.domain.admin.dto.AdminMagazineQueryResponse.Image;
 import nailroad.domain.admin.dto.AdminMagazineQueryResponse.Item;
 import nailroad.domain.admin.dto.MagazineCreateRequest;
+import nailroad.domain.admin.dto.MagazineUpdateRequest;
 import nailroad.domain.design.entity.Design;
 import nailroad.domain.estimate.entity.Estimate;
 import nailroad.domain.image.service.CloudFrontImageUrlService;
+import nailroad.domain.magazine.code.MagazineErrorCode;
 import nailroad.domain.magazine.entity.Magazine;
 import nailroad.domain.magazine.repository.MagazineRepository;
 import nailroad.domain.reservation.entity.Reservation;
 import nailroad.domain.shop.entity.Shop;
 import nailroad.domain.user.entity.User;
 import nailroad.global.config.JpaAuditingConfig;
+import nailroad.global.exception.CustomException;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -31,6 +34,7 @@ import org.springframework.test.context.junit.jupiter.SpringJUnitConfig;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 @SpringJUnitConfig(AdminMagazinePersistenceTest.PersistenceConfig.class)
 @DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
@@ -75,14 +79,38 @@ class AdminMagazinePersistenceTest {
 			item.createdAt()), item);
 	}
 
-	// 목록은 최신순으로 보여주고 전체 개수를 세는지 확인한다.
+	// 목록은 숨긴 매거진까지 최신순으로 보여주고 전체 개수를 세는지 확인한다.
 	@Test
 	void listsNewestFirst() {
 		Long older = create("첫 매거진", "내용");
 		Long newer = create("둘째 매거진", "내용");
+		service.update(newer, new MagazineUpdateRequest(null, null, null, false));
 
 		assertEquals(List.of(newer, older), service.getList().magazines().stream().map(Item::magazineId).toList());
 		assertEquals(2, service.getList().totalCount());
+	}
+
+	// 일부 항목만 보내면 나머지는 기존 값을 유지하고, 이미지는 보낸 목록으로 통째로 바꾸는지 확인한다.
+	@Test
+	void updatesOnlySentFields() {
+		Long magazineId = create("첫 매거진", "내용");
+		Item before = getOnlyItem();
+
+		service.update(magazineId, new MagazineUpdateRequest(null, null, null, false));
+		assertEquals(new Item(magazineId, "첫 매거진", "내용", before.images(), false, before.createdAt()), getOnlyItem());
+
+		service.update(magazineId, new MagazineUpdateRequest(" 새 제목 ", " 새 내용 ", List.of(SECOND), null));
+		assertEquals(new Item(magazineId, "새 제목", "새 내용", List.of(new Image(SECOND, CDN + "/" + SECOND)), false,
+			before.createdAt()), getOnlyItem());
+	}
+
+	// 없는 매거진은 수정할 수 없는지 확인한다.
+	@Test
+	void refusesUnknownMagazine() {
+		MagazineUpdateRequest request = new MagazineUpdateRequest("새 제목", null, null, null);
+
+		assertEquals(MagazineErrorCode.NOT_FOUND,
+			assertThrows(CustomException.class, () -> service.update(1_000L, request)).getErrorCode());
 	}
 
 	private Long create(String title, String content) {
