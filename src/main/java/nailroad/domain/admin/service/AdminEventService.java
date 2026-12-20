@@ -11,6 +11,9 @@ import nailroad.domain.event.code.EventErrorCode;
 import nailroad.domain.event.entity.Event;
 import nailroad.domain.event.repository.EventRepository;
 import nailroad.domain.image.service.CloudFrontImageUrlService;
+import nailroad.domain.shop.code.ShopErrorCode;
+import nailroad.domain.shop.entity.Shop;
+import nailroad.domain.shop.repository.ShopRepository;
 import nailroad.global.exception.CustomException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -22,6 +25,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class AdminEventService {
 
 	private final EventRepository eventRepository;
+	private final ShopRepository shopRepository;
 	private final CloudFrontImageUrlService imageUrlService;
 
 	/** 공개 여부가 없으면 전체를, 있으면 공개하거나 숨긴 배너만 노출 순서대로 조회한다. */
@@ -32,7 +36,7 @@ public class AdminEventService {
 		List<Item> items = events.stream()
 			.map(event -> new Item(event.getId(), event.getTitle(), event.getContent(),
 				imageUrlService.readUrl(event.getEventImageUrl()), event.getStartDate(), event.getEndDate(),
-				event.getDisplayOrder(), event.getVisible()))
+				event.getDisplayOrder(), event.getVisible(), event.getShopId()))
 			.toList();
 		return new ListResponse(items.size(), items);
 	}
@@ -47,17 +51,21 @@ public class AdminEventService {
 			.endDate(request.endDate())
 			.displayOrder(request.displayOrder())
 			.visible(request.visible())
+			.shop(request.shopId() == null ? null : findShop(request.shopId()))
 			.build();
 		validatePeriod(event);
 		return new EventCreateResponse(eventRepository.save(event).getId());
 	}
 
-	/** 보낸 항목만 바꾼다. 노출 기간은 기존 값과 합친 뒤에 확인한다. */
+	/** 보낸 항목만 바꾼다. 노출 기간은 기존 값과 합친 뒤에 확인한다. 샵 ID로 0을 보내면 샵 연결을 끊는다. */
 	@Transactional
 	public void update(Long eventId, EventUpdateRequest request) {
 		Event event = find(eventId);
 		event.update(request.title(), request.content(), request.imageKey(), request.startDate(), request.endDate(),
 			request.displayOrder(), request.visible());
+		if (request.shopId() != null) {
+			event.changeShop(request.shopId() == 0 ? null : findShop(request.shopId()));
+		}
 		validatePeriod(event);
 	}
 
@@ -70,6 +78,12 @@ public class AdminEventService {
 		if (event.getEndDate().isBefore(event.getStartDate())) {
 			throw new CustomException(EventErrorCode.INVALID_PERIOD);
 		}
+	}
+
+	/** 고객이 샵 상세를 볼 수 있게 공개된 샵만 연결한다. */
+	private Shop findShop(Long shopId) {
+		return shopRepository.findPublicShop(shopId)
+			.orElseThrow(() -> new CustomException(ShopErrorCode.NOT_FOUND));
 	}
 
 	private Event find(Long eventId) {

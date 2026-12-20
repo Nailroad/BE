@@ -5,12 +5,17 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
+import nailroad.domain.design.entity.Design;
+import nailroad.domain.estimate.entity.Estimate;
 import nailroad.domain.event.code.EventErrorCode;
 import nailroad.domain.event.dto.EventQueryResponse.Banner;
 import nailroad.domain.event.dto.EventQueryResponse.Detail;
 import nailroad.domain.event.entity.Event;
 import nailroad.domain.event.repository.EventRepository;
 import nailroad.domain.image.service.CloudFrontImageUrlService;
+import nailroad.domain.reservation.entity.Reservation;
+import nailroad.domain.shop.entity.Shop;
+import nailroad.domain.user.entity.User;
 import nailroad.global.config.ClockConfig;
 import nailroad.global.exception.CustomException;
 import org.junit.jupiter.api.AfterEach;
@@ -105,7 +110,9 @@ class EventPersistenceTest {
 
 	@TestConfiguration(proxyBeanMethods = false)
 	@EnableAutoConfiguration
-	@EntityScan(basePackageClasses = Event.class)
+	// 샵 리뷰(ShopReview)가 예약을 참조하므로 예약과 견적, 디자인 엔티티도 함께 등록한다.
+	@EntityScan(basePackageClasses = {Event.class, Shop.class, User.class, Reservation.class, Estimate.class,
+		Design.class})
 	@EnableJpaRepositories(basePackageClasses = EventRepository.class)
 	@Import(EventService.class)
 	static class PersistenceConfig {

@@ -4,6 +4,7 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
+import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.PositiveOrZero;
 import jakarta.validation.constraints.Size;
 import java.time.LocalDate;
@@ -23,7 +24,10 @@ public record EventCreateRequest(
 	@Schema(description = "노출 순서. 작은 값부터 보여주고, 같으면 최근에 등록한 배너가 먼저입니다.", example = "1")
 	@NotNull @PositiveOrZero Integer displayOrder,
 	@Schema(description = "공개 여부. false면 노출 기간이어도 숨깁니다.", example = "true")
-	@NotNull Boolean visible
+	@NotNull Boolean visible,
+	@Schema(description = "배너를 누르면 이동할 샵 ID. 고객에게 공개된 샵만 가능하고, 비우면 이벤트 상세를 보여줍니다.", example = "1",
+		nullable = true)
+	@Positive Long shopId
 ) {
 
 	static final String IMAGE_KEY_PATTERN = "events/[0-9a-f-]{36}\\.(jpg|png|webp|heic|heif)";
