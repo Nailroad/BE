@@ -1,6 +1,7 @@
 package nailroad.domain.magazine.controller;
 
 import java.util.List;
+import nailroad.domain.magazine.dto.MagazineQueryResponse.Detail;
 import nailroad.domain.magazine.dto.MagazineQueryResponse.Item;
 import nailroad.domain.magazine.dto.MagazineQueryResponse.ListResponse;
 import nailroad.domain.magazine.service.MagazineService;
@@ -44,5 +45,18 @@ class MagazineControllerTest {
 		mockMvc.perform(get("/api/v1/magazines"))
 			.andExpect(status().isOk())
 			.andExpect(jsonPath("$.result.size").value(20));
+	}
+
+	// GET /api/v1/magazines/{magazineId}가 매거진 상세를 응답하는지 확인한다.
+	@Test
+	void getsDetail() throws Exception {
+		when(magazineService.getDetail(3L))
+			.thenReturn(new Detail(3L, "말랑말랑 피치코어", "손끝에 복숭아 한 입", List.of(IMAGE_URL)));
+
+		mockMvc.perform(get("/api/v1/magazines/3"))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.result.title").value("말랑말랑 피치코어"))
+			.andExpect(jsonPath("$.result.content").value("손끝에 복숭아 한 입"))
+			.andExpect(jsonPath("$.result.imageUrls[0]").value(IMAGE_URL));
 	}
 }

@@ -4,10 +4,12 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
+import nailroad.domain.magazine.dto.MagazineQueryResponse.Detail;
 import nailroad.domain.magazine.dto.MagazineQueryResponse.ListResponse;
 import nailroad.domain.magazine.service.MagazineService;
 import nailroad.global.response.ApiResponse;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
@@ -31,5 +33,12 @@ public class MagazineController {
 		@Parameter(description = "한 번에 조회할 매거진 수 (기본 20, 최대 100)") @RequestParam(required = false) Integer size
 	) {
 		return ApiResponse.onSuccess("매거진 목록을 조회했습니다.", magazineService.getList(cursor, size));
+	}
+
+	@GetMapping("/{magazineId}")
+	@Operation(summary = "매거진 상세 조회",
+		description = "비로그인 조회가 가능합니다. 없는 매거진이거나 숨긴 매거진이면 404를 반환합니다.")
+	public ApiResponse<Detail> getDetail(@PathVariable Long magazineId) {
+		return ApiResponse.onSuccess("매거진을 조회했습니다.", magazineService.getDetail(magazineId));
 	}
 }

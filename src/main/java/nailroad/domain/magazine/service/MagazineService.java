@@ -4,6 +4,8 @@ import java.util.List;
 import java.util.Objects;
 import lombok.RequiredArgsConstructor;
 import nailroad.domain.image.service.CloudFrontImageUrlService;
+import nailroad.domain.magazine.code.MagazineErrorCode;
+import nailroad.domain.magazine.dto.MagazineQueryResponse.Detail;
 import nailroad.domain.magazine.dto.MagazineQueryResponse.Item;
 import nailroad.domain.magazine.dto.MagazineQueryResponse.ListResponse;
 import nailroad.domain.magazine.entity.Magazine;
@@ -39,5 +41,12 @@ public class MagazineService {
 				imageUrlService.readUrl(magazine.getImageKeys().getFirst())))
 			.toList();
 		return new ListResponse(items, pageSize, page.hasNext(), page.hasNext() ? items.getLast().magazineId() : null);
+	}
+
+	public Detail getDetail(Long magazineId) {
+		return magazineRepository.findByIdAndVisibleTrue(magazineId)
+			.map(magazine -> new Detail(magazine.getId(), magazine.getTitle(), magazine.getContent(),
+				magazine.getImageKeys().stream().map(imageUrlService::readUrl).toList()))
+			.orElseThrow(() -> new CustomException(MagazineErrorCode.NOT_FOUND));
 	}
 }

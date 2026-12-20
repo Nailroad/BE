@@ -24,4 +24,13 @@ public final class MagazineQueryResponse {
 		@Schema(description = "대표 이미지 조회 URL") String imageUrl
 	) {
 	}
+
+	@Schema(name = "MagazineDetail")
+	public record Detail(
+		Long magazineId,
+		String title,
+		String content,
+		@Schema(description = "보여줄 순서대로 담은 이미지 조회 URL. 첫 번째가 대표 이미지입니다.") List<String> imageUrls
+	) {
+	}
 }

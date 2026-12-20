@@ -5,6 +5,8 @@ import java.util.UUID;
 import nailroad.domain.design.entity.Design;
 import nailroad.domain.estimate.entity.Estimate;
 import nailroad.domain.image.service.CloudFrontImageUrlService;
+import nailroad.domain.magazine.code.MagazineErrorCode;
+import nailroad.domain.magazine.dto.MagazineQueryResponse.Detail;
 import nailroad.domain.magazine.dto.MagazineQueryResponse.Item;
 import nailroad.domain.magazine.dto.MagazineQueryResponse.ListResponse;
 import nailroad.domain.magazine.entity.Magazine;
@@ -91,6 +93,24 @@ class MagazinePersistenceTest {
 	void refusesInvalidPage(Long cursor, Integer size) {
 		assertEquals(GlobalErrorCode.BAD_REQUEST,
 			assertThrows(CustomException.class, () -> service.getList(cursor, size)).getErrorCode());
+	}
+
+	// 상세는 이미지를 등록한 순서대로 모두 보여주는지 확인한다.
+	@Test
+	void getsDetail() {
+		Long magazineId = save(true);
+
+		assertEquals(new Detail(magazineId, "말랑말랑 피치코어", "손끝에 복숭아 한 입",
+			List.of(CDN + "/" + COVER, CDN + "/" + SECOND)), service.getDetail(magazineId));
+	}
+
+	// 숨겼거나 없는 매거진은 상세를 볼 수 없는지 확인한다.
+	@Test
+	void hidesPrivateOrUnknownMagazine() {
+		for (Long magazineId : List.of(save(false), 1_000L)) {
+			assertEquals(MagazineErrorCode.NOT_FOUND,
+				assertThrows(CustomException.class, () -> service.getDetail(magazineId)).getErrorCode());
+		}
 	}
 
 	private Long save(boolean visible) {
