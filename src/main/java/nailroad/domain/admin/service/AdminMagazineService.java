@@ -16,7 +16,7 @@ import nailroad.global.exception.CustomException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-/** 관리자가 매거진을 조회하고 등록, 수정한다. */
+/** 관리자가 매거진을 조회하고 등록, 수정, 삭제한다. */
 @Service
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
@@ -39,6 +39,11 @@ public class AdminMagazineService {
 	@Transactional
 	public void update(Long magazineId, MagazineUpdateRequest request) {
 		find(magazineId).update(request.title(), request.content(), request.imageKeys(), request.visible());
+	}
+
+	@Transactional
+	public void delete(Long magazineId) {
+		magazineRepository.delete(find(magazineId));
 	}
 
 	private Magazine find(Long magazineId) {

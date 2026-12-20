@@ -104,13 +104,26 @@ class AdminMagazinePersistenceTest {
 			before.createdAt()), getOnlyItem());
 	}
 
-	// 없는 매거진은 수정할 수 없는지 확인한다.
+	// 매거진을 삭제하면 그 매거진만 사라지는지 확인한다.
+	@Test
+	void deletesMagazine() {
+		Long magazineId = create("첫 매거진", "내용");
+		Long other = create("둘째 매거진", "내용");
+
+		service.delete(magazineId);
+
+		assertEquals(other, getOnlyItem().magazineId());
+	}
+
+	// 없는 매거진은 수정하거나 삭제할 수 없는지 확인한다.
 	@Test
 	void refusesUnknownMagazine() {
 		MagazineUpdateRequest request = new MagazineUpdateRequest("새 제목", null, null, null);
 
 		assertEquals(MagazineErrorCode.NOT_FOUND,
 			assertThrows(CustomException.class, () -> service.update(1_000L, request)).getErrorCode());
+		assertEquals(MagazineErrorCode.NOT_FOUND,
+			assertThrows(CustomException.class, () -> service.delete(1_000L)).getErrorCode());
 	}
 
 	private Long create(String title, String content) {

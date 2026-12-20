@@ -26,6 +26,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -88,6 +89,16 @@ class AdminMagazineControllerTest {
 			.andExpect(jsonPath("$.message").value("매거진을 수정했습니다."));
 
 		verify(adminMagazineService).update(eq(3L), any(MagazineUpdateRequest.class));
+	}
+
+	// DELETE /api/v1/admin/magazines/{magazineId}가 매거진을 삭제하는지 확인한다.
+	@Test
+	void deletes() throws Exception {
+		mockMvc.perform(delete("/api/v1/admin/magazines/3"))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.message").value("매거진을 삭제했습니다."));
+
+		verify(adminMagazineService).delete(3L);
 	}
 
 	// 빈 값, 빠진 값, 빈 이미지 목록, 다른 용도의 이미지 키는 등록하지 않는지 확인한다.
