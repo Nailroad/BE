@@ -1,0 +1,43 @@
+package nailroad.domain.admin.service;
+
+import java.util.List;
+import lombok.RequiredArgsConstructor;
+import nailroad.domain.admin.dto.AdminMagazineQueryResponse.Image;
+import nailroad.domain.admin.dto.AdminMagazineQueryResponse.Item;
+import nailroad.domain.admin.dto.AdminMagazineQueryResponse.ListResponse;
+import nailroad.domain.admin.dto.MagazineCreateRequest;
+import nailroad.domain.admin.dto.MagazineCreateResponse;
+import nailroad.domain.image.service.CloudFrontImageUrlService;
+import nailroad.domain.magazine.entity.Magazine;
+import nailroad.domain.magazine.repository.MagazineRepository;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+/** 관리자가 매거진을 조회하고 등록한다. */
+@Service
+@RequiredArgsConstructor
+@Transactional(readOnly = true)
+public class AdminMagazineService {
+
+	private final MagazineRepository magazineRepository;
+	private final CloudFrontImageUrlService imageUrlService;
+
+	public ListResponse getList() {
+		List<Item> items = magazineRepository.findAllByOrderByIdDesc().stream().map(this::toItem).toList();
+		return new ListResponse(items.size(), items);
+	}
+
+	@Transactional
+	public MagazineCreateResponse create(MagazineCreateRequest request) {
+		Magazine magazine = new Magazine(request.title(), request.content(), request.imageKeys());
+		return new MagazineCreateResponse(magazineRepository.save(magazine).getId());
+	}
+
+	private Item toItem(Magazine magazine) {
+		List<Image> images = magazine.getImageKeys().stream()
+			.map(imageKey -> new Image(imageKey, imageUrlService.readUrl(imageKey)))
+			.toList();
+		return new Item(magazine.getId(), magazine.getTitle(), magazine.getContent(), images, magazine.isVisible(),
+			magazine.getCreatedAt());
+	}
+}
