@@ -4,7 +4,7 @@ import java.util.List;
 import lombok.RequiredArgsConstructor;
 import nailroad.domain.admin.dto.request.MagazineCreateRequest;
 import nailroad.domain.admin.dto.request.MagazineUpdateRequest;
-import nailroad.domain.admin.dto.response.AdminMagazineQueryResponse.Image;
+import nailroad.domain.admin.dto.response.AdminImage;
 import nailroad.domain.admin.dto.response.AdminMagazineQueryResponse.Item;
 import nailroad.domain.admin.dto.response.AdminMagazineQueryResponse.ListResponse;
 import nailroad.domain.admin.dto.response.MagazineCreateResponse;
@@ -52,8 +52,8 @@ public class AdminMagazineService {
 	}
 
 	private Item toItem(Magazine magazine) {
-		List<Image> images = magazine.getImageKeys().stream()
-			.map(imageKey -> new Image(imageKey, imageUrlService.readUrl(imageKey)))
+		List<AdminImage> images = magazine.getImageKeys().stream()
+			.map(imageKey -> new AdminImage(imageKey, imageUrlService.readUrl(imageKey)))
 			.toList();
 		return new Item(magazine.getId(), magazine.getTitle(), magazine.getContent(), images, magazine.isVisible(),
 			magazine.getCreatedAt());

@@ -5,7 +5,7 @@ import java.util.Collections;
 import java.util.List;
 import nailroad.domain.admin.dto.request.MagazineCreateRequest;
 import nailroad.domain.admin.dto.request.MagazineUpdateRequest;
-import nailroad.domain.admin.dto.response.AdminMagazineQueryResponse.Image;
+import nailroad.domain.admin.dto.response.AdminImage;
 import nailroad.domain.admin.dto.response.AdminMagazineQueryResponse.Item;
 import nailroad.domain.admin.dto.response.AdminMagazineQueryResponse.ListResponse;
 import nailroad.domain.admin.dto.response.MagazineCreateResponse;
@@ -49,7 +49,7 @@ class AdminMagazineControllerTest {
 	@Test
 	void getsList() throws Exception {
 		when(adminMagazineService.getList()).thenReturn(new ListResponse(1, List.of(new Item(3L, "말랑말랑 피치코어",
-			"손끝에 복숭아 한 입", List.of(new Image(IMAGE_KEY, "https://cdn.nailroad.test/" + IMAGE_KEY)), true,
+			"손끝에 복숭아 한 입", List.of(new AdminImage(IMAGE_KEY, "https://cdn.nailroad.test/" + IMAGE_KEY)), true,
 			LocalDateTime.of(2026, 12, 27, 10, 0)))));
 
 		mockMvc.perform(get("/api/v1/admin/magazines"))
