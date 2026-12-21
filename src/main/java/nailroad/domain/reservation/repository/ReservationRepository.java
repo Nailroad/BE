@@ -201,4 +201,32 @@ public interface ReservationRepository extends JpaRepository<Reservation, Long> 
 		""")
 	List<Reservation> findEndedForUpdate(@Param("statuses") Collection<ReservationStatus> statuses,
 		@Param("now") LocalDateTime now);
+
+	/** 관리자 예약 내역. 해당 상태의 예약을 최근에 신청한 순서로, 커서(예약 ID)보다 먼저 신청한 것만 조회한다. */
+	@Query("""
+		SELECT reservation
+		FROM Reservation reservation
+		JOIN FETCH reservation.user
+		JOIN FETCH reservation.estimateSchedule schedule
+		JOIN FETCH schedule.estimateResponse response
+		JOIN FETCH response.shop
+		WHERE reservation.status IN :statuses
+		  AND reservation.id < :cursor
+		ORDER BY reservation.id DESC
+		""")
+	Slice<Reservation> findAdminPage(@Param("statuses") Collection<ReservationStatus> statuses,
+		@Param("cursor") long cursor, Pageable pageable);
+
+	/** 관리자 예약 내역 상세. 고객, 디자이너, 견적 응답, 샵과 함께 조회한다. */
+	@Query("""
+		SELECT reservation
+		FROM Reservation reservation
+		JOIN FETCH reservation.user
+		JOIN FETCH reservation.estimateSchedule schedule
+		JOIN FETCH schedule.designer
+		JOIN FETCH schedule.estimateResponse response
+		JOIN FETCH response.shop
+		WHERE reservation.id = :reservationId
+		""")
+	Optional<Reservation> findAdminDetail(@Param("reservationId") Long reservationId);
 }

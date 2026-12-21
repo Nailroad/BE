@@ -3,9 +3,16 @@ package nailroad.domain.admin.controller;
 import java.time.LocalDateTime;
 import java.util.List;
 import nailroad.domain.admin.dto.response.AdminReservationQueryResponse.DepositItem;
+import nailroad.domain.admin.dto.response.AdminReservationQueryResponse.ListResponse;
+import nailroad.domain.admin.dto.response.AdminReservationQueryResponse.Payment;
 import nailroad.domain.admin.dto.response.AdminReservationQueryResponse.RefundItem;
+import nailroad.domain.admin.dto.response.AdminReservationQueryResponse.ReservationDetail;
+import nailroad.domain.admin.dto.response.AdminReservationQueryResponse.ReservationItem;
+import nailroad.domain.admin.enums.AdminReservationTab;
 import nailroad.domain.admin.service.AdminReservationService;
 import nailroad.domain.reservation.code.ReservationErrorCode;
+import nailroad.domain.reservation.enums.CancelledBy;
+import nailroad.domain.reservation.enums.ReservationStatus;
 import nailroad.domain.reservation.service.ReservationService;
 import nailroad.global.exception.CustomException;
 import nailroad.global.handler.GlobalExceptionHandler;
@@ -21,6 +28,7 @@ import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
@@ -36,14 +44,14 @@ class AdminReservationControllerTest {
 		.setControllerAdvice(new GlobalExceptionHandler())
 		.build();
 
-	// GET /api/v1/admin/reservations가 예약금 목록을 입금 확인과 송금에 필요한 정보와 함께 응답하는지 확인한다.
+	// GET /api/v1/admin/reservations/deposits가 예약금 목록을 입금 확인과 송금에 필요한 정보와 함께 응답하는지 확인한다.
 	@Test
 	void getsDepositList() throws Exception {
 		when(adminReservationService.getDepositList()).thenReturn(List.of(new DepositItem(11L, "김민지", "손샘물", false,
 			"국민은행", "12345678901234", "김사장", LocalDateTime.of(2026, 12, 13, 14, 0), 20_000,
 			LocalDateTime.of(2026, 12, 12, 16, 0), 100, 19_900, LocalDateTime.of(2026, 12, 12, 15, 0))));
 
-		mockMvc.perform(get("/api/v1/admin/reservations"))
+		mockMvc.perform(get("/api/v1/admin/reservations/deposits"))
 			.andExpect(status().isOk())
 			.andExpect(jsonPath("$.result[0].reservationId").value(11))
 			.andExpect(jsonPath("$.result[0].customerName").value("김민지"))
@@ -139,5 +147,54 @@ class AdminReservationControllerTest {
 			.andExpect(jsonPath("$.message").value("환불을 완료 처리했습니다."));
 
 		verify(reservationService).completeRefund(11L);
+	}
+
+	// GET /api/v1/admin/reservations가 탭, cursor, size를 넘기고 예약 내역 목록을 응답하는지 확인한다.
+	@Test
+	void getsReservationList() throws Exception {
+		when(adminReservationService.getList(AdminReservationTab.CONFIRM_PENDING, 30L, 2)).thenReturn(new ListResponse(
+			List.of(new ReservationItem(21L, "김민지", "손샘물", LocalDateTime.of(2026, 12, 12, 12, 0), 68_000,
+				ReservationStatus.DEPOSIT_PENDING)), 2, true, 21L));
+
+		mockMvc.perform(get("/api/v1/admin/reservations").param("status", "CONFIRM_PENDING").param("cursor", "30")
+				.param("size", "2"))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.result.items[0].reservationId").value(21))
+			.andExpect(jsonPath("$.result.items[0].customerName").value("김민지"))
+			.andExpect(jsonPath("$.result.items[0].shopName").value("손샘물"))
+			.andExpect(jsonPath("$.result.items[0].startsAt").value("2026-12-12T12:00:00"))
+			.andExpect(jsonPath("$.result.items[0].price").value(68_000))
+			.andExpect(jsonPath("$.result.items[0].status").value("DEPOSIT_PENDING"))
+			.andExpect(jsonPath("$.result.hasNext").value(true))
+			.andExpect(jsonPath("$.result.nextCursor").value(21));
+	}
+
+	// 없는 탭을 보내면 조회하지 않고 400을 응답하는지 확인한다.
+	@Test
+	void refusesUnknownTab() throws Exception {
+		mockMvc.perform(get("/api/v1/admin/reservations").param("status", "NOPE"))
+			.andExpect(status().isBadRequest());
+
+		verifyNoInteractions(adminReservationService);
+	}
+
+	// GET /api/v1/admin/reservations/{reservationId}가 예약 내역 상세를 응답하는지 확인한다.
+	@Test
+	void getsReservationDetail() throws Exception {
+		when(adminReservationService.getDetail(21L)).thenReturn(new ReservationDetail(21L, ReservationStatus.CANCELLED,
+			"김민지", "01012345678", "손샘물", "02-123-4567", "수연", LocalDateTime.of(2026, 12, 12, 12, 0), 68_000, 90,
+			7L, new Payment(LocalDateTime.of(2026, 12, 10, 15, 0), 100, 19_900, LocalDateTime.of(2026, 12, 10, 15, 0)),
+			CancelledBy.ADMIN, "운영 사정", null));
+
+		mockMvc.perform(get("/api/v1/admin/reservations/21"))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.result.reservationId").value(21))
+			.andExpect(jsonPath("$.result.customerPhone").value("01012345678"))
+			.andExpect(jsonPath("$.result.shopPhone").value("02-123-4567"))
+			.andExpect(jsonPath("$.result.designerName").value("수연"))
+			.andExpect(jsonPath("$.result.estimateId").value(7))
+			.andExpect(jsonPath("$.result.payment.paymentPrice").value(19_900))
+			.andExpect(jsonPath("$.result.cancelledBy").value("ADMIN"))
+			.andExpect(jsonPath("$.result.cancelReason").value("운영 사정"));
 	}
 }

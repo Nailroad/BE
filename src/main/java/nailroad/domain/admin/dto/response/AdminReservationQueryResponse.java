@@ -2,6 +2,9 @@ package nailroad.domain.admin.dto.response;
 
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.LocalDateTime;
+import java.util.List;
+import nailroad.domain.reservation.enums.CancelledBy;
+import nailroad.domain.reservation.enums.ReservationStatus;
 
 public final class AdminReservationQueryResponse {
 
@@ -46,6 +49,50 @@ public final class AdminReservationQueryResponse {
 		@Schema(description = "환불 계좌번호 (숫자만)") String accountNumber,
 		@Schema(description = "환불 계좌 예금주") String accountHolder,
 		@Schema(description = "환불을 마친 시각. 환불 대기는 null입니다.") LocalDateTime refundedAt
+	) {
+	}
+
+	@Schema(name = "AdminReservationList")
+	public record ListResponse(List<ReservationItem> items, int size, boolean hasNext, Long nextCursor) {
+	}
+
+	@Schema(name = "AdminReservationItem")
+	public record ReservationItem(
+		Long reservationId,
+		String customerName,
+		String shopName,
+		@Schema(description = "시술 시작 시각") LocalDateTime startsAt,
+		@Schema(description = "견적 금액(원)") Integer price,
+		ReservationStatus status
+	) {
+	}
+
+	@Schema(name = "AdminReservationDetail")
+	public record ReservationDetail(
+		Long reservationId,
+		ReservationStatus status,
+		String customerName,
+		String customerPhone,
+		String shopName,
+		String shopPhone,
+		String designerName,
+		@Schema(description = "시술 시작 시각") LocalDateTime startsAt,
+		@Schema(description = "견적 금액(원)") Integer price,
+		@Schema(description = "소요 시간(분)") Integer durationTimes,
+		Long estimateId,
+		@Schema(description = "예약금 입금, 송금 기록. 사장님이 승인하기 전에 끝난 예약은 null입니다.") Payment payment,
+		@Schema(description = "취소 주체. 취소되지 않았으면 null입니다.") CancelledBy cancelledBy,
+		@Schema(description = "취소 사유") String cancelReason,
+		@Schema(description = "사장님이 거절한 예약 불가 사유") String rejectReason
+	) {
+	}
+
+	@Schema(name = "AdminReservationPayment")
+	public record Payment(
+		@Schema(description = "예약금 입금 확인 시각. 확인 전이면 null입니다.") LocalDateTime depositVerifiedAt,
+		@Schema(description = "수수료(원)") Integer feePrice,
+		@Schema(description = "정산액(원). 예약금에서 수수료를 뺀 금액입니다.") Integer paymentPrice,
+		@Schema(description = "사장님께 송금한 시각") LocalDateTime paidAt
 	) {
 	}
 }
