@@ -34,7 +34,7 @@ public class DesignerService {
 			.description(request.description())
 			.specialties(request.specialties())
 			.build());
-		return toResponse(designer);
+		return DesignerResponse.from(designer);
 	}
 
 	@Transactional
@@ -44,7 +44,7 @@ public class DesignerService {
 			.orElseThrow(() -> new CustomException(DesignerErrorCode.NOT_FOUND));
 		designer.updateProfile(request.name(), imageUrlService.readUrl(request.profileImageKey()),
 			request.description(), request.specialties());
-		return toResponse(designer);
+		return DesignerResponse.from(designer);
 	}
 
 	@Transactional
@@ -66,10 +66,5 @@ public class DesignerService {
 			throw new CustomException(DesignerErrorCode.NOT_SHOP_OWNER);
 		}
 		return shop;
-	}
-
-	private DesignerResponse toResponse(Designer designer) {
-		return new DesignerResponse(designer.getId(), designer.getName(), designer.getProfileImageUrl(),
-			designer.getDescription(), designer.getSpecialties());
 	}
 }

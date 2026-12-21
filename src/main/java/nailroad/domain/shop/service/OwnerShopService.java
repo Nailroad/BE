@@ -1,7 +1,9 @@
 package nailroad.domain.shop.service;
 
+import java.util.List;
 import lombok.RequiredArgsConstructor;
 import nailroad.domain.design.repository.DesignRepository;
+import nailroad.domain.shop.dto.response.DesignerResponse;
 import nailroad.domain.shop.dto.response.OwnerShopResponse;
 import nailroad.domain.shop.entity.Shop;
 import nailroad.domain.shop.repository.DesignerRepository;
@@ -27,13 +29,17 @@ public class OwnerShopService {
 	}
 
 	private OwnerShopResponse toResponse(Shop shop) {
+		List<DesignerResponse> designers = designerRepository.findAllByShop_IdOrderByIdAsc(shop.getId()).stream()
+			.map(DesignerResponse::from)
+			.toList();
 		return new OwnerShopResponse(shop.getId(), shop.getShopName(), shop.getApprovalStatus(), shop.getRejectReason(),
 			shop.getShopPhone(), shop.getShopOwnerPhone(), shop.getShopAddress(), shop.getDetailAddress(),
-			shop.getBankName(), shop.getAccountNumber(), shop.getAccountHolder(), completedSteps(shop));
+			shop.getBankName(), shop.getAccountNumber(), shop.getAccountHolder(), completedSteps(shop, designers),
+			designers);
 	}
 
 	/** 기본 정보, 가격, 디자인, 디자이너 순서로 확인해, 처음 비어 있는 단계 앞까지의 수를 돌려준다. */
-	private int completedSteps(Shop shop) {
+	private int completedSteps(Shop shop, List<DesignerResponse> designers) {
 		if (shop.getBusinessHour().isEmpty()) {
 			return 0;
 		}
@@ -43,6 +49,6 @@ public class OwnerShopService {
 		if (!designRepository.existsByShop_Id(shop.getId())) {
 			return 2;
 		}
-		return designerRepository.existsByShop_Id(shop.getId()) ? 4 : 3;
+		return designers.isEmpty() ? 3 : 4;
 	}
 }

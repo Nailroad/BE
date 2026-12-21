@@ -47,7 +47,7 @@ class OwnerShopControllerTest {
 	void getsMyShop() throws Exception {
 		when(ownerShopService.getMyShop(5L)).thenReturn(new OwnerShopResponse(3L, "오늘네일", ShopApprovalStatus.REJECTED,
 			"사업자 정보를 확인할 수 없습니다.", "02-123-4567", "010-0000-1001", "서울특별시 관악구 남부순환로 1800", "2층 201호",
-			"국민은행", "12345678901234", "김사장", 2));
+			"국민은행", "12345678901234", "김사장", 2, List.of()));
 
 		mockMvc.perform(get("/api/v1/owner/shop"))
 			.andExpect(status().isOk())

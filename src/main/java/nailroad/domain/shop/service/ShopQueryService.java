@@ -11,9 +11,11 @@ import nailroad.domain.image.service.CloudFrontImageUrlService;
 import nailroad.domain.shop.code.ShopErrorCode;
 import nailroad.domain.shop.dto.request.ShopQueryRequest;
 import nailroad.domain.shop.dto.request.ShopQueryRequest.Sort;
+import nailroad.domain.shop.dto.response.DesignerResponse;
 import nailroad.domain.shop.dto.response.ShopQueryResponse.DetailResponse;
 import nailroad.domain.shop.dto.response.ShopQueryResponse.ListResponse;
 import nailroad.domain.shop.entity.Shop;
+import nailroad.domain.shop.repository.DesignerRepository;
 import nailroad.domain.shop.repository.ShopLikeRepository;
 import nailroad.domain.shop.repository.ShopPriceRepository;
 import nailroad.domain.shop.repository.ShopRepository;
@@ -38,6 +40,7 @@ public class ShopQueryService {
 
 	private final ShopRepository shopRepository;
 	private final ShopPriceRepository shopPriceRepository;
+	private final DesignerRepository designerRepository;
 	private final ShopReviewRepository shopReviewRepository;
 	private final ShopLikeRepository shopLikeRepository;
 	private final CloudFrontImageUrlService imageUrlService;
@@ -69,13 +72,16 @@ public class ShopQueryService {
 		List<DetailResponse.Price> prices = shopPriceRepository.findAllByShop_IdOrderByIdAsc(shopId).stream()
 			.map(DetailResponse.Price::from)
 			.toList();
+		List<DesignerResponse> designers = designerRepository.findAllByShop_IdOrderByIdAsc(shopId).stream()
+			.map(DesignerResponse::from)
+			.toList();
 		Summary reviewSummary = shopReviewRepository.summarizeByShopIds(List.of(shopId)).stream()
 			.findFirst().orElse(null);
 		boolean isLiked = findLikedShopIds(userId, List.of(shopId)).contains(shopId);
 		return new DetailResponse(shop.getId(), shop.getShopName(), shop.getShopPhone(), shop.getShopAddress(),
 			shop.getDetailAddress(), shop.getLatitude(), shop.getLongitude(), shop.getLocation(), shop.getStatus(),
 			shop.getBusinessHour(), shop.getFacility(), readImageUrls(shop.getShopImage()),
-			shop.getIntroduction(), shop.getEvents(), prices,
+			shop.getIntroduction(), shop.getEvents(), prices, designers,
 			reviewSummary == null ? null : reviewSummary.getAverageRating(),
 			reviewSummary == null ? 0 : reviewSummary.getReviewCount(), isLiked);
 	}
