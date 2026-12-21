@@ -29,6 +29,7 @@ import nailroad.domain.shop.enums.ShopApprovalStatus;
 import nailroad.domain.user.entity.User;
 import nailroad.domain.user.enums.AuthProvider;
 import nailroad.global.config.JpaAuditingConfig;
+import org.hibernate.Hibernate;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -177,6 +178,30 @@ class CustomerEstimateQueryPersistenceTest {
 			estimates.get("arrived"), NOW, CustomerEstimateFilter.ALL, PageRequest.ofSize(2)));
 		assertEquals(ids("requested"), last.map(Estimate::getId).toList());
 		assertFalse(last.hasNext());
+	}
+
+	// 관리자 목록은 고객을 가리지 않고 모든 견적을 같은 탭 규칙으로 최신순으로 보여주는지 확인합니다.
+	@Test
+	void listsEveryCustomersEstimatesForAdmin() {
+		assertEquals(ids("otherCustomer", "proposalExpired", "expired", "declined", "reservationCancelled", "reserved",
+			"arrived", "requested"), adminPage(CustomerEstimateFilter.ALL));
+		assertEquals(ids("otherCustomer", "requested"), adminPage(CustomerEstimateFilter.REQUESTED));
+		assertEquals(ids("reserved"), adminPage(CustomerEstimateFilter.RESERVED));
+	}
+
+	// 목록 쿼리가 고객을 함께 가져와, 관리자 목록에서 견적마다 고객을 다시 조회하지 않는지 확인합니다.
+	@Test
+	void fetchesCustomersWithThePage() {
+		Boolean customersLoaded = transactionTemplate.execute(status -> estimateRepository.findAdminPage(
+				Long.MAX_VALUE, NOW, CustomerEstimateFilter.ALL, PageRequest.ofSize(20)).stream()
+			.allMatch(estimate -> Hibernate.isInitialized(estimate.getUser())));
+
+		assertTrue(customersLoaded);
+	}
+
+	private List<Long> adminPage(CustomerEstimateFilter filter) {
+		return transactionTemplate.execute(status -> estimateRepository.findAdminPage(Long.MAX_VALUE, NOW, filter,
+			PageRequest.ofSize(20)).map(Estimate::getId).toList());
 	}
 
 	private List<Long> page(CustomerEstimateFilter filter) {

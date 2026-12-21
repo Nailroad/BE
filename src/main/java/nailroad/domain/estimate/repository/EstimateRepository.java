@@ -2,6 +2,7 @@ package nailroad.domain.estimate.repository;
 
 import java.time.LocalDateTime;
 import java.util.Collection;
+import java.util.Objects;
 import java.util.Set;
 import nailroad.domain.estimate.entity.Estimate;
 import nailroad.domain.estimate.enums.CustomerEstimateFilter;
@@ -21,6 +22,18 @@ public interface EstimateRepository extends JpaRepository<Estimate, Long> {
 	/** 고객이 보낸 견적 요청을 최신순으로 커서 조회한다. 상태 탭은 견적 단위 상태(CustomerEstimateStatus)로 거른다. */
 	default Slice<Estimate> findCustomerPage(Long userId, long cursor, LocalDateTime now,
 			CustomerEstimateFilter filter, Pageable pageable) {
+		// null이면 쿼리가 모든 고객의 견적을 주므로, 고객 목록에서는 막는다.
+		return findPage(Objects.requireNonNull(userId), cursor, now, filter, pageable);
+	}
+
+	/** 관리자 견적 내역 목록. 모든 고객의 견적을 고객 목록과 같은 탭 규칙으로 최신순 커서 조회한다. */
+	default Slice<Estimate> findAdminPage(long cursor, LocalDateTime now, CustomerEstimateFilter filter,
+			Pageable pageable) {
+		return findPage(null, cursor, now, filter, pageable);
+	}
+
+	private Slice<Estimate> findPage(Long userId, long cursor, LocalDateTime now, CustomerEstimateFilter filter,
+			Pageable pageable) {
 		return findCustomerPage(userId, cursor, now, CustomerEstimateStatus.RESERVATION_STATUSES,
 			filter.includes(CustomerEstimateStatus.RESERVED), filter.includes(CustomerEstimateStatus.ARRIVED),
 			filter.includes(CustomerEstimateStatus.REQUESTED),
@@ -30,11 +43,12 @@ public interface EstimateRepository extends JpaRepository<Estimate, Long> {
 
 	/**
 	 * CustomerEstimateStatus.of와 같은 순서로 상태를 정해 거른다: 예약 완료 → 견적 도착 → 견적 요청 → 만료/거절.
-	 * 만료/거절은 앞의 세 상태가 모두 아닌 견적이다.
+	 * 만료/거절은 앞의 세 상태가 모두 아닌 견적이다. userId가 null이면 모든 고객의 견적이다.
 	 */
 	@Query("""
 		select estimate from Estimate estimate
-		where estimate.user.id = :userId
+		join fetch estimate.user
+		where (:userId is null or estimate.user.id = :userId)
 		  and estimate.id < :cursor
 		  and ((:reserved = true and exists (
 		          select 1 from Reservation reservation
