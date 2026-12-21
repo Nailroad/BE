@@ -18,6 +18,9 @@ public enum ImagePurpose {
     MAGAZINE("magazines"),
     ;
 
+    /** 업로드 URL을 발급할 때 만드는 파일 이름: {UUID}.{확장자} */
+    public static final String FILE_NAME_PATTERN = "[0-9a-f-]{36}\\.(jpg|png|webp|heic|heif)";
+
     private final String keyPrefix;
 
     public boolean isAdminOnly() {

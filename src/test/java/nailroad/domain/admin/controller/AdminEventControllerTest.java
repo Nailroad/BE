@@ -2,11 +2,11 @@ package nailroad.domain.admin.controller;
 
 import java.time.LocalDate;
 import java.util.List;
-import nailroad.domain.admin.dto.AdminEventQueryResponse.Item;
-import nailroad.domain.admin.dto.AdminEventQueryResponse.ListResponse;
-import nailroad.domain.admin.dto.EventCreateRequest;
-import nailroad.domain.admin.dto.EventCreateResponse;
-import nailroad.domain.admin.dto.EventUpdateRequest;
+import nailroad.domain.admin.dto.request.EventCreateRequest;
+import nailroad.domain.admin.dto.request.EventUpdateRequest;
+import nailroad.domain.admin.dto.response.AdminEventQueryResponse.Item;
+import nailroad.domain.admin.dto.response.AdminEventQueryResponse.ListResponse;
+import nailroad.domain.admin.dto.response.EventCreateResponse;
 import nailroad.domain.admin.service.AdminEventService;
 import nailroad.global.handler.GlobalExceptionHandler;
 import org.junit.jupiter.api.Test;

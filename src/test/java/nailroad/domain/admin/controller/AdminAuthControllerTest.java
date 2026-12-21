@@ -9,7 +9,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-import nailroad.domain.admin.dto.AdminTokenResponse;
+import nailroad.domain.admin.dto.response.AdminTokenResponse;
 import nailroad.domain.admin.service.AdminAuthService;
 import nailroad.global.handler.GlobalExceptionHandler;
 import org.junit.jupiter.api.Test;

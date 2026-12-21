@@ -2,11 +2,11 @@ package nailroad.domain.admin.service;
 
 import java.util.List;
 import lombok.RequiredArgsConstructor;
-import nailroad.domain.admin.dto.AdminEventQueryResponse.Item;
-import nailroad.domain.admin.dto.AdminEventQueryResponse.ListResponse;
-import nailroad.domain.admin.dto.EventCreateRequest;
-import nailroad.domain.admin.dto.EventCreateResponse;
-import nailroad.domain.admin.dto.EventUpdateRequest;
+import nailroad.domain.admin.dto.request.EventCreateRequest;
+import nailroad.domain.admin.dto.request.EventUpdateRequest;
+import nailroad.domain.admin.dto.response.AdminEventQueryResponse.Item;
+import nailroad.domain.admin.dto.response.AdminEventQueryResponse.ListResponse;
+import nailroad.domain.admin.dto.response.EventCreateResponse;
 import nailroad.domain.event.code.EventErrorCode;
 import nailroad.domain.event.entity.Event;
 import nailroad.domain.event.repository.EventRepository;

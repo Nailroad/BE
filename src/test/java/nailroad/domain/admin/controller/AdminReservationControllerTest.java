@@ -2,8 +2,8 @@ package nailroad.domain.admin.controller;
 
 import java.time.LocalDateTime;
 import java.util.List;
-import nailroad.domain.admin.dto.AdminReservationQueryResponse.DepositItem;
-import nailroad.domain.admin.dto.AdminReservationQueryResponse.RefundItem;
+import nailroad.domain.admin.dto.response.AdminReservationQueryResponse.DepositItem;
+import nailroad.domain.admin.dto.response.AdminReservationQueryResponse.RefundItem;
 import nailroad.domain.admin.service.AdminReservationService;
 import nailroad.domain.reservation.code.ReservationErrorCode;
 import nailroad.domain.reservation.service.ReservationService;

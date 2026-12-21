@@ -11,7 +11,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Function;
-import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import nailroad.domain.design.code.DesignErrorCode;
 import nailroad.domain.design.entity.Design;
@@ -41,8 +40,6 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class EstimateService {
 
-	/** ImageUploadUrlService가 발급하는 키 형식: estimates/{userId}/{uuid}.{확장자} */
-	private static final Pattern UPLOADED_KEY_FILE = Pattern.compile("[0-9a-f-]{36}\\.(jpg|png|webp|heic|heif)");
 	private static final int MAX_PREFERRED_DAYS_AHEAD = 14;
 	private static final long EXPIRATION_HOURS = 24;
 	/** 고객당 하루(한국 시간 00:00 기준) 신규 요청 수 */
@@ -249,8 +246,7 @@ public class EstimateService {
 	/** 업로드 이미지는 요청한 회원 경로(estimates/{userId}/)로 발급된 키만 허용한다. */
 	private String validateUploadedKey(Long userId, String imageKey) {
 		String prefix = ImagePurpose.ESTIMATE.getKeyPrefix() + "/" + userId + "/";
-		if (!imageKey.startsWith(prefix)
-				|| !UPLOADED_KEY_FILE.matcher(imageKey.substring(prefix.length())).matches()) {
+		if (!imageKey.matches(prefix + ImagePurpose.FILE_NAME_PATTERN)) {
 			throw new CustomException(EstimateErrorCode.INVALID_IMAGE_KEY);
 		}
 		return imageKey;

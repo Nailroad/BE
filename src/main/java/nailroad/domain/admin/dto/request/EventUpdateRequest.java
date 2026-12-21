@@ -1,4 +1,4 @@
-package nailroad.domain.admin.dto;
+package nailroad.domain.admin.dto.request;
 
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -26,7 +26,7 @@ public record EventUpdateRequest(
 	@PositiveOrZero Long shopId
 ) {
 
-	private static final String NOT_BLANK_PATTERN = "(?s).*\\P{javaWhitespace}.*";
+	static final String NOT_BLANK_PATTERN = "(?s).*\\P{javaWhitespace}.*";
 
 	@JsonIgnore
 	@AssertTrue(message = "수정할 배너 정보를 한 항목 이상 입력해 주세요.")

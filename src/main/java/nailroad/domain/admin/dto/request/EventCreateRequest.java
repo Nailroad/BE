@@ -1,4 +1,4 @@
-package nailroad.domain.admin.dto;
+package nailroad.domain.admin.dto.request;
 
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.NotBlank;
@@ -8,6 +8,7 @@ import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.PositiveOrZero;
 import jakarta.validation.constraints.Size;
 import java.time.LocalDate;
+import nailroad.domain.image.enums.ImagePurpose;
 
 public record EventCreateRequest(
 	@Schema(description = "제목 (최대 100자)", example = "네일로드 오픈 이벤트")
@@ -29,5 +30,5 @@ public record EventCreateRequest(
 	@Positive Long shopId
 ) {
 
-	static final String IMAGE_KEY_PATTERN = "events/[0-9a-f-]{36}\\.(jpg|png|webp|heic|heif)";
+	static final String IMAGE_KEY_PATTERN = "events/" + ImagePurpose.FILE_NAME_PATTERN;
 }

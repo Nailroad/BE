@@ -2,9 +2,9 @@ package nailroad.domain.admin.controller;
 
 import java.time.LocalDateTime;
 import java.util.List;
-import nailroad.domain.admin.dto.AdminShopQueryResponse.Detail;
-import nailroad.domain.admin.dto.AdminShopQueryResponse.Item;
-import nailroad.domain.admin.dto.AdminShopQueryResponse.ListResponse;
+import nailroad.domain.admin.dto.response.AdminShopQueryResponse.Detail;
+import nailroad.domain.admin.dto.response.AdminShopQueryResponse.Item;
+import nailroad.domain.admin.dto.response.AdminShopQueryResponse.ListResponse;
 import nailroad.domain.admin.service.AdminShopService;
 import nailroad.domain.shop.code.ShopErrorCode;
 import nailroad.domain.shop.enums.ShopApprovalStatus;
