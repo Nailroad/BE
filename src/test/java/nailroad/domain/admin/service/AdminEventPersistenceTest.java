@@ -9,6 +9,7 @@ import nailroad.domain.admin.dto.request.EventCreateRequest;
 import nailroad.domain.admin.dto.request.EventUpdateRequest;
 import nailroad.domain.admin.dto.response.AdminEventQueryResponse.Item;
 import nailroad.domain.admin.dto.response.AdminEventQueryResponse.ListResponse;
+import nailroad.domain.admin.dto.response.AdminImage;
 import nailroad.domain.design.entity.Design;
 import nailroad.domain.estimate.entity.Estimate;
 import nailroad.domain.event.code.EventErrorCode;
@@ -58,6 +59,8 @@ class AdminEventPersistenceTest {
 
 	private static final String CDN = "https://cdn.nailroad.test";
 	private static final String IMAGE_KEY = "events/0b7a1f4e-3c52-4d8a-9f0e-6a1b2c3d4e5f.jpg";
+	private static final String DETAIL_KEY = "events/22222222-3c52-4d8a-9f0e-6a1b2c3d4e5f.jpg";
+	private static final String SECOND_DETAIL_KEY = "events/33333333-3c52-4d8a-9f0e-6a1b2c3d4e5f.png";
 	private static final LocalDate START = LocalDate.of(2026, 12, 20);
 	private static final LocalDate END = LocalDate.of(2026, 12, 31);
 
@@ -85,14 +88,15 @@ class AdminEventPersistenceTest {
 		users.deleteAll();
 	}
 
-	// 배너를 등록하면 앞뒤 공백을 뺀 제목과 내용, 이미지 URL까지 목록에 보이는지 확인한다.
+	// 배너를 등록하면 앞뒤 공백을 뺀 제목, 배너 이미지, 보낸 순서대로의 상세 이미지까지 목록에 보이는지 확인한다.
 	@Test
 	void createsEvent() {
-		Long eventId = service.create(new EventCreateRequest(" 오픈 이벤트 ", " 첫 예약 혜택 ", IMAGE_KEY, START, END, 1, true, null))
+		Long eventId = service.create(new EventCreateRequest(" 오픈 이벤트 ", IMAGE_KEY,
+			List.of(DETAIL_KEY, SECOND_DETAIL_KEY), START, END, 1, true, null))
 			.eventId();
 
-		assertEquals(new ListResponse(1, List.of(new Item(eventId, "오픈 이벤트", "첫 예약 혜택",
-			CDN + "/" + IMAGE_KEY, START, END, 1, true, null))), service.getList(null));
+		assertEquals(new ListResponse(1, List.of(new Item(eventId, "오픈 이벤트", CDN + "/" + IMAGE_KEY,
+			List.of(detailImage(DETAIL_KEY), detailImage(SECOND_DETAIL_KEY)), START, END, 1, true, null))), service.getList(null));
 	}
 
 	// 목록은 노출 순서대로, 순서가 같으면 최근 등록순으로 보여주고, 공개 여부로 거를 수 있는지 확인한다.
@@ -108,17 +112,17 @@ class AdminEventPersistenceTest {
 		assertEquals(2, service.getList(true).totalCount());
 	}
 
-	// 모든 항목을 보내 수정하면 새 값으로 바뀌고, 다른 배너는 그대로인지 확인한다.
+	// 모든 항목을 보내 수정하면 새 값으로 바뀌고, 다른 배너는 그대로인지 확인한다. 상세 이미지는 보낸 목록으로 통째로 바뀐다.
 	@Test
 	void updatesEvent() {
 		Long eventId = save(1, true);
 		Long other = save(5, true);
 		String newImageKey = "events/11111111-3c52-4d8a-9f0e-6a1b2c3d4e5f.png";
 
-		service.update(eventId, new EventUpdateRequest(" 새 제목 ", " 새 내용 ", newImageKey, START.plusDays(1),
+		service.update(eventId, new EventUpdateRequest(" 새 제목 ", newImageKey, List.of(SECOND_DETAIL_KEY), START.plusDays(1),
 			END.plusDays(1), 9, false, null));
 
-		assertEquals(List.of(new Item(eventId, "새 제목", "새 내용", CDN + "/" + newImageKey,
+		assertEquals(List.of(new Item(eventId, "새 제목", CDN + "/" + newImageKey, List.of(detailImage(SECOND_DETAIL_KEY)),
 			START.plusDays(1), END.plusDays(1), 9, false, null)), service.getList(false).events());
 		assertEquals(List.of(other), ids(service.getList(true)));
 	}
@@ -131,7 +135,8 @@ class AdminEventPersistenceTest {
 		service.update(eventId, new EventUpdateRequest("새 제목", null, null, null, null, null, null, null));
 		service.update(eventId, new EventUpdateRequest(null, null, null, null, START, null, null, null));
 
-		assertEquals(List.of(new Item(eventId, "새 제목", "첫 예약 혜택", CDN + "/" + IMAGE_KEY, START, START, 1, true, null)),
+		assertEquals(List.of(new Item(eventId, "새 제목", CDN + "/" + IMAGE_KEY, List.of(detailImage(DETAIL_KEY)), START, START,
+			1, true, null)),
 			service.getList(null).events());
 	}
 
@@ -140,7 +145,7 @@ class AdminEventPersistenceTest {
 	void refusesReversedPeriod() {
 		Long eventId = save(1, true);
 		List<Item> before = service.getList(null).events();
-		EventCreateRequest create = new EventCreateRequest("새 제목", "새 내용", IMAGE_KEY, START, START.minusDays(1), 1,
+		EventCreateRequest create = new EventCreateRequest("새 제목", IMAGE_KEY, List.of(DETAIL_KEY), START, START.minusDays(1), 1,
 			true, null);
 		EventUpdateRequest update = new EventUpdateRequest(null, null, null, null, START.minusDays(1), null, null, null);
 
@@ -203,8 +208,12 @@ class AdminEventPersistenceTest {
 			assertThrows(CustomException.class, () -> service.delete(1_000L)).getErrorCode());
 	}
 
+	private AdminImage detailImage(String imageKey) {
+		return new AdminImage(imageKey, CDN + "/" + imageKey);
+	}
+
 	private Long save(int displayOrder, boolean visible) {
-		return events.save(Event.builder().title("오픈 이벤트").content("첫 예약 혜택").eventImageUrl(IMAGE_KEY)
+		return events.save(Event.builder().title("오픈 이벤트").eventImageUrl(IMAGE_KEY).detailImageKeys(List.of(DETAIL_KEY))
 			.startDate(START).endDate(END).displayOrder(displayOrder).visible(visible).build()).getId();
 	}
 
@@ -217,7 +226,7 @@ class AdminEventPersistenceTest {
 	}
 
 	private EventCreateRequest createRequest(Long shopId) {
-		return new EventCreateRequest("오픈 이벤트", "첫 예약 혜택", IMAGE_KEY, START, END, 1, true, shopId);
+		return new EventCreateRequest("오픈 이벤트", IMAGE_KEY, List.of(DETAIL_KEY), START, END, 1, true, shopId);
 	}
 
 	private EventUpdateRequest linkRequest(Long shopId) {

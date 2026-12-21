@@ -53,6 +53,8 @@ class EventPersistenceTest {
 
 	private static final String CDN = "https://cdn.nailroad.test";
 	private static final String IMAGE_KEY = "events/banner.jpg";
+	private static final String DETAIL_KEY = "events/detail-1.jpg";
+	private static final String SECOND_DETAIL_KEY = "events/detail-2.jpg";
 	private static final LocalDate TODAY = LocalDate.of(2026, 12, 25);
 
 	@DynamicPropertySource
@@ -91,14 +93,15 @@ class EventPersistenceTest {
 			new Banner(last, imageUrl, shop.getId())), service.getBanners());
 	}
 
-	// 시작일과 종료일 당일에는 배너와 상세를 모두 볼 수 있는지 확인한다.
+	// 시작일과 종료일 당일에는 배너와 상세를 모두 볼 수 있는지 확인한다. 상세 이미지는 저장한 순서대로 내려준다.
 	@Test
 	void showsEventsWithinPeriod() {
 		Long startsToday = save(1, TODAY, TODAY.plusDays(1), true);
 		Long endsToday = save(2, TODAY.minusDays(1), TODAY, true);
 
 		assertEquals(List.of(startsToday, endsToday), service.getBanners().stream().map(Banner::eventId).toList());
-		assertEquals(new Detail(startsToday, "오픈 이벤트", "첫 예약 혜택", CDN + "/" + IMAGE_KEY, TODAY, TODAY.plusDays(1)),
+		assertEquals(new Detail(startsToday, "오픈 이벤트", CDN + "/" + IMAGE_KEY,
+				List.of(CDN + "/" + DETAIL_KEY, CDN + "/" + SECOND_DETAIL_KEY), TODAY, TODAY.plusDays(1)),
 			service.getDetail(startsToday));
 		assertEquals(endsToday, service.getDetail(endsToday).eventId());
 	}
@@ -120,7 +123,7 @@ class EventPersistenceTest {
 	}
 
 	private Long save(int displayOrder, LocalDate startDate, LocalDate endDate, boolean visible, Shop shop) {
-		return events.save(Event.builder().title("오픈 이벤트").content("첫 예약 혜택").eventImageUrl(IMAGE_KEY)
+		return events.save(Event.builder().title("오픈 이벤트").eventImageUrl(IMAGE_KEY).detailImageKeys(List.of(DETAIL_KEY, SECOND_DETAIL_KEY))
 			.startDate(startDate).endDate(endDate).displayOrder(displayOrder).visible(visible).shop(shop).build()).getId();
 	}
 
