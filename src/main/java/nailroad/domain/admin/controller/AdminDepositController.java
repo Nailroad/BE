@@ -18,7 +18,7 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @RequiredArgsConstructor
 @RequestMapping("/api/v1/admin/reservations")
-@Tag(name = "Admin", description = "관리자 API (관리자 토큰으로만 사용할 수 있습니다)")
+@Tag(name = "Admin Deposit", description = "관리자 예약금 탭 API (관리자 토큰으로만 사용할 수 있습니다)")
 public class AdminDepositController {
 
 	private final AdminReservationService adminReservationService;

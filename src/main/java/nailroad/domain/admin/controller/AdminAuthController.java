@@ -16,7 +16,7 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @RequiredArgsConstructor
 @RequestMapping("/api/v1/admin/auth")
-@Tag(name = "Admin", description = "관리자 API (관리자 토큰으로만 사용할 수 있습니다)")
+@Tag(name = "Admin Auth", description = "관리자 로그인 API")
 public class AdminAuthController {
 
 	private final AdminAuthService adminAuthService;

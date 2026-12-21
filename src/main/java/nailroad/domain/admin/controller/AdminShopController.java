@@ -22,7 +22,7 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @RequiredArgsConstructor
 @RequestMapping("/api/v1/admin/shops")
-@Tag(name = "Admin", description = "관리자 API (관리자 토큰으로만 사용할 수 있습니다)")
+@Tag(name = "Admin Shop Approval", description = "관리자 샵 승인 탭 API (관리자 토큰으로만 사용할 수 있습니다)")
 public class AdminShopController {
 
 	private final AdminShopService adminShopService;
