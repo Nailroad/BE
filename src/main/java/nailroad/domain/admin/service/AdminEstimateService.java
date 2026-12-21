@@ -9,15 +9,21 @@ import java.util.Set;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import nailroad.domain.admin.dto.response.AdminEstimateQueryResponse.AnswerStatus;
+import nailroad.domain.admin.dto.response.AdminEstimateQueryResponse.Detail;
 import nailroad.domain.admin.dto.response.AdminEstimateQueryResponse.Item;
 import nailroad.domain.admin.dto.response.AdminEstimateQueryResponse.ListResponse;
+import nailroad.domain.admin.dto.response.AdminEstimateQueryResponse.ShopAnswer;
+import nailroad.domain.estimate.code.EstimateErrorCode;
 import nailroad.domain.estimate.entity.Estimate;
 import nailroad.domain.estimate.entity.EstimateResponse;
+import nailroad.domain.estimate.entity.PreferredSlot;
 import nailroad.domain.estimate.enums.CustomerEstimateFilter;
 import nailroad.domain.estimate.enums.CustomerEstimateStatus;
+import nailroad.domain.estimate.enums.EstimateRequestType;
 import nailroad.domain.estimate.enums.EstimateResponseStatus;
 import nailroad.domain.estimate.repository.EstimateRepository;
 import nailroad.domain.estimate.repository.EstimateResponseRepository;
+import nailroad.domain.image.service.CloudFrontImageUrlService;
 import nailroad.global.code.GlobalErrorCode;
 import nailroad.global.exception.CustomException;
 import org.springframework.data.domain.PageRequest;
@@ -37,6 +43,7 @@ public class AdminEstimateService {
 
 	private final EstimateRepository estimateRepository;
 	private final EstimateResponseRepository estimateResponseRepository;
+	private final CloudFrontImageUrlService imageUrlService;
 	private final Clock clock;
 
 	/**
@@ -78,6 +85,30 @@ public class AdminEstimateService {
 			CustomerEstimateStatus.of(reserved, responses, now), answered, responses.size());
 	}
 
+	public Detail getDetail(Long estimateId) {
+		Estimate estimate = estimateRepository.findById(estimateId)
+			.orElseThrow(() -> new CustomException(EstimateErrorCode.NOT_FOUND));
+		LocalDateTime now = LocalDateTime.now(clock);
+		List<EstimateResponse> responses = estimateResponseRepository.findAllWithShopByEstimateId(estimateId);
+		boolean reserved = estimateRepository.findReservedIds(List.of(estimateId)).contains(estimateId);
+
+		return new Detail(
+			estimate.getId(),
+			CustomerEstimateStatus.of(reserved, responses, now),
+			imageUrlService.readUrl(estimate.getEstimateImageUrl()),
+			estimate.getUser().getName(),
+			estimate.getCreatedAt(),
+			region(estimate, responses),
+			estimate.getExtensionRequired(),
+			estimate.getRemovalType(),
+			estimate.getPreferredSlots().stream().map(PreferredSlot::date).distinct().sorted().toList(),
+			responses.stream()
+				.map(response -> new ShopAnswer(response.getShop().getShopName(), answerStatus(response, now),
+					response.getPrice(), response.getDurationTimes()))
+				.toList()
+		);
+	}
+
 	/**
 	 * 견적서를 보냈으면 응답 완료, 거절했으면 시술 불가, 만료 전 대기면 응답 대기, 답하지 않은 채 끝났으면 만료다.
 	 * 가격은 견적서를 보낼 때만 채워지므로, 이후 만료되거나 자동 종료돼도 응답 완료로 본다.
@@ -94,5 +125,13 @@ public class AdminEstimateService {
 			return AnswerStatus.PENDING;
 		}
 		return AnswerStatus.EXPIRED;
+	}
+
+	/** 지역 요청은 고객이 고른 지역, 지정샵 요청은 요청한 샵 이름이다. */
+	private static String region(Estimate estimate, List<EstimateResponse> responses) {
+		if (estimate.getRequestType() == EstimateRequestType.SINGLE) {
+			return responses.isEmpty() ? null : responses.getFirst().getShop().getShopName();
+		}
+		return estimate.getSelectedLocation();
 	}
 }

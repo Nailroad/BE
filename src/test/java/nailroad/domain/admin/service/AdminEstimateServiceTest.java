@@ -17,9 +17,14 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
+import nailroad.domain.admin.dto.response.AdminEstimateQueryResponse.AnswerStatus;
+import nailroad.domain.admin.dto.response.AdminEstimateQueryResponse.Detail;
 import nailroad.domain.admin.dto.response.AdminEstimateQueryResponse.Item;
 import nailroad.domain.admin.dto.response.AdminEstimateQueryResponse.ListResponse;
+import nailroad.domain.admin.dto.response.AdminEstimateQueryResponse.ShopAnswer;
+import nailroad.domain.estimate.code.EstimateErrorCode;
 import nailroad.domain.estimate.entity.Estimate;
 import nailroad.domain.estimate.entity.EstimateResponse;
 import nailroad.domain.estimate.entity.PreferredSlot;
@@ -30,6 +35,7 @@ import nailroad.domain.estimate.enums.EstimateResponseStatus;
 import nailroad.domain.estimate.enums.RemovalType;
 import nailroad.domain.estimate.repository.EstimateRepository;
 import nailroad.domain.estimate.repository.EstimateResponseRepository;
+import nailroad.domain.image.service.CloudFrontImageUrlService;
 import nailroad.domain.shop.entity.Shop;
 import nailroad.domain.user.entity.User;
 import nailroad.domain.user.enums.AuthProvider;
@@ -55,7 +61,7 @@ class AdminEstimateServiceTest {
 	private final EstimateResponseRepository responseRepository = mock(EstimateResponseRepository.class);
 	private final Clock clock = Clock.fixed(NOW.atZone(ZoneId.of("Asia/Seoul")).toInstant(), ZoneId.of("Asia/Seoul"));
 	private final AdminEstimateService service = new AdminEstimateService(estimateRepository, responseRepository,
-		clock);
+		new CloudFrontImageUrlService("https://cdn.example.com"), clock);
 
 	// 목록 항목에 고객 이름(가리지 않음), 요청일, 견적 상태, 응답 현황을 담고 다음 페이지 cursor를 주는지 확인합니다.
 	// 응답한 샵은 견적서를 보냈거나(이후 만료돼도) 시술 불가로 답한 샵만 셉니다. 답하지 않은 채 만료되거나 자동 종료된 샵은 빼고 셉니다.
@@ -130,6 +136,54 @@ class AdminEstimateServiceTest {
 
 		assertEquals(Isolation.REPEATABLE_READ, transactional.isolation());
 		assertTrue(transactional.readOnly());
+	}
+
+	// 상세에 견적 정보와, 샵마다 응답 상태와 제안 금액, 소요 시간을 담는지 확인합니다.
+	// 견적서를 보낸 샵은 이후 만료돼도 응답 완료이고, 답하지 않은 채 만료되거나 자동 종료된 샵은 만료입니다.
+	@Test
+	void showsEstimateAndEveryShopsAnswer() {
+		Estimate estimate = estimate(101L, EstimateRequestType.REGION, "서대문구");
+		EstimateResponse proposed = proposed(estimate, shop(21L, "네일로드"), NOW.minusHours(1));
+		EstimateResponse declined = pending(estimate, shop(22L, "손끝"), NOW.plusHours(20));
+		declined.decline("어려워요", NOW.minusHours(2));
+		EstimateResponse waiting = pending(estimate, shop(23L, "오늘네일"), NOW.plusHours(20));
+		EstimateResponse unanswered = pending(estimate, shop(24L, "봄네일"), NOW.minusMinutes(1));
+		EstimateResponse autoClosed = pending(estimate, shop(25L, "다른샵"), NOW.plusHours(20));
+		ReflectionTestUtils.setField(autoClosed, "status", EstimateResponseStatus.AUTO_CLOSED);
+		when(estimateRepository.findById(101L)).thenReturn(Optional.of(estimate));
+		when(responseRepository.findAllWithShopByEstimateId(101L))
+			.thenReturn(List.of(proposed, declined, waiting, unanswered, autoClosed));
+
+		Detail detail = service.getDetail(101L);
+
+		assertEquals(new Detail(101L, CustomerEstimateStatus.REQUESTED, "https://cdn.example.com/estimates/7/a.jpg",
+			"김민지", CREATED_AT, "서대문구", true, RemovalType.SAME_SALON, List.of(THU, THU.plusDays(1)), List.of(
+				new ShopAnswer("네일로드", AnswerStatus.ANSWERED, 68000, 90),
+				new ShopAnswer("손끝", AnswerStatus.DECLINED, null, null),
+				new ShopAnswer("오늘네일", AnswerStatus.PENDING, null, null),
+				new ShopAnswer("봄네일", AnswerStatus.EXPIRED, null, null),
+				new ShopAnswer("다른샵", AnswerStatus.EXPIRED, null, null))), detail);
+	}
+
+	// 지정샵 요청은 희망 지역 대신 요청한 샵 이름을 주는지 확인합니다.
+	@Test
+	void showsShopNameAsRegionOfSingleRequest() {
+		Estimate estimate = estimate(102L, EstimateRequestType.SINGLE, null);
+		when(estimateRepository.findById(102L)).thenReturn(Optional.of(estimate));
+		when(responseRepository.findAllWithShopByEstimateId(102L))
+			.thenReturn(List.of(pending(estimate, shop(21L, "손샘물"), NOW.plusHours(20))));
+
+		assertEquals("손샘물", service.getDetail(102L).region());
+	}
+
+	// 없는 견적이면 404를 내는지 확인합니다.
+	@Test
+	void refusesUnknownEstimate() {
+		when(estimateRepository.findById(999L)).thenReturn(Optional.empty());
+
+		CustomException exception = assertThrows(CustomException.class, () -> service.getDetail(999L));
+
+		assertEquals(EstimateErrorCode.NOT_FOUND, exception.getErrorCode());
 	}
 
 	private static Estimate estimate(long id, EstimateRequestType type, String location) {
