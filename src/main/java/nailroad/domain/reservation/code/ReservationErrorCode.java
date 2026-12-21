@@ -21,7 +21,16 @@ public enum ReservationErrorCode implements BaseErrorCode {
 	TIME_TAKEN(HttpStatus.CONFLICT, "RESERVATION_TIME_TAKEN409", "이미 예약된 시간입니다. 다른 시간을 선택해 주세요."),
 	ACTIVE_RESERVATION_EXISTS(HttpStatus.CONFLICT, "RESERVATION_ACTIVE_EXISTS409",
 		"이미 진행 중인 예약이 있습니다. 예약이 끝나거나 취소된 뒤 다시 신청해 주세요."),
-	RESERVATION_NOT_FOUND(HttpStatus.NOT_FOUND, "RESERVATION_NOT_FOUND404", "예약을 찾을 수 없습니다.");
+	RESERVATION_NOT_FOUND(HttpStatus.NOT_FOUND, "RESERVATION_NOT_FOUND404", "예약을 찾을 수 없습니다."),
+	INVALID_STATUS(HttpStatus.CONFLICT, "RESERVATION_INVALID_STATUS409", "이미 처리된 예약입니다."),
+	DECISION_EXPIRED(HttpStatus.CONFLICT, "RESERVATION_DECISION_EXPIRED409",
+		"승인 기한이 지나 처리할 수 없는 예약입니다."),
+	DEPOSIT_EXPIRED(HttpStatus.CONFLICT, "RESERVATION_DEPOSIT_EXPIRED409", "입금 기한이 지나 입금을 확인할 수 없는 예약입니다."),
+	CONFIRM_EXPIRED(HttpStatus.CONFLICT, "RESERVATION_CONFIRM_EXPIRED409", "시술 시작 시각이 지나 확정할 수 없는 예약입니다."),
+	CANCEL_EXPIRED(HttpStatus.CONFLICT, "RESERVATION_CANCEL_EXPIRED409", "시술 시작 시각이 지나 취소할 수 없는 예약입니다."),
+	REFUND_ACCOUNT_REQUIRED(HttpStatus.BAD_REQUEST, "RESERVATION_REFUND_ACCOUNT_REQUIRED400",
+		"예약금을 돌려받을 계좌를 입력해 주세요."),
+	NOT_REFUNDABLE(HttpStatus.CONFLICT, "RESERVATION_NOT_REFUNDABLE409", "환불 대상이 아닌 예약입니다.");
 
 	private final HttpStatus status;
 	private final String code;

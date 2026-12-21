@@ -3,6 +3,9 @@ package nailroad.domain.shop.service;
 import jakarta.persistence.EntityManager;
 import java.util.List;
 import java.util.UUID;
+import nailroad.domain.design.entity.Design;
+import nailroad.domain.estimate.entity.Estimate;
+import nailroad.domain.reservation.entity.Reservation;
 import nailroad.domain.shop.code.ShopErrorCode;
 import nailroad.domain.shop.entity.Shop;
 import nailroad.domain.shop.enums.ShopApprovalStatus;
@@ -224,7 +227,8 @@ class ShopLikePersistenceTest {
 
 	@TestConfiguration(proxyBeanMethods = false)
 	@EnableAutoConfiguration
-	@EntityScan(basePackageClasses = {Shop.class, User.class})
+	// 리뷰(ShopReview)가 예약을 참조하므로 예약과 견적, 디자인 엔티티도 함께 등록한다.
+	@EntityScan(basePackageClasses = {Shop.class, User.class, Reservation.class, Estimate.class, Design.class})
 	@EnableJpaRepositories(basePackageClasses = ShopRepository.class)
 	@Import({ShopLikeService.class, JpaAuditingConfig.class})
 	static class PersistenceConfig {

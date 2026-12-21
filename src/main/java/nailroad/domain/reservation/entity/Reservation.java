@@ -8,13 +8,14 @@ import lombok.Builder;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import nailroad.domain.estimate.entity.EstimateSchedule;
+import nailroad.domain.reservation.enums.CancelledBy;
 import nailroad.domain.reservation.enums.ReservationStatus;
 import nailroad.domain.user.entity.User;
 import nailroad.global.common.BaseEntity;
 
 @Getter
 @Entity
-@Table(name = "reservation")
+@Table(name = "reservation", indexes = @Index(name = "idx_reservation_status", columnList = "status"))
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class Reservation extends BaseEntity {
 
@@ -49,8 +50,15 @@ public class Reservation extends BaseEntity {
 	@Column(name = "cancelled_at")
 	private LocalDateTime cancelledAt;
 
+	@Enumerated(EnumType.STRING)
+	@Column(name = "cancelled_by")
+	private CancelledBy cancelledBy;
+
 	@Column(name = "cancel_reason")
 	private String cancelReason;
+
+	@Column(name = "reject_reason")
+	private String rejectReason;
 
 	@Builder
 	public Reservation(
@@ -65,5 +73,50 @@ public class Reservation extends BaseEntity {
 		this.status = status;
 		this.startsAt = startsAt;
 		this.endsAt = endsAt;
+	}
+
+	/** 사장님이 승인해 고객의 예약금 입금을 기다린다. */
+	public void approve() {
+		this.status = ReservationStatus.DEPOSIT_PENDING;
+	}
+
+	/** 사장님이 거절한다. 사유는 선택이다. */
+	public void reject(String reason) {
+		this.status = ReservationStatus.REJECTED;
+		this.rejectReason = reason;
+	}
+
+	/** 관리자가 고객의 예약금 입금을 확인하고 사장님께 송금했다. */
+	public void confirmDeposit() {
+		this.status = ReservationStatus.DEPOSIT_CONFIRMED;
+	}
+
+	/** 사장님이 예약금을 받은 것을 확인하고 예약을 최종 확정한다. */
+	public void confirm(LocalDateTime confirmedAt) {
+		this.status = ReservationStatus.CONFIRMED;
+		this.confirmedAt = confirmedAt;
+	}
+
+	/** 예약을 취소한다. 미입금 취소는 CANCELLED_UNPAID, 그 외는 CANCELLED 상태를 넘긴다. */
+	public void cancel(ReservationStatus cancelledStatus, CancelledBy cancelledBy, String reason,
+		LocalDateTime cancelledAt) {
+		this.status = cancelledStatus;
+		this.cancelledBy = cancelledBy;
+		this.cancelReason = reason;
+		this.cancelledAt = cancelledAt;
+	}
+
+	/**
+	 * 고객이 지금 취소하면 예약금을 환불받는지 알려준다. 입금이 확인된 예약만 환불한다.
+	 * 환불 기한은 시술 2일 전 23:59까지, 즉 시술 전날 00:00 전까지다.
+	 */
+	public boolean isRefundable(LocalDateTime now) {
+		return (status == ReservationStatus.DEPOSIT_CONFIRMED || status == ReservationStatus.CONFIRMED)
+			&& now.isBefore(startsAt.toLocalDate().minusDays(1).atStartOfDay());
+	}
+
+	/** 시술 종료 시각이 지난 확정 예약을 시술 완료로 바꾼다. */
+	public void complete() {
+		this.status = ReservationStatus.COMPLETED;
 	}
 }

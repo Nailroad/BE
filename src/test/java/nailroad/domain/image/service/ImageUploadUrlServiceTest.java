@@ -101,9 +101,11 @@ class ImageUploadUrlServiceTest {
     @CsvSource({
             "SHOP, image/png, shops/17, png, 1024",
             "DESIGN, image/jpeg, designs, jpg, 3024",
-            "REVIEW, image/webp, reviews, webp, 1024",
+            "DESIGN, image/webp, designs, webp, 1024",
             "SHOP, image/heic, shops/17, heic, 1234",
-            "DESIGNER, image/heif, designers, heif, 5242880"
+            "DESIGNER, image/heif, designers, heif, 5242880",
+            "EVENT, image/png, events, png, 1024",
+            "MAGAZINE, image/webp, magazines, webp, 1024"
     })
     void signsUrlWithExpectedKeyContentTypeAndSize(
             ImagePurpose purpose, String contentType, String prefix, String extension, long sizeBytes
@@ -133,9 +135,19 @@ class ImageUploadUrlServiceTest {
         assertThat(item.imageKey(), matchesPattern("estimates/7/[0-9a-f-]{36}\\.jpg"));
     }
 
-    // 회원 경로 없이 견적·샵 이미지 키가 발급되지 않도록 일반 발급을 거절하는지 확인합니다.
+    // 리뷰 사진은 작성자 경로(reviews/{userId}) 아래에 발급하는지 확인합니다.
+    @Test
+    void issuesReviewKeysUnderTheWritersPath() {
+        List<FileMetadata> files = List.of(new FileMetadata("image/webp", 1024L));
+
+        UploadItem item = service.issueForReview(USER_ID, files).items().getFirst();
+
+        assertThat(item.imageKey(), matchesPattern("reviews/7/[0-9a-f-]{36}\\.webp"));
+    }
+
+    // 회원 경로 없이 견적·리뷰·샵 이미지 키가 발급되지 않도록 일반 발급을 거절하는지 확인합니다.
     @ParameterizedTest
-    @ValueSource(strings = {"SHOP", "ESTIMATE"})
+    @ValueSource(strings = {"SHOP", "ESTIMATE", "REVIEW"})
     void rejectsScopedPurposesOnTheGenericIssue(ImagePurpose purpose) {
         List<FileMetadata> files = List.of(new FileMetadata("image/jpeg", 1024L));
 

@@ -8,6 +8,9 @@ import java.util.Set;
 import java.util.UUID;
 import nailroad.domain.auth.code.AuthErrorCode;
 import nailroad.domain.auth.exception.AuthException;
+import nailroad.domain.design.entity.Design;
+import nailroad.domain.estimate.entity.Estimate;
+import nailroad.domain.reservation.entity.Reservation;
 import nailroad.domain.shop.dto.request.ShopRegistrationRequest;
 import nailroad.domain.shop.dto.request.ShopUpdateRequest;
 import nailroad.domain.shop.dto.response.ShopRegistrationResponse;
@@ -76,7 +79,8 @@ class ShopRegistrationPersistenceTest {
 	private AddressClient coordinateClient;
 
 	private final ShopRegistrationRequest request = new ShopRegistrationRequest(
-		"민서네일", "010-0000-0000", "02-123-4567", "서울특별시 마포구 양화로 123", "2층");
+		"민서네일", "010-0000-0000", "02-123-4567", "국민은행", "12345678901234", "김민서", "서울특별시 마포구 양화로 123",
+		"2층");
 
 	@AfterEach
 	void cleanUp() {
@@ -97,6 +101,9 @@ class ShopRegistrationPersistenceTest {
 		assertEquals(request.shopName(), saved.getShopName());
 		assertEquals(request.shopOwnerPhone(), saved.getShopOwnerPhone());
 		assertEquals(request.shopPhone(), saved.getShopPhone());
+		assertEquals(request.bankName(), saved.getBankName());
+		assertEquals(request.accountNumber(), saved.getAccountNumber());
+		assertEquals(request.accountHolder(), saved.getAccountHolder());
 		assertEquals(request.shopAddress(), saved.getShopAddress());
 		assertEquals(request.detailAddress(), saved.getDetailAddress());
 		assertEquals(ShopApprovalStatus.PENDING, saved.getApprovalStatus());
@@ -169,7 +176,8 @@ class ShopRegistrationPersistenceTest {
 
 	@TestConfiguration(proxyBeanMethods = false)
 	@EnableAutoConfiguration
-	@EntityScan(basePackageClasses = {Shop.class, User.class})
+	// 리뷰(ShopReview)가 예약을 참조하므로 예약과 견적, 디자인 엔티티도 함께 등록한다.
+	@EntityScan(basePackageClasses = {Shop.class, User.class, Reservation.class, Estimate.class, Design.class})
 	@EnableJpaRepositories(basePackageClasses = {ShopRepository.class, UserRepository.class})
 	@Import({ShopService.class, JpaAuditingConfig.class})
 	static class PersistenceConfig {

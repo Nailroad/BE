@@ -24,6 +24,7 @@ import nailroad.domain.shop.enums.ShopFacility;
 import nailroad.domain.shop.enums.ShopStatus;
 import nailroad.domain.user.entity.User;
 import nailroad.global.common.BaseEntity;
+import org.hibernate.annotations.ColumnDefault;
 import org.hibernate.annotations.DynamicUpdate;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
@@ -35,6 +36,9 @@ import org.hibernate.type.SqlTypes;
 @AttributeOverride(name = "createdAt", column = @Column(name = "create_at", nullable = false, updatable = false))
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class Shop extends BaseEntity {
+
+	/** 예약금을 사장님께 송금할 때 받는 수수료(원). 초기 입점샵은 받지 않는다. */
+	private static final int PAYOUT_FEE = 100;
 
 	@Id
 	@GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -54,6 +58,19 @@ public class Shop extends BaseEntity {
 
 	@Column(name = "shop_phone", length = 20)
 	private String shopPhone;
+
+	/** 운영팀이 예약금을 사장님께 송금할 계좌. 샵 등록 신청 때 받는다. */
+	@Column(name = "bank_name", length = 50)
+	private String bankName;
+
+	@Column(name = "account_number", length = 20)
+	private String accountNumber;
+
+	@Column(name = "account_holder", length = 30)
+	private String accountHolder;
+
+	@Column(name = "reject_reason", length = 100)
+	private String rejectReason;
 
 	@Column(name = "shop_address")
 	private String shopAddress;
@@ -98,12 +115,20 @@ public class Shop extends BaseEntity {
 	@Column(name = "events", columnDefinition = "jsonb")
 	private List<ShopEvent> events;
 
+	/** 초기 입점샵이면 운영팀이 예약금을 송금할 때 수수료를 빼지 않는다. 바꿀 API는 없고 DB에서 직접 정한다. */
+	@ColumnDefault("false")
+	@Column(name = "early_partner", nullable = false)
+	private boolean earlyPartner;
+
 	@Builder
 	public Shop(
 		User user,
 		String shopName,
 		String shopOwnerPhone,
 		String shopPhone,
+		String bankName,
+		String accountNumber,
+		String accountHolder,
 		String shopAddress,
 		String detailAddress,
 		BigDecimal longitude,
@@ -119,6 +144,9 @@ public class Shop extends BaseEntity {
 		this.shopName = shopName;
 		this.shopOwnerPhone = shopOwnerPhone;
 		this.shopPhone = shopPhone;
+		this.bankName = bankName;
+		this.accountNumber = accountNumber;
+		this.accountHolder = accountHolder;
 		this.shopAddress = shopAddress;
 		this.detailAddress = detailAddress;
 		this.longitude = longitude;
@@ -129,6 +157,19 @@ public class Shop extends BaseEntity {
 		this.status = status;
 		this.facility = facility;
 		this.location = location;
+	}
+
+	public int payoutFee() {
+		return earlyPartner ? 0 : PAYOUT_FEE;
+	}
+
+	public void approve() {
+		this.approvalStatus = ShopApprovalStatus.APPROVED;
+	}
+
+	public void reject(String reason) {
+		this.approvalStatus = ShopApprovalStatus.REJECTED;
+		this.rejectReason = reason;
 	}
 
 	public void updateBasicInfo(

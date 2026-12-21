@@ -1,6 +1,7 @@
 package nailroad.domain.shop.repository;
 
 import jakarta.persistence.LockModeType;
+import java.util.List;
 import java.util.Optional;
 import nailroad.domain.shop.entity.Designer;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -12,6 +13,8 @@ import org.springframework.data.repository.query.Param;
 public interface DesignerRepository extends JpaRepository<Designer, Long> {
 
 	Optional<Designer> findByIdAndShop_Id(Long designerId, Long shopId);
+
+	List<Designer> findAllByShop_IdOrderByIdAsc(Long shopId);
 
 	@Lock(LockModeType.PESSIMISTIC_WRITE)
 	@Query("select designer from Designer designer where designer.id = :id")

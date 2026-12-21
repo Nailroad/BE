@@ -16,12 +16,16 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.jwt.JwtException;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 /** SecurityConfig에서 직접 생성해 Security 필터 체인에만 넣는다. (빈으로 등록하지 않음) */
 @RequiredArgsConstructor
 public class JwtAuthFilter extends OncePerRequestFilter {
+
+	/** 관리자 토큰으로 인증했을 때의 principal. 회원(User)이 아니다. */
+	public static final String ADMIN_PRINCIPAL = "admin";
 
 	private final JwtService jwtService;
 	private final UserRepository userRepository;
@@ -32,12 +36,16 @@ public class JwtAuthFilter extends OncePerRequestFilter {
 		String token = accessToken(request.getHeader(HttpHeaders.AUTHORIZATION));
 		if (token != null && SecurityContextHolder.getContext().getAuthentication() == null) {
 			try {
-				Long userId = Long.valueOf(jwtService.decode(token).getSubject());
-				userRepository.findById(userId)
-					.filter(user -> user.getDeletedAt() == null)
-					.ifPresentOrElse(
-						this::authenticate,
-						() -> request.setAttribute("authErrorCode", AuthErrorCode.USER_NOT_FOUND));
+				Jwt jwt = jwtService.decode(token);
+				if (jwtService.isAdmin(jwt)) {
+					authenticateAdmin();
+				} else {
+					userRepository.findById(Long.valueOf(jwt.getSubject()))
+						.filter(user -> user.getDeletedAt() == null)
+						.ifPresentOrElse(
+							this::authenticate,
+							() -> request.setAttribute("authErrorCode", AuthErrorCode.USER_NOT_FOUND));
+				}
 			} catch (JwtException | NumberFormatException ignored) {
 				SecurityContextHolder.clearContext();
 				request.setAttribute("authErrorCode", AuthErrorCode.INVALID_ACCESS_TOKEN);
@@ -51,6 +59,12 @@ public class JwtAuthFilter extends OncePerRequestFilter {
 			return null;
 		}
 		return authorization.substring(7).trim();
+	}
+
+	/** 관리자 토큰은 회원을 조회하지 않고 관리자 권한만 붙인다. 회원 권한(ROLE_USER)이 없어 회원 API는 쓸 수 없다. */
+	private void authenticateAdmin() {
+		SecurityContextHolder.getContext().setAuthentication(new UsernamePasswordAuthenticationToken(
+			ADMIN_PRINCIPAL, null, List.of(new SimpleGrantedAuthority("ROLE_ADMIN"))));
 	}
 
 	private void authenticate(User user) {

@@ -4,6 +4,7 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.LocalDateTime;
 import java.util.List;
 import nailroad.domain.estimate.enums.RemovalType;
+import nailroad.domain.reservation.enums.CancelledBy;
 import nailroad.domain.reservation.enums.ReservationStatus;
 
 public final class OwnerReservationQueryResponse {
@@ -45,7 +46,10 @@ public final class OwnerReservationQueryResponse {
 		String designerName,
 		@Schema(description = "예상 가격(원)") Integer price,
 		@Schema(description = "예상 소요 시간(분)") Integer durationMinutes,
-		@Schema(description = "시술 참고사항") String customerRequest
+		@Schema(description = "시술 참고사항") String customerRequest,
+		@Schema(description = "취소한 주체 (CUSTOMER: 고객, OWNER: 사장님, ADMIN: 운영팀, SYSTEM: 자동 취소). 취소된 예약이 아니면 null")
+		CancelledBy cancelledBy,
+		@Schema(description = "취소 사유. 없으면 null") String cancelReason
 	) {
 	}
 }

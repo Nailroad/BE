@@ -5,10 +5,13 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.time.ZoneId;
+import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
-import java.util.regex.Pattern;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 import nailroad.domain.design.code.DesignErrorCode;
 import nailroad.domain.design.entity.Design;
 import nailroad.domain.design.repository.DesignRepository;
@@ -37,14 +40,12 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class EstimateService {
 
-	/** ImageUploadUrlService가 발급하는 키 형식: estimates/{userId}/{uuid}.{확장자} */
-	private static final Pattern UPLOADED_KEY_FILE = Pattern.compile("[0-9a-f-]{36}\\.(jpg|png|webp|heic|heif)");
 	private static final int MAX_PREFERRED_DAYS_AHEAD = 14;
 	private static final long EXPIRATION_HOURS = 24;
 	/** 고객당 하루(한국 시간 00:00 기준) 신규 요청 수 */
 	private static final int DAILY_REQUEST_LIMIT = 5;
 	/** 같은 고객이 같은 샵에 동시에 가질 수 있는 활성 요청 수 */
-	private static final int ACTIVE_REQUESTS_PER_SHOP_LIMIT = 2;
+	static final int ACTIVE_REQUESTS_PER_SHOP_LIMIT = 2;
 
 	private final EstimateRepository estimateRepository;
 	private final EstimateResponseRepository estimateResponseRepository;
@@ -66,10 +67,6 @@ public class EstimateService {
 
 	@Transactional
 	public EstimateCreateResponse create(Long userId, EstimateCreateRequest request) {
-		if (request.requestType() == EstimateRequestType.REGION) {
-			// 여러 샵 요청은 반경 내 샵 조회 API와 함께 구현한다.
-			throw new CustomException(EstimateErrorCode.REGION_NOT_SUPPORTED);
-		}
 		// 같은 고객의 동시 요청이 횟수 제한을 함께 통과하지 않도록 회원 행을 잠그고 센다.
 		User user = userRepository.findByIdForUpdate(userId)
 			.orElseThrow(() -> new CustomException(GlobalErrorCode.UNAUTHORIZED));
@@ -77,10 +74,27 @@ public class EstimateService {
 		LocalDateTime now = LocalDateTime.now(clock);
 		validateSlots(request.preferredSlots(), now.toLocalDate());
 		Design design = findDesign(request);
+		validateDesignShop(design, request);
 		String imageKey = design != null ? design.getDesignImageUrl() : validateUploadedKey(userId, request.imageKey());
 
 		checkDailyLimit(userId, now);
 
+		// 발송 대상이 없으면 여기서 예외가 나고 아무것도 저장되지 않으므로, 하루 요청 횟수에도 들어가지 않는다.
+		List<Shop> targets = request.requestType() == EstimateRequestType.SINGLE
+			? List.of(findSingleTarget(userId, request, now))
+			: findRegionTargets(userId, request, now);
+
+		Estimate estimate = estimateRepository.save(toEstimate(user, design, imageKey, request, now));
+		estimateResponseRepository.saveAll(targets.stream()
+			.map(shop -> EstimateResponse.builder()
+				.estimate(estimate).shop(shop).status(EstimateResponseStatus.PENDING)
+				.expiresAt(estimate.getExpiresAt()).build())
+			.toList());
+		return new EstimateCreateResponse(estimate.getId(), estimate.getExpiresAt(), targets.size());
+	}
+
+	/** 지정샵: 샵당 활성 요청 한도를 넘으면 거절하고, 모든 일정이 영업시간 안에 있어야 한다. */
+	private Shop findSingleTarget(Long userId, EstimateCreateRequest request, LocalDateTime now) {
 		Shop shop = findRequestableShop(userId, request.shopId());
 		if (estimateResponseRepository.countActiveByUserAndShop(userId, shop.getId(), now)
 				>= ACTIVE_REQUESTS_PER_SHOP_LIMIT) {
@@ -90,21 +104,68 @@ public class EstimateService {
 		if (!ShopBusinessHourMatcher.withinAll(shop.getBusinessHour(), request.preferredSlots())) {
 			throw new CustomException(EstimateErrorCode.OUTSIDE_BUSINESS_HOURS);
 		}
+		return shop;
+	}
 
-		Estimate estimate = estimateRepository.save(Estimate.builder()
+	/**
+	 * 여러 샵: 고객이 후보 목록에서 고른 샵(shopIds)에 보낸다.
+	 * 목록을 본 뒤 상황이 바뀔 수 있으므로, 고른 샵마다 다음을 다시 확인하고 하나라도 어긋나면 요청 전체를 거절한다.
+	 * 고객이 직접 고른 샵을 서버가 몰래 빼면 보냈다고 생각한 샵에 요청이 가지 않기 때문이다.
+	 * <ul>
+	 *   <li>반경 안의 영업 중인 공개 샵이고 본인 샵이 아닐 것 (아니면 SELECTED_SHOP_NOT_AVAILABLE)</li>
+	 *   <li>희망 일정 하나라도 영업시간과 겹칠 것 (아니면 SELECTED_SHOP_CLOSED)</li>
+	 *   <li>이 고객의 활성 요청이 2건 미만일 것 (아니면 SHOP_ACTIVE_LIMIT_EXCEEDED)</li>
+	 * </ul>
+	 */
+	private List<Shop> findRegionTargets(Long userId, EstimateCreateRequest request, LocalDateTime now) {
+		EstimateSearchArea.validate(request.latitude(), request.longitude(), request.radiusKm());
+		if (request.shopIds() == null || request.shopIds().isEmpty()) {
+			throw new CustomException(EstimateErrorCode.TARGET_REQUIRED);
+		}
+		List<Long> selectedIds = request.shopIds().stream().distinct().toList();
+
+		Map<Long, Shop> candidates = shopRepository.findEstimateCandidatesInRadius(userId,
+				request.latitude(), request.longitude(), request.radiusKm())
+			.stream()
+			.collect(Collectors.toMap(Shop::getId, Function.identity()));
+		List<Shop> targets = new ArrayList<>();
+		for (Long shopId : selectedIds) {
+			Shop shop = candidates.get(shopId);
+			if (shop == null) {
+				throw new CustomException(EstimateErrorCode.SELECTED_SHOP_NOT_AVAILABLE);
+			}
+			if (!ShopBusinessHourMatcher.overlapsAny(shop.getBusinessHour(), request.preferredSlots())) {
+				throw new CustomException(EstimateErrorCode.SELECTED_SHOP_CLOSED);
+			}
+			targets.add(shop);
+		}
+
+		if (!estimateResponseRepository.findShopIdsAtActiveLimit(userId, selectedIds, now,
+				ACTIVE_REQUESTS_PER_SHOP_LIMIT).isEmpty()) {
+			throw new CustomException(EstimateErrorCode.SHOP_ACTIVE_LIMIT_EXCEEDED);
+		}
+		return targets;
+	}
+
+	/** 여러 샵 요청일 때만 선택 위치와 반경을 저장한다. */
+	private Estimate toEstimate(User user, Design design, String imageKey,
+			EstimateCreateRequest request, LocalDateTime now) {
+		boolean region = request.requestType() == EstimateRequestType.REGION;
+		return Estimate.builder()
 			.user(user)
 			.design(design)
 			.estimateImageUrl(imageKey)
-			.requestType(EstimateRequestType.SINGLE)
+			.requestType(request.requestType())
 			.preferredSlots(request.preferredSlots())
 			.expiresAt(expiresAt(now, request.preferredSlots()))
 			.extensionRequired(request.extensionRequired())
 			.removalType(request.removalType())
 			.customerRequest(blankToNull(request.customerRequest()))
-			.build());
-		estimateResponseRepository.save(EstimateResponse.builder()
-			.estimate(estimate).shop(shop).status(EstimateResponseStatus.PENDING).build());
-		return new EstimateCreateResponse(estimate.getId(), estimate.getExpiresAt(), 1);
+			.latitude(region ? request.latitude() : null)
+			.longitude(region ? request.longitude() : null)
+			.selectedLocation(region ? blankToNull(request.selectedLocation()) : null)
+			.radiusKm(region ? request.radiusKm() : null)
+			.build();
 	}
 
 	/**
@@ -168,11 +229,24 @@ public class EstimateService {
 			.orElseThrow(() -> new CustomException(DesignErrorCode.DESIGN_NOT_FOUND));
 	}
 
+	/**
+	 * 디자인은 샵에 속하므로, 디자인 상세에서는 그 샵에만 지정샵으로 요청할 수 있다.
+	 * 직접 업로드(매칭) 요청은 지정샵과 여러 샵 모두 가능하다.
+	 */
+	private void validateDesignShop(Design design, EstimateCreateRequest request) {
+		if (design == null) {
+			return;
+		}
+		if (request.requestType() != EstimateRequestType.SINGLE
+				|| (request.shopId() != null && !request.shopId().equals(design.getShop().getId()))) {
+			throw new CustomException(EstimateErrorCode.DESIGN_SHOP_ONLY);
+		}
+	}
+
 	/** 업로드 이미지는 요청한 회원 경로(estimates/{userId}/)로 발급된 키만 허용한다. */
 	private String validateUploadedKey(Long userId, String imageKey) {
 		String prefix = ImagePurpose.ESTIMATE.getKeyPrefix() + "/" + userId + "/";
-		if (!imageKey.startsWith(prefix)
-				|| !UPLOADED_KEY_FILE.matcher(imageKey.substring(prefix.length())).matches()) {
+		if (!imageKey.matches(prefix + ImagePurpose.FILE_NAME_PATTERN)) {
 			throw new CustomException(EstimateErrorCode.INVALID_IMAGE_KEY);
 		}
 		return imageKey;

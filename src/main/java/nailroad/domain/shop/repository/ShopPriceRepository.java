@@ -11,6 +11,8 @@ public interface ShopPriceRepository extends JpaRepository<ShopPrice, Long> {
 
 	List<ShopPrice> findAllByShop_IdOrderByIdAsc(Long shopId);
 
+	boolean existsByShop_Id(Long shopId);
+
 	@Modifying(flushAutomatically = true)
 	@Query("delete from ShopPrice p where p.shop.id = :shopId")
 	void deleteAllByShopId(@Param("shopId") Long shopId);

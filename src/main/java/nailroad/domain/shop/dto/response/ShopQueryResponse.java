@@ -56,6 +56,7 @@ public final class ShopQueryResponse {
 		String introduction,
 		List<ShopEvent> events,
 		List<Price> prices,
+		@Schema(description = "디자이너 목록 (등록순)") List<DesignerResponse> designers,
 		Double averageRating,
 		long reviewCount,
 		boolean isLiked

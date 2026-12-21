@@ -5,6 +5,7 @@ import jakarta.validation.Validator;
 import jakarta.validation.ValidatorFactory;
 import java.util.List;
 import nailroad.domain.shop.dto.request.DesignerUpdateRequest;
+import nailroad.domain.shop.dto.request.ShopRegistrationRequest;
 import nailroad.domain.shop.dto.request.ShopUpdateRequest;
 import nailroad.domain.shop.entity.Shop.ShopEvent;
 import nailroad.domain.shop.enums.ShopEventDiscountType;
@@ -22,6 +23,43 @@ class ShopRequestValidationTest {
 	@AfterAll
 	static void close() {
 		FACTORY.close();
+	}
+
+	// 은행명과 계좌번호는 필수이고, 계좌번호는 숫자만 허용하는지 확인한다.
+	@Test
+	void validatesPayoutAccount() {
+		assertTrue(VALIDATOR.validate(registration("국민은행", "12345678901234")).isEmpty());
+		assertFalse(VALIDATOR.validate(registration(" ", "12345678901234")).isEmpty());
+		assertFalse(VALIDATOR.validate(registration(null, "12345678901234")).isEmpty());
+		assertFalse(VALIDATOR.validate(registration("국민은행", null)).isEmpty());
+		assertFalse(VALIDATOR.validate(registration("국민은행", "352-1222-")).isEmpty());
+		assertFalse(VALIDATOR.validate(registration("국민은행", "1".repeat(21))).isEmpty());
+	}
+
+	// 예금주는 필수이고 30자까지 허용하는지 확인한다.
+	@Test
+	void validatesAccountHolder() {
+		assertTrue(VALIDATOR.validate(holderAndName("민서네일", "가".repeat(30))).isEmpty());
+		assertFalse(VALIDATOR.validate(holderAndName("민서네일", " ")).isEmpty());
+		assertFalse(VALIDATOR.validate(holderAndName("민서네일", null)).isEmpty());
+		assertFalse(VALIDATOR.validate(holderAndName("민서네일", "가".repeat(31))).isEmpty());
+	}
+
+	// 샵 이름은 30자까지 허용하는지 확인한다.
+	@Test
+	void limitsShopNameToThirtyCharacters() {
+		assertTrue(VALIDATOR.validate(holderAndName("가".repeat(30), "김민서")).isEmpty());
+		assertFalse(VALIDATOR.validate(holderAndName("가".repeat(31), "김민서")).isEmpty());
+	}
+
+	private ShopRegistrationRequest registration(String bankName, String accountNumber) {
+		return new ShopRegistrationRequest("민서네일", "010-0000-0000", "02-123-4567", bankName, accountNumber,
+			"김민서", "서울특별시 마포구 양화로 123", null);
+	}
+
+	private ShopRegistrationRequest holderAndName(String shopName, String accountHolder) {
+		return new ShopRegistrationRequest(shopName, "010-0000-0000", "02-123-4567", "국민은행", "12345678901234",
+			accountHolder, "서울특별시 마포구 양화로 123", null);
 	}
 
 	// 퍼센트 할인은 100을 넘으면 거부하고, 금액 할인은 100을 넘어도 허용하는지 확인한다.

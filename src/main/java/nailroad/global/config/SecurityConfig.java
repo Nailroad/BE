@@ -54,13 +54,21 @@ public class SecurityConfig {
 	static void configureAuthorization(
 		AuthorizeHttpRequestsConfigurer<HttpSecurity>.AuthorizationManagerRequestMatcherRegistry authorize) {
 		authorize
+			// 관리자 로그인만 열고, 나머지 관리자 경로는 관리자 토큰(ROLE_ADMIN)만 쓸 수 있다.
+			.requestMatchers(HttpMethod.POST, "/api/v1/admin/auth/login").permitAll()
+			.requestMatchers("/api/v1/admin/**").hasRole("ADMIN")
 			// 가입 미완료(ROLE_ONBOARDING) 회원도 써야 하는 경로라 /api/v1/** 규칙보다 먼저 둔다.
-			.requestMatchers("/api/v1/auth/me", "/api/v1/onboarding/**").authenticated()
+			// 회원 정보가 필요한 경로라 관리자 토큰은 들어올 수 없다.
+			.requestMatchers("/api/v1/auth/me", "/api/v1/onboarding/**").hasAnyRole("USER", "ONBOARDING")
 			// 온보딩 도중 그만둔 회원도 카카오 로그인 때 저장된 정보를 지울 수 있게 탈퇴만 연다.
-			.requestMatchers(HttpMethod.DELETE, "/api/v1/users/me").authenticated()
+			.requestMatchers(HttpMethod.DELETE, "/api/v1/users/me").hasAnyRole("USER", "ONBOARDING")
 			.requestMatchers("/api/v1/auth/**").permitAll()
-			.requestMatchers(HttpMethod.GET, "/api/v1/designs/**").permitAll()
-			.requestMatchers(HttpMethod.GET, "/api/v1/shops", "/api/v1/shops/{shopId}").permitAll()
+			.requestMatchers(HttpMethod.GET, "/api/v1/designs/**", "/api/v1/events/**", "/api/v1/magazines/**")
+				.permitAll()
+			.requestMatchers(HttpMethod.GET, "/api/v1/shops", "/api/v1/shops/{shopId}",
+				"/api/v1/shops/{shopId}/reviews", "/api/v1/shops/{shopId}/reviews/summary").permitAll()
+			// 관리자는 홈 배너와 매거진 이미지를 올린다. 용도별 권한은 ImageController에서 확인한다.
+			.requestMatchers(HttpMethod.POST, "/api/v1/images/presigned-url").hasAnyRole("USER", "ADMIN")
 			// 사장님 전용 경로. 고객 계정은 로그인했더라도 403으로 막는다.
 			.requestMatchers("/api/v1/owner/**").hasRole("SHOP_OWNER")
 			.requestMatchers("/api/v1/**").hasRole("USER")
