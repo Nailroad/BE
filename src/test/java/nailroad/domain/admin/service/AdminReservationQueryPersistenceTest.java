@@ -16,8 +16,11 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.Collectors;
 import nailroad.domain.admin.dto.response.AdminReservationQueryResponse.ListResponse;
+import nailroad.domain.admin.dto.response.AdminReservationQueryResponse.Payment;
+import nailroad.domain.admin.dto.response.AdminReservationQueryResponse.ReservationDetail;
 import nailroad.domain.admin.dto.response.AdminReservationQueryResponse.ReservationItem;
 import nailroad.domain.admin.enums.AdminReservationTab;
 import nailroad.domain.design.entity.Design;
@@ -27,7 +30,10 @@ import nailroad.domain.estimate.entity.EstimateSchedule;
 import nailroad.domain.estimate.enums.EstimateRequestType;
 import nailroad.domain.estimate.enums.EstimateResponseStatus;
 import nailroad.domain.estimate.enums.RemovalType;
+import nailroad.domain.reservation.code.ReservationErrorCode;
 import nailroad.domain.reservation.entity.Reservation;
+import nailroad.domain.reservation.entity.ReservationPayment;
+import nailroad.domain.reservation.enums.CancelledBy;
 import nailroad.domain.reservation.enums.ReservationStatus;
 import nailroad.domain.reservation.repository.ReservationRepository;
 import nailroad.domain.shop.entity.Designer;
@@ -74,6 +80,8 @@ class AdminReservationQueryPersistenceTest {
 	private static final LocalDateTime STARTS_AT = LocalDateTime.of(2026, 12, 12, 12, 0);
 	private static final int DURATION_MINUTES = 90;
 	private static final int PRICE = 68_000;
+	private static final LocalDateTime VERIFIED_AT = LocalDateTime.of(2026, 12, 10, 15, 0);
+	private static final AtomicInteger PHONES = new AtomicInteger();
 
 	@DynamicPropertySource
 	static void isolateTestSchema(DynamicPropertyRegistry registry) {
@@ -92,7 +100,7 @@ class AdminReservationQueryPersistenceTest {
 
 	@AfterEach
 	void cleanUp() {
-		transactionTemplate.executeWithoutResult(status -> List.of("Reservation", "EstimateSchedule",
+		transactionTemplate.executeWithoutResult(status -> List.of("ReservationPayment", "Reservation", "EstimateSchedule",
 				"EstimateResponse", "Estimate", "Designer", "Shop", "User")
 			.forEach(entity -> entityManager.createQuery("delete from " + entity).executeUpdate()));
 	}
@@ -169,6 +177,62 @@ class AdminReservationQueryPersistenceTest {
 			assertThrows(CustomException.class, () -> service.getList(null, cursor, size)).getErrorCode());
 	}
 
+	// 상세에 고객과 샵 연락처, 디자이너, 시술 정보, 견적 ID, 입금 확인과 송금 기록, 취소 주체와 사유를 담는지 확인한다.
+	@Test
+	void showsDetailWithPaymentAndCancel() {
+		Reservation reservation = reservation("김민지", "손샘물", ReservationStatus.DEPOSIT_CONFIRMED);
+		transactionTemplate.executeWithoutResult(status -> {
+			ReservationPayment payment = ReservationPayment.builder()
+				.reservation(entityManager.find(Reservation.class, reservation.getId())).depositPrice(20_000)
+				.depositDueAt(VERIFIED_AT.plusHours(1)).build();
+			payment.verifyDeposit(100, VERIFIED_AT);
+			entityManager.persist(payment);
+			entityManager.find(Reservation.class, reservation.getId())
+				.cancel(ReservationStatus.CANCELLED, CancelledBy.ADMIN, "운영 사정", VERIFIED_AT.plusDays(1));
+		});
+
+		assertEquals(new ReservationDetail(reservation.getId(), ReservationStatus.CANCELLED, "김민지",
+			reservation.getUser().getPhone(), "손샘물", "02-123-4567", "수연", STARTS_AT, PRICE, DURATION_MINUTES,
+			reservation.getEstimateSchedule().getEstimateResponse().getEstimate().getId(),
+			new Payment(VERIFIED_AT, 100, 19_900, VERIFIED_AT), CancelledBy.ADMIN, "운영 사정", null), service.getDetail(reservation.getId()));
+	}
+
+	// 예약금 기록이 없는 예약은 입금, 송금 항목이 비어 있고, 거절한 예약은 예약 불가 사유를 담는지 확인한다.
+	@Test
+	void showsRejectReasonWithoutPayment() {
+		Reservation reservation = reservation("김민지", "손샘물", ReservationStatus.REQUESTED);
+		transactionTemplate.executeWithoutResult(status ->
+			entityManager.find(Reservation.class, reservation.getId()).reject("그날은 예약이 꽉 찼어요"));
+
+		ReservationDetail detail = service.getDetail(reservation.getId());
+
+		assertEquals(ReservationStatus.REJECTED, detail.status());
+		assertEquals("그날은 예약이 꽉 찼어요", detail.rejectReason());
+		assertNull(detail.payment());
+		assertNull(detail.cancelledBy());
+	}
+
+	// 상세 쿼리가 고객, 디자이너, 견적 응답, 샵을 함께 가져오는지 확인한다.
+	@Test
+	void fetchesDetailDataWithTheReservation() {
+		Reservation saved = reservation("김민지", "손샘물", ReservationStatus.REQUESTED);
+
+		Boolean loaded = transactionTemplate.execute(status -> reservationRepository.findAdminDetail(saved.getId())
+			.map(reservation -> Hibernate.isInitialized(reservation.getUser())
+				&& Hibernate.isInitialized(reservation.getEstimateSchedule().getDesigner())
+				&& Hibernate.isInitialized(reservation.getEstimateSchedule().getEstimateResponse().getShop()))
+			.orElse(false));
+
+		assertTrue(loaded);
+	}
+
+	// 없는 예약이면 404를 내는지 확인한다.
+	@Test
+	void refusesUnknownReservation() {
+		assertEquals(ReservationErrorCode.RESERVATION_NOT_FOUND,
+			assertThrows(CustomException.class, () -> service.getDetail(Long.MAX_VALUE)).getErrorCode());
+	}
+
 	private Set<ReservationStatus> statuses(AdminReservationTab tab, Map<ReservationStatus, Long> idsByStatus) {
 		Set<Long> ids = Set.copyOf(ids(service.getList(tab, null, 100)));
 		return idsByStatus.entrySet().stream().filter(entry -> ids.contains(entry.getValue()))
@@ -181,9 +245,9 @@ class AdminReservationQueryPersistenceTest {
 
 	/** 견적 응답 작성 API를 거치지 않고 가격과 소요 시간은 쿼리로 넣는다. */
 	private Reservation reservation(String customerName, String shopName, ReservationStatus status) {
-		User customer = persist(user(customerName, AccountType.CUSTOMER));
-		Shop shop = persist(Shop.builder().user(persist(user("사장님", AccountType.SHOP_OWNER))).shopName(shopName)
-			.shopAddress("서울특별시 서대문구 이대로 21").approvalStatus(ShopApprovalStatus.APPROVED).build());
+		User customer = persist(user(customerName, AccountType.CUSTOMER, "010%08d".formatted(PHONES.incrementAndGet())));
+		Shop shop = persist(Shop.builder().user(persist(user("사장님", AccountType.SHOP_OWNER, null))).shopName(shopName)
+			.shopPhone("02-123-4567").shopAddress("서울특별시 서대문구 이대로 21").approvalStatus(ShopApprovalStatus.APPROVED).build());
 		Designer designer = persist(Designer.builder().shop(shop).name("수연").build());
 		Estimate estimate = persist(Estimate.builder().user(customer).estimateImageUrl("estimates/nail.jpg")
 			.requestType(EstimateRequestType.SINGLE).preferredSlots(List.of()).expiresAt(STARTS_AT)
@@ -202,9 +266,9 @@ class AdminReservationQueryPersistenceTest {
 			.startsAt(STARTS_AT).endsAt(STARTS_AT.plusMinutes(DURATION_MINUTES)).build());
 	}
 
-	private static User user(String name, AccountType accountType) {
+	private static User user(String name, AccountType accountType, String phone) {
 		return User.builder().authProvider(AuthProvider.KAKAO).providerUserId(UUID.randomUUID().toString()).name(name)
-			.accountType(accountType).build();
+			.phone(phone).accountType(accountType).build();
 	}
 
 	private <T> T persist(T entity) {

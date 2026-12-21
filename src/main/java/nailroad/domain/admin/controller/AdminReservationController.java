@@ -10,6 +10,7 @@ import nailroad.domain.admin.dto.request.ReservationCancelRequest;
 import nailroad.domain.admin.dto.response.AdminReservationQueryResponse.DepositItem;
 import nailroad.domain.admin.dto.response.AdminReservationQueryResponse.ListResponse;
 import nailroad.domain.admin.dto.response.AdminReservationQueryResponse.RefundItem;
+import nailroad.domain.admin.dto.response.AdminReservationQueryResponse.ReservationDetail;
 import nailroad.domain.admin.enums.AdminReservationTab;
 import nailroad.domain.admin.service.AdminReservationService;
 import nailroad.domain.reservation.service.ReservationService;
@@ -42,6 +43,12 @@ public class AdminReservationController {
 		@Parameter(description = "한 번에 조회할 개수 (기본 20, 최대 100)") @RequestParam(required = false) Integer size
 	) {
 		return ApiResponse.onSuccess("예약 내역을 조회했습니다.", adminReservationService.getList(status, cursor, size));
+	}
+
+	@GetMapping("/{reservationId}")
+	@Operation(summary = "예약 내역 상세 조회", description = "예약의 고객, 샵, 시술 정보와 입금, 송금, 취소 기록을 조회합니다.")
+	public ApiResponse<ReservationDetail> getDetail(@PathVariable Long reservationId) {
+		return ApiResponse.onSuccess("예약 내역 상세를 조회했습니다.", adminReservationService.getDetail(reservationId));
 	}
 
 	@GetMapping("/deposits")

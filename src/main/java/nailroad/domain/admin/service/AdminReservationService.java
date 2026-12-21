@@ -9,10 +9,14 @@ import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
 import nailroad.domain.admin.dto.response.AdminReservationQueryResponse.DepositItem;
 import nailroad.domain.admin.dto.response.AdminReservationQueryResponse.ListResponse;
+import nailroad.domain.admin.dto.response.AdminReservationQueryResponse.Payment;
 import nailroad.domain.admin.dto.response.AdminReservationQueryResponse.RefundItem;
+import nailroad.domain.admin.dto.response.AdminReservationQueryResponse.ReservationDetail;
 import nailroad.domain.admin.dto.response.AdminReservationQueryResponse.ReservationItem;
 import nailroad.domain.admin.enums.AdminReservationTab;
 import nailroad.domain.estimate.entity.EstimateResponse;
+import nailroad.domain.estimate.entity.EstimateSchedule;
+import nailroad.domain.reservation.code.ReservationErrorCode;
 import nailroad.domain.reservation.entity.Reservation;
 import nailroad.domain.reservation.entity.ReservationPayment;
 import nailroad.domain.reservation.enums.CancelledBy;
@@ -110,5 +114,22 @@ public class AdminReservationService {
 		EstimateResponse response = reservation.getEstimateSchedule().getEstimateResponse();
 		return new ReservationItem(reservation.getId(), reservation.getUser().getName(),
 			response.getShop().getShopName(), reservation.getStartsAt(), response.getPrice(), reservation.getStatus());
+	}
+
+	/** 예약금 기록은 사장님이 예약을 승인할 때 생기므로, 그 전에 끝난 예약은 입금, 송금 항목이 비어 있다. */
+	public ReservationDetail getDetail(Long reservationId) {
+		Reservation reservation = reservationRepository.findAdminDetail(reservationId)
+			.orElseThrow(() -> new CustomException(ReservationErrorCode.RESERVATION_NOT_FOUND));
+		EstimateSchedule schedule = reservation.getEstimateSchedule();
+		EstimateResponse response = schedule.getEstimateResponse();
+		Shop shop = response.getShop();
+		Payment payment = reservationPaymentRepository.findById(reservationId)
+			.map(found -> new Payment(found.getDepositVerifiedAt(), found.getFeePrice(), found.getPaymentPrice(),
+				found.getPaidAt()))
+			.orElse(null);
+		return new ReservationDetail(reservation.getId(), reservation.getStatus(), reservation.getUser().getName(),
+			reservation.getUser().getPhone(), shop.getShopName(), shop.getShopPhone(),
+			schedule.getDesigner().getName(), reservation.getStartsAt(), response.getPrice(),
+			response.getDurationTimes(), response.getEstimate().getId(), payment, reservation.getCancelledBy(), reservation.getCancelReason(), reservation.getRejectReason());
 	}
 }

@@ -4,11 +4,14 @@ import java.time.LocalDateTime;
 import java.util.List;
 import nailroad.domain.admin.dto.response.AdminReservationQueryResponse.DepositItem;
 import nailroad.domain.admin.dto.response.AdminReservationQueryResponse.ListResponse;
+import nailroad.domain.admin.dto.response.AdminReservationQueryResponse.Payment;
 import nailroad.domain.admin.dto.response.AdminReservationQueryResponse.RefundItem;
+import nailroad.domain.admin.dto.response.AdminReservationQueryResponse.ReservationDetail;
 import nailroad.domain.admin.dto.response.AdminReservationQueryResponse.ReservationItem;
 import nailroad.domain.admin.enums.AdminReservationTab;
 import nailroad.domain.admin.service.AdminReservationService;
 import nailroad.domain.reservation.code.ReservationErrorCode;
+import nailroad.domain.reservation.enums.CancelledBy;
 import nailroad.domain.reservation.enums.ReservationStatus;
 import nailroad.domain.reservation.service.ReservationService;
 import nailroad.global.exception.CustomException;
@@ -173,5 +176,25 @@ class AdminReservationControllerTest {
 			.andExpect(status().isBadRequest());
 
 		verifyNoInteractions(adminReservationService);
+	}
+
+	// GET /api/v1/admin/reservations/{reservationId}가 예약 내역 상세를 응답하는지 확인한다.
+	@Test
+	void getsReservationDetail() throws Exception {
+		when(adminReservationService.getDetail(21L)).thenReturn(new ReservationDetail(21L, ReservationStatus.CANCELLED,
+			"김민지", "01012345678", "손샘물", "02-123-4567", "수연", LocalDateTime.of(2026, 12, 12, 12, 0), 68_000, 90,
+			7L, new Payment(LocalDateTime.of(2026, 12, 10, 15, 0), 100, 19_900, LocalDateTime.of(2026, 12, 10, 15, 0)),
+			CancelledBy.ADMIN, "운영 사정", null));
+
+		mockMvc.perform(get("/api/v1/admin/reservations/21"))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.result.reservationId").value(21))
+			.andExpect(jsonPath("$.result.customerPhone").value("01012345678"))
+			.andExpect(jsonPath("$.result.shopPhone").value("02-123-4567"))
+			.andExpect(jsonPath("$.result.designerName").value("수연"))
+			.andExpect(jsonPath("$.result.estimateId").value(7))
+			.andExpect(jsonPath("$.result.payment.paymentPrice").value(19_900))
+			.andExpect(jsonPath("$.result.cancelledBy").value("ADMIN"))
+			.andExpect(jsonPath("$.result.cancelReason").value("운영 사정"));
 	}
 }
