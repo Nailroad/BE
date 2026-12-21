@@ -32,8 +32,9 @@ public class EventService {
 
 	public Detail getDetail(Long eventId) {
 		return eventRepository.findShown(eventId, LocalDate.now(clock))
-			.map(event -> new Detail(event.getId(), event.getTitle(), event.getContent(),
-				imageUrlService.readUrl(event.getEventImageUrl()), event.getStartDate(), event.getEndDate()))
+			.map(event -> new Detail(event.getId(), event.getTitle(), imageUrlService.readUrl(event.getEventImageUrl()),
+				event.getDetailImageKeys().stream().map(imageUrlService::readUrl).toList(),
+				event.getStartDate(), event.getEndDate()))
 			.orElseThrow(() -> new CustomException(EventErrorCode.NOT_FOUND));
 	}
 }

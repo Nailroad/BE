@@ -6,6 +6,7 @@ import nailroad.domain.admin.dto.request.EventCreateRequest;
 import nailroad.domain.admin.dto.request.EventUpdateRequest;
 import nailroad.domain.admin.dto.response.AdminEventQueryResponse.Item;
 import nailroad.domain.admin.dto.response.AdminEventQueryResponse.ListResponse;
+import nailroad.domain.admin.dto.response.AdminImage;
 import nailroad.domain.admin.dto.response.EventCreateResponse;
 import nailroad.domain.event.code.EventErrorCode;
 import nailroad.domain.event.entity.Event;
@@ -33,20 +34,25 @@ public class AdminEventService {
 		List<Event> events = visible == null
 			? eventRepository.findAllByOrderByDisplayOrderAscIdDesc()
 			: eventRepository.findAllByVisibleOrderByDisplayOrderAscIdDesc(visible);
-		List<Item> items = events.stream()
-			.map(event -> new Item(event.getId(), event.getTitle(), event.getContent(),
-				imageUrlService.readUrl(event.getEventImageUrl()), event.getStartDate(), event.getEndDate(),
-				event.getDisplayOrder(), event.getVisible(), event.getShopId()))
-			.toList();
+		List<Item> items = events.stream().map(this::toItem).toList();
 		return new ListResponse(items.size(), items);
+	}
+
+	private Item toItem(Event event) {
+		List<AdminImage> detailImages = event.getDetailImageKeys().stream()
+			.map(imageKey -> new AdminImage(imageKey, imageUrlService.readUrl(imageKey)))
+			.toList();
+		return new Item(event.getId(), event.getTitle(), imageUrlService.readUrl(event.getEventImageUrl()),
+			detailImages, event.getStartDate(), event.getEndDate(), event.getDisplayOrder(), event.getVisible(),
+			event.getShopId());
 	}
 
 	@Transactional
 	public EventCreateResponse create(EventCreateRequest request) {
 		Event event = Event.builder()
 			.title(request.title())
-			.content(request.content())
 			.eventImageUrl(request.imageKey())
+			.detailImageKeys(request.detailImageKeys())
 			.startDate(request.startDate())
 			.endDate(request.endDate())
 			.displayOrder(request.displayOrder())
@@ -61,8 +67,8 @@ public class AdminEventService {
 	@Transactional
 	public void update(Long eventId, EventUpdateRequest request) {
 		Event event = find(eventId);
-		event.update(request.title(), request.content(), request.imageKey(), request.startDate(), request.endDate(),
-			request.displayOrder(), request.visible());
+		event.update(request.title(), request.imageKey(), request.detailImageKeys(), request.startDate(),
+			request.endDate(), request.displayOrder(), request.visible());
 		if (request.shopId() != null) {
 			event.changeShop(request.shopId() == 0 ? null : findShop(request.shopId()));
 		}

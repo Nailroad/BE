@@ -18,6 +18,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class EventControllerTest {
 
 	private static final String IMAGE_URL = "https://cdn.nailroad.test/events/banner.jpg";
+	private static final String DETAIL_IMAGE_URL = "https://cdn.nailroad.test/events/detail-1.jpg";
 
 	private final EventService eventService = mock(EventService.class);
 	private final MockMvc mockMvc = MockMvcBuilders.standaloneSetup(new EventController(eventService)).build();
@@ -37,13 +38,14 @@ class EventControllerTest {
 	// GET /api/v1/events/{eventId}가 이벤트 상세를 응답하는지 확인한다.
 	@Test
 	void getsDetail() throws Exception {
-		when(eventService.getDetail(3L)).thenReturn(new Detail(3L, "오픈 이벤트", "첫 예약 혜택", IMAGE_URL,
+		when(eventService.getDetail(3L)).thenReturn(new Detail(3L, "오픈 이벤트", IMAGE_URL, List.of(DETAIL_IMAGE_URL),
 			LocalDate.of(2026, 12, 20), LocalDate.of(2026, 12, 31)));
 
 		mockMvc.perform(get("/api/v1/events/3"))
 			.andExpect(status().isOk())
 			.andExpect(jsonPath("$.result.title").value("오픈 이벤트"))
-			.andExpect(jsonPath("$.result.content").value("첫 예약 혜택"))
+			.andExpect(jsonPath("$.result.imageUrl").value(IMAGE_URL))
+			.andExpect(jsonPath("$.result.detailImageUrls[0]").value(DETAIL_IMAGE_URL))
 			.andExpect(jsonPath("$.result.startDate").value("2026-12-20"))
 			.andExpect(jsonPath("$.result.endDate").value("2026-12-31"));
 	}

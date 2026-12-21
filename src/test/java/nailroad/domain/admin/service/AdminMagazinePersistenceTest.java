@@ -4,7 +4,7 @@ import java.util.List;
 import java.util.UUID;
 import nailroad.domain.admin.dto.request.MagazineCreateRequest;
 import nailroad.domain.admin.dto.request.MagazineUpdateRequest;
-import nailroad.domain.admin.dto.response.AdminMagazineQueryResponse.Image;
+import nailroad.domain.admin.dto.response.AdminImage;
 import nailroad.domain.admin.dto.response.AdminMagazineQueryResponse.Item;
 import nailroad.domain.design.entity.Design;
 import nailroad.domain.estimate.entity.Estimate;
@@ -75,7 +75,7 @@ class AdminMagazinePersistenceTest {
 		Item item = getOnlyItem();
 		assertNotNull(item.createdAt());
 		assertEquals(new Item(magazineId, "말랑말랑 피치코어", "손끝에 복숭아 한 입",
-			List.of(new Image(COVER, CDN + "/" + COVER), new Image(SECOND, CDN + "/" + SECOND)), true,
+			List.of(new AdminImage(COVER, CDN + "/" + COVER), new AdminImage(SECOND, CDN + "/" + SECOND)), true,
 			item.createdAt()), item);
 	}
 
@@ -100,7 +100,7 @@ class AdminMagazinePersistenceTest {
 		assertEquals(new Item(magazineId, "첫 매거진", "내용", before.images(), false, before.createdAt()), getOnlyItem());
 
 		service.update(magazineId, new MagazineUpdateRequest(" 새 제목 ", " 새 내용 ", List.of(SECOND), null));
-		assertEquals(new Item(magazineId, "새 제목", "새 내용", List.of(new Image(SECOND, CDN + "/" + SECOND)), false,
+		assertEquals(new Item(magazineId, "새 제목", "새 내용", List.of(new AdminImage(SECOND, CDN + "/" + SECOND)), false,
 			before.createdAt()), getOnlyItem());
 	}
 

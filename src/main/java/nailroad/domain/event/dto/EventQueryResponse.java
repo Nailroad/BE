@@ -2,6 +2,7 @@ package nailroad.domain.event.dto;
 
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.LocalDate;
+import java.util.List;
 
 public final class EventQueryResponse {
 
@@ -20,8 +21,8 @@ public final class EventQueryResponse {
 	public record Detail(
 		Long eventId,
 		String title,
-		String content,
-		@Schema(description = "이미지 조회 URL") String imageUrl,
+		@Schema(description = "홈 배너 이미지 조회 URL") String imageUrl,
+		@Schema(description = "상세 이미지 조회 URL. 위에서 아래로 보여줄 순서입니다.") List<String> detailImageUrls,
 		@Schema(description = "이벤트 시작일") LocalDate startDate,
 		@Schema(description = "이벤트 종료일. 이날까지 진행합니다.") LocalDate endDate
 	) {

@@ -1,11 +1,13 @@
 package nailroad.domain.admin.controller;
 
 import java.time.LocalDate;
+import java.util.Collections;
 import java.util.List;
 import nailroad.domain.admin.dto.request.EventCreateRequest;
 import nailroad.domain.admin.dto.request.EventUpdateRequest;
 import nailroad.domain.admin.dto.response.AdminEventQueryResponse.Item;
 import nailroad.domain.admin.dto.response.AdminEventQueryResponse.ListResponse;
+import nailroad.domain.admin.dto.response.AdminImage;
 import nailroad.domain.admin.dto.response.EventCreateResponse;
 import nailroad.domain.admin.service.AdminEventService;
 import nailroad.global.handler.GlobalExceptionHandler;
@@ -33,12 +35,13 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class AdminEventControllerTest {
 
 	private static final String IMAGE_KEY = "events/0b7a1f4e-3c52-4d8a-9f0e-6a1b2c3d4e5f.jpg";
+	private static final String DETAIL_KEY = "events/22222222-3c52-4d8a-9f0e-6a1b2c3d4e5f.jpg";
 	private static final String BODY = """
-		{"title": "오픈 이벤트", "content": "첫 예약 혜택", "imageKey": "%s",
+		{"title": "오픈 이벤트", "imageKey": "%s", "detailImageKeys": ["%s"],
 		 "startDate": "2026-12-20", "endDate": "2026-12-20", "displayOrder": 0, "visible": true, "shopId": 7}
-		""".formatted(IMAGE_KEY);
-	private static final EventCreateRequest REQUEST = new EventCreateRequest("오픈 이벤트", "첫 예약 혜택", IMAGE_KEY,
-		LocalDate.of(2026, 12, 20), LocalDate.of(2026, 12, 20), 0, true, 7L);
+		""".formatted(IMAGE_KEY, DETAIL_KEY);
+	private static final EventCreateRequest REQUEST = new EventCreateRequest("오픈 이벤트", IMAGE_KEY,
+		List.of(DETAIL_KEY), LocalDate.of(2026, 12, 20), LocalDate.of(2026, 12, 20), 0, true, 7L);
 
 	private final AdminEventService adminEventService = mock(AdminEventService.class);
 	private final MockMvc mockMvc = MockMvcBuilders.standaloneSetup(new AdminEventController(adminEventService))
@@ -49,7 +52,8 @@ class AdminEventControllerTest {
 	@Test
 	void getsList() throws Exception {
 		when(adminEventService.getList(true)).thenReturn(new ListResponse(1, List.of(new Item(3L, "오픈 이벤트",
-			"첫 예약 혜택", "https://cdn.nailroad.test/" + IMAGE_KEY, LocalDate.of(2026, 12, 20),
+			"https://cdn.nailroad.test/" + IMAGE_KEY,
+			List.of(new AdminImage(DETAIL_KEY, "https://cdn.nailroad.test/" + DETAIL_KEY)), LocalDate.of(2026, 12, 20),
 			LocalDate.of(2026, 12, 31), 1, true, 7L))));
 
 		mockMvc.perform(get("/api/v1/admin/events").param("visible", "true"))
@@ -57,6 +61,9 @@ class AdminEventControllerTest {
 			.andExpect(jsonPath("$.result.totalCount").value(1))
 			.andExpect(jsonPath("$.result.events[0].eventId").value(3))
 			.andExpect(jsonPath("$.result.events[0].imageUrl").value("https://cdn.nailroad.test/" + IMAGE_KEY))
+			.andExpect(jsonPath("$.result.events[0].detailImages[0].imageKey").value(DETAIL_KEY))
+			.andExpect(jsonPath("$.result.events[0].detailImages[0].imageUrl")
+				.value("https://cdn.nailroad.test/" + DETAIL_KEY))
 			.andExpect(jsonPath("$.result.events[0].startDate").value("2026-12-20"))
 			.andExpect(jsonPath("$.result.events[0].visible").value(true))
 			.andExpect(jsonPath("$.result.events[0].shopId").value(7));
@@ -86,7 +93,7 @@ class AdminEventControllerTest {
 	@ParameterizedTest
 	@ValueSource(strings = {
 		"\"title\": \"새 제목\"",
-		"\"content\": \"새 내용\"",
+		"\"detailImageKeys\": [\"" + DETAIL_KEY + "\"]",
 		"\"imageKey\": \"" + IMAGE_KEY + "\"",
 		"\"startDate\": \"2026-12-21\"",
 		"\"endDate\": \"2026-12-31\"",
@@ -114,10 +121,13 @@ class AdminEventControllerTest {
 	}
 
 	// 빈 값, 빠진 값, 다른 용도의 이미지 키, 음수 순서, 잘못된 샵 ID는 등록하지 않는지 확인한다.
+	// 상세 이미지는 빈 목록, 목록 안의 null, 다른 용도의 이미지 키를 막는다.
 	@ParameterizedTest
 	@CsvSource(delimiter = '|', value = {
 		"\"title\": \"오픈 이벤트\" | \"title\": \" \"",
-		"\"content\": \"첫 예약 혜택\" | \"content\": \"\"",
+		"[\"" + DETAIL_KEY + "\"] | []",
+		"[\"" + DETAIL_KEY + "\"] | [null]",
+		"[\"events/ | [\"designs/",
 		"\"events/ | \"designs/",
 		"\"startDate\": \"2026-12-20\" | \"startDate\": null",
 		"\"displayOrder\": 0 | \"displayOrder\": -1",
@@ -139,7 +149,8 @@ class AdminEventControllerTest {
 	@ValueSource(strings = {
 		"{}",
 		"{\"title\": \" \"}",
-		"{\"content\": \"\"}",
+		"{\"detailImageKeys\": []}",
+		"{\"detailImageKeys\": [\"designs/0b7a1f4e-3c52-4d8a-9f0e-6a1b2c3d4e5f.jpg\"]}",
 		"{\"imageKey\": \"designs/0b7a1f4e-3c52-4d8a-9f0e-6a1b2c3d4e5f.jpg\"}",
 		"{\"displayOrder\": -1}",
 		"{\"shopId\": -1}"
@@ -148,6 +159,21 @@ class AdminEventControllerTest {
 		mockMvc.perform(patch("/api/v1/admin/events/3").contentType(MediaType.APPLICATION_JSON).content(body))
 			.andExpect(status().isBadRequest())
 			.andExpect(jsonPath("$.code").value("VALIDATION400"));
+
+		verifyNoInteractions(adminEventService);
+	}
+
+	// 상세 이미지는 10장까지만 등록하고 수정할 수 있는지 확인한다.
+	@Test
+	void refusesTooManyDetailImages() throws Exception {
+		String keys = String.join(", ", Collections.nCopies(11, "\"" + DETAIL_KEY + "\""));
+
+		mockMvc.perform(post("/api/v1/admin/events").contentType(MediaType.APPLICATION_JSON)
+				.content(BODY.replace("\"" + DETAIL_KEY + "\"", keys)))
+			.andExpect(status().isBadRequest());
+		mockMvc.perform(patch("/api/v1/admin/events/3").contentType(MediaType.APPLICATION_JSON)
+				.content("{\"detailImageKeys\": [" + keys + "]}"))
+			.andExpect(status().isBadRequest());
 
 		verifyNoInteractions(adminEventService);
 	}

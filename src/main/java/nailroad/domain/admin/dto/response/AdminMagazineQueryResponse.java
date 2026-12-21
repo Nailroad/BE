@@ -21,16 +21,9 @@ public final class AdminMagazineQueryResponse {
 		Long magazineId,
 		String title,
 		String content,
-		@Schema(description = "보여줄 순서. 첫 번째가 대표 이미지입니다.") List<Image> images,
+		@Schema(description = "보여줄 순서. 첫 번째가 대표 이미지입니다.") List<AdminImage> images,
 		@Schema(description = "공개 여부") boolean visible,
 		@Schema(description = "등록 시각") LocalDateTime createdAt
-	) {
-	}
-
-	@Schema(name = "AdminMagazineImage")
-	public record Image(
-		@Schema(description = "수정할 때 남겨 둘 이미지로 다시 보내는 키") String imageKey,
-		@Schema(description = "이미지 조회 URL") String imageUrl
 	) {
 	}
 }

@@ -20,8 +20,8 @@ public final class AdminEventQueryResponse {
 	public record Item(
 		Long eventId,
 		String title,
-		String content,
-		@Schema(description = "이미지 조회 URL") String imageUrl,
+		@Schema(description = "홈 배너 이미지 조회 URL") String imageUrl,
+		@Schema(description = "상세 이미지. 위에서 아래로 보여줄 순서입니다.") List<AdminImage> detailImages,
 		@Schema(description = "노출 시작일") LocalDate startDate,
 		@Schema(description = "노출 종료일") LocalDate endDate,
 		@Schema(description = "노출 순서") int displayOrder,
