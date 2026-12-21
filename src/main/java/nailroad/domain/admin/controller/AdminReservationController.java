@@ -27,7 +27,7 @@ public class AdminReservationController {
 	private final AdminReservationService adminReservationService;
 	private final ReservationService reservationService;
 
-	@GetMapping
+	@GetMapping("/deposits")
 	@Operation(summary = "예약금 목록 조회", description = """
 		입금 대기(DEPOSIT_PENDING) 예약을 입금 기한이 가까운 순으로 먼저, 그 뒤에 확인 완료 예약을 최근 송금순으로 조회합니다.
 		paidAt이 null이면 입금 대기, 있으면 확인 완료입니다. 입금 대기의 정산액은 사장님께 송금할 금액입니다.

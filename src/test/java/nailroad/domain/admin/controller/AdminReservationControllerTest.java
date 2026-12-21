@@ -36,14 +36,14 @@ class AdminReservationControllerTest {
 		.setControllerAdvice(new GlobalExceptionHandler())
 		.build();
 
-	// GET /api/v1/admin/reservations가 예약금 목록을 입금 확인과 송금에 필요한 정보와 함께 응답하는지 확인한다.
+	// GET /api/v1/admin/reservations/deposits가 예약금 목록을 입금 확인과 송금에 필요한 정보와 함께 응답하는지 확인한다.
 	@Test
 	void getsDepositList() throws Exception {
 		when(adminReservationService.getDepositList()).thenReturn(List.of(new DepositItem(11L, "김민지", "손샘물", false,
 			"국민은행", "12345678901234", "김사장", LocalDateTime.of(2026, 12, 13, 14, 0), 20_000,
 			LocalDateTime.of(2026, 12, 12, 16, 0), 100, 19_900, LocalDateTime.of(2026, 12, 12, 15, 0))));
 
-		mockMvc.perform(get("/api/v1/admin/reservations"))
+		mockMvc.perform(get("/api/v1/admin/reservations/deposits"))
 			.andExpect(status().isOk())
 			.andExpect(jsonPath("$.result[0].reservationId").value(11))
 			.andExpect(jsonPath("$.result[0].customerName").value("김민지"))
