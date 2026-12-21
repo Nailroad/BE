@@ -2,6 +2,8 @@ package nailroad.domain.admin.dto.response;
 
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.LocalDateTime;
+import java.util.List;
+import nailroad.domain.reservation.enums.ReservationStatus;
 
 public final class AdminReservationQueryResponse {
 
@@ -46,6 +48,21 @@ public final class AdminReservationQueryResponse {
 		@Schema(description = "환불 계좌번호 (숫자만)") String accountNumber,
 		@Schema(description = "환불 계좌 예금주") String accountHolder,
 		@Schema(description = "환불을 마친 시각. 환불 대기는 null입니다.") LocalDateTime refundedAt
+	) {
+	}
+
+	@Schema(name = "AdminReservationList")
+	public record ListResponse(List<ReservationItem> items, int size, boolean hasNext, Long nextCursor) {
+	}
+
+	@Schema(name = "AdminReservationItem")
+	public record ReservationItem(
+		Long reservationId,
+		String customerName,
+		String shopName,
+		@Schema(description = "시술 시작 시각") LocalDateTime startsAt,
+		@Schema(description = "견적 금액(원)") Integer price,
+		ReservationStatus status
 	) {
 	}
 }

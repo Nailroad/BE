@@ -2,17 +2,28 @@ package nailroad.domain.admin.service;
 
 import java.time.Clock;
 import java.time.LocalDateTime;
+import java.util.EnumSet;
 import java.util.List;
+import java.util.Objects;
 import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
 import nailroad.domain.admin.dto.response.AdminReservationQueryResponse.DepositItem;
+import nailroad.domain.admin.dto.response.AdminReservationQueryResponse.ListResponse;
 import nailroad.domain.admin.dto.response.AdminReservationQueryResponse.RefundItem;
+import nailroad.domain.admin.dto.response.AdminReservationQueryResponse.ReservationItem;
+import nailroad.domain.admin.enums.AdminReservationTab;
+import nailroad.domain.estimate.entity.EstimateResponse;
 import nailroad.domain.reservation.entity.Reservation;
 import nailroad.domain.reservation.entity.ReservationPayment;
 import nailroad.domain.reservation.enums.CancelledBy;
 import nailroad.domain.reservation.enums.ReservationStatus;
 import nailroad.domain.reservation.repository.ReservationPaymentRepository;
+import nailroad.domain.reservation.repository.ReservationRepository;
 import nailroad.domain.shop.entity.Shop;
+import nailroad.global.code.GlobalErrorCode;
+import nailroad.global.exception.CustomException;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Slice;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -24,7 +35,10 @@ public class AdminReservationService {
 
 	/** 입금 대기 중 취소된 예약을 환불 목록에 보여주는 기간. 입금하지 않은 예약이 계속 쌓이지 않게 한다. */
 	private static final int UNVERIFIED_CANCEL_DAYS = 30;
+	private static final int DEFAULT_PAGE_SIZE = 20;
+	private static final int MAX_PAGE_SIZE = 100;
 
+	private final ReservationRepository reservationRepository;
 	private final ReservationPaymentRepository reservationPaymentRepository;
 	private final Clock clock;
 
@@ -76,5 +90,25 @@ public class AdminReservationService {
 			shop.getShopName(), shop.isEarlyPartner(), shop.getBankName(), shop.getAccountNumber(),
 			shop.getAccountHolder(), reservation.getStartsAt(), payment.getDepositPrice(), payment.getDepositDueAt(),
 			fee, payment.getDepositPrice() - fee, payment.getPaidAt());
+	}
+
+	/** 모든 예약을 최근에 신청한 순서로 본다. 탭을 비우면 모든 상태다. */
+	public ListResponse getList(AdminReservationTab tab, Long cursor, Integer size) {
+		int pageSize = Objects.requireNonNullElse(size, DEFAULT_PAGE_SIZE);
+		if (pageSize < 1 || pageSize > MAX_PAGE_SIZE || (cursor != null && cursor < 1)) {
+			throw new CustomException(GlobalErrorCode.BAD_REQUEST);
+		}
+		Slice<Reservation> page = reservationRepository.findAdminPage(
+			tab == null ? EnumSet.allOf(ReservationStatus.class) : tab.statuses(),
+			Objects.requireNonNullElse(cursor, Long.MAX_VALUE), PageRequest.ofSize(pageSize));
+		List<ReservationItem> items = page.stream().map(AdminReservationService::toReservationItem).toList();
+		Long nextCursor = page.hasNext() ? items.getLast().reservationId() : null;
+		return new ListResponse(items, pageSize, page.hasNext(), nextCursor);
+	}
+
+	private static ReservationItem toReservationItem(Reservation reservation) {
+		EstimateResponse response = reservation.getEstimateSchedule().getEstimateResponse();
+		return new ReservationItem(reservation.getId(), reservation.getUser().getName(),
+			response.getShop().getShopName(), reservation.getStartsAt(), response.getPrice(), reservation.getStatus());
 	}
 }
