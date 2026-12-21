@@ -10,6 +10,7 @@ import nailroad.domain.design.entity.Design;
 import nailroad.domain.design.repository.DesignRepository;
 import nailroad.domain.estimate.entity.Estimate;
 import nailroad.domain.reservation.entity.Reservation;
+import nailroad.domain.shop.dto.response.DesignerResponse;
 import nailroad.domain.shop.dto.response.OwnerShopResponse;
 import nailroad.domain.shop.entity.Designer;
 import nailroad.domain.shop.entity.Shop;
@@ -95,8 +96,24 @@ class OwnerShopPersistenceTest {
 
 		assertEquals(new OwnerShopResponse(shop.getId(), "오늘네일", ShopApprovalStatus.PENDING, null,
 			"02-123-4567", "010-0000-1001", "서울특별시 관악구 남부순환로 1800", "2층 201호", "국민은행",
-			"12345678901234", "김사장", 0),
+			"12345678901234", "김사장", 0, List.of()),
 			service.getMyShop(owner.getId()));
+	}
+
+	// 내 샵의 디자이너만 등록순으로 보여주는지 확인한다.
+	@Test
+	void returnsDesignersInRegistrationOrder() {
+		Shop shop = shop(owner, ShopApprovalStatus.APPROVED);
+		Designer first = persist(Designer.builder().shop(shop).name("수연").profileImageUrl("https://images.example.com/a.jpg")
+			.description("아트 전문").specialties(List.of("아트", "젤")).build());
+		Designer second = persist(Designer.builder().shop(shop).name("민지").build());
+		persist(Designer.builder().shop(shop(user(), ShopApprovalStatus.APPROVED)).name("다른 샵").build());
+
+		assertEquals(List.of(
+				new DesignerResponse(first.getId(), "수연", "https://images.example.com/a.jpg", "아트 전문",
+					List.of("아트", "젤")),
+				new DesignerResponse(second.getId(), "민지", null, null, List.of())),
+			service.getMyShop(owner.getId()).designers());
 	}
 
 	// 반려 후 다시 신청했으면 가장 최근에 신청한 샵을 보여주는지 확인한다.
