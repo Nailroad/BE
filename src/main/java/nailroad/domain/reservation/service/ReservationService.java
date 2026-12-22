@@ -260,13 +260,20 @@ public class ReservationService {
 		}
 	}
 
-	/** 내일 시술이 시작되는 확정 예약의 고객에게 알린다. */
-	@Transactional
+	/**
+	 * 내일 시술이 시작되는 확정 예약의 고객에게 알린다.
+	 * 하루에 한 번만 실행되므로, 한 건이 실패해도 나머지는 보내도록 트랜잭션을 묶지 않고 알림마다 따로 저장한다.
+	 */
 	public void remindTomorrow() {
 		LocalDateTime tomorrow = LocalDate.now(clock).plusDays(1).atStartOfDay();
 		reservationRepository.findStartingBetween(ReservationStatus.SCHEDULED_STATUSES, tomorrow, tomorrow.plusDays(1))
-			.forEach(reservation -> notifyCustomer(reservation, NotificationType.RESERVATION_REMINDER,
-				"내일 네일 예약이 있어요"));
+			.forEach(reservation -> {
+				try {
+					notifyCustomer(reservation, NotificationType.RESERVATION_REMINDER, "내일 네일 예약이 있어요");
+				} catch (RuntimeException exception) {
+					log.error("시술 전날 알림 저장에 실패했습니다. reservationId={}", reservation.getId(), exception);
+				}
+			});
 	}
 
 	/** 시스템이 사유와 함께 예약들을 취소하고 고객과 사장님 모두에게 알린 뒤, 취소한 건수를 돌려준다. */
