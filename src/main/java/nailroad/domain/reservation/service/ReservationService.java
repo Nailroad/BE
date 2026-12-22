@@ -2,6 +2,7 @@ package nailroad.domain.reservation.service;
 
 import java.time.Clock;
 import java.time.Duration;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.List;
@@ -257,6 +258,15 @@ public class ReservationService {
 			log.info("예약 자동 처리: 미승인 취소 {}건, 미입금 취소 {}건, 미확정 취소 {}건, 시술 완료 {}건",
 				undecided, unpaid, unconfirmed, ended.size());
 		}
+	}
+
+	/** 내일 시술이 시작되는 확정 예약의 고객에게 알린다. */
+	@Transactional
+	public void remindTomorrow() {
+		LocalDateTime tomorrow = LocalDate.now(clock).plusDays(1).atStartOfDay();
+		reservationRepository.findStartingBetween(ReservationStatus.SCHEDULED_STATUSES, tomorrow, tomorrow.plusDays(1))
+			.forEach(reservation -> notifyCustomer(reservation, NotificationType.RESERVATION_REMINDER,
+				"내일 네일 예약이 있어요"));
 	}
 
 	/** 시스템이 사유와 함께 예약들을 취소하고 고객과 사장님 모두에게 알린 뒤, 취소한 건수를 돌려준다. */

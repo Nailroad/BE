@@ -15,4 +15,9 @@ public class ReservationAutoProcessScheduler {
 	public void processOverdue() {
 		reservationService.processOverdue();
 	}
+
+	@Scheduled(cron = "0 0 10 * * *", zone = "Asia/Seoul")
+	public void remindTomorrow() {
+		reservationService.remindTomorrow();
+	}
 }

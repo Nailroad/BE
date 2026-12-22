@@ -185,6 +185,36 @@ class ReservationAutoProcessPersistenceTest {
 		assertUnchanged(reservation, status);
 	}
 
+	// 내일(00:00부터 24시간) 시작하는 확정 예약의 고객에게만 시술 전날 알림을 보내는지 확인한다.
+	@Test
+	void remindsCustomersOfReservationsStartingTomorrow() {
+		LocalDateTime tomorrow = NOW.toLocalDate().plusDays(1).atStartOfDay();
+		Reservation today = reservation(ReservationStatus.CONFIRMED, NOW.minusDays(1), tomorrow.minusMinutes(30));
+		Reservation first = reservation(ReservationStatus.CONFIRMED, NOW.minusDays(1), tomorrow);
+		Reservation last = reservation(ReservationStatus.CONFIRMED, NOW.minusDays(1), tomorrow.plusMinutes(1410));
+		Reservation dayAfter = reservation(ReservationStatus.CONFIRMED, NOW.minusDays(1), tomorrow.plusDays(1));
+
+		service.remindTomorrow();
+
+		List<Sent> reminder = List.of(new Sent(customer.getId(), NotificationType.RESERVATION_REMINDER,
+			"내일 네일 예약이 있어요", "손샘물 12월 13일(일)"));
+		assertEquals(reminder, notificationsOf(first.getId()));
+		assertEquals(reminder, notificationsOf(last.getId()));
+		assertEquals(List.of(), notificationsOf(today.getId()));
+		assertEquals(List.of(), notificationsOf(dayAfter.getId()));
+	}
+
+	// 확정되지 않았거나 이미 끝난 예약은 내일 시작해도 시술 전날 알림을 보내지 않는지 확인한다.
+	@ParameterizedTest
+	@EnumSource(value = ReservationStatus.class, names = {"CONFIRMED", "CHANGED"}, mode = EnumSource.Mode.EXCLUDE)
+	void doesNotRemindUnlessConfirmed(ReservationStatus status) {
+		Reservation reservation = reservation(status, NOW.minusHours(1), UPCOMING);
+
+		service.remindTomorrow();
+
+		assertEquals(List.of(), notificationsOf(reservation.getId()));
+	}
+
 	/** 시스템 취소 정보가 저장되고, 고객과 사장님 모두에게 취소 알림을 보냈는지 확인한다. */
 	private void assertCancelled(Reservation reservation, ReservationStatus status, String reason, String day) {
 		Reservation cancelled = reload(reservation);
