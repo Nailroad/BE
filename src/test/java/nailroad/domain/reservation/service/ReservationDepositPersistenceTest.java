@@ -117,7 +117,7 @@ class ReservationDepositPersistenceTest {
 			.forEach(entity -> entityManager.createQuery("delete from " + entity).executeUpdate()));
 	}
 
-	// 입금을 확인하면 송금 완료가 되고, 입금 확인 시각과 함께 수수료 100원을 뺀 송금 기록이 저장되는지 확인한다.
+	// 입금을 확인하면 송금 완료가 되고, 입금 확인 시각과 함께 수수료 100원을 뺀 송금 기록이 저장되며, 고객과 사장님 모두에게 알리는지 확인한다.
 	@Test
 	void confirmsDeposit() {
 		Reservation reservation = reservation(shop, designer, ReservationStatus.DEPOSIT_PENDING, STARTS_AT);
@@ -131,8 +131,11 @@ class ReservationDepositPersistenceTest {
 		assertEquals(100, payment.getFeePrice());
 		assertEquals(19_900, payment.getPaymentPrice());
 		assertEquals(NOW, payment.getPaidAt());
-		assertEquals(List.of(new Sent(owner.getId(), NotificationType.RESERVATION_DEPOSIT_CONFIRMED,
-			"예약금 입금을 확인해 주세요", "김민지 12월 13일(일)")), notificationsOf(reservation.getId()));
+		assertEquals(List.of(
+			new Sent(customer.getId(), NotificationType.RESERVATION_DEPOSIT_CONFIRMED, "예약금 입금이 확인됐어요",
+				"손샘물 12월 13일(일)"),
+			new Sent(owner.getId(), NotificationType.RESERVATION_DEPOSIT_CONFIRMED, "예약금 입금을 확인해 주세요",
+				"김민지 12월 13일(일)")), notificationsOf(reservation.getId()));
 	}
 
 	// 초기 입점샵은 수수료 없이 예약금 20,000원을 그대로 송금한 것으로 기록하는지 확인한다.
@@ -265,7 +268,7 @@ class ReservationDepositPersistenceTest {
 		assertEquals(NOW.minusDays(1), items.get(5).refundedAt());
 	}
 
-	// 환불 완료를 누르면 환불 시각을 저장하면서 환불 계좌를 지우고, 같은 예약을 두 번 환불할 수 없는지 확인한다.
+	// 환불 완료를 누르면 환불 시각을 저장하면서 환불 계좌를 지우고, 같은 예약을 두 번 환불할 수 없으며, 고객에게 한 번만 알리는지 확인한다.
 	@Test
 	void completesRefundOnce() {
 		Long reservationId = cancelled(CancelledBy.CUSTOMER, true, true, NOW.minusHours(1)).getId();
@@ -278,6 +281,8 @@ class ReservationDepositPersistenceTest {
 		assertNull(refunded.accountNumber());
 		assertNull(refunded.accountHolder());
 		assertRefundRefused(reservationId, ReservationErrorCode.NOT_REFUNDABLE);
+		assertEquals(List.of(new Sent(customer.getId(), NotificationType.REFUND_COMPLETED, "예약금 환불이 완료됐어요",
+			"손샘물 12월 13일(일)")), notificationsOf(reservationId));
 	}
 
 	// 입금 대기 중 취소된 예약도 입금 내역이 있으면 환불 완료로 바꿀 수 있는지 확인한다.

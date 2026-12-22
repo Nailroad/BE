@@ -2,6 +2,7 @@ package nailroad.domain.reservation.service;
 
 import java.time.Clock;
 import java.time.Duration;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.List;
@@ -165,6 +166,7 @@ public class ReservationService {
 		}
 		payment.verifyDeposit(shopOf(reservation).payoutFee(), now);
 		reservation.confirmDeposit();
+		notifyCustomer(reservation, NotificationType.RESERVATION_DEPOSIT_CONFIRMED, "예약금 입금이 확인됐어요");
 		notifyOwner(reservation, NotificationType.RESERVATION_DEPOSIT_CONFIRMED, "예약금 입금을 확인해 주세요");
 	}
 
@@ -222,13 +224,17 @@ public class ReservationService {
 		notifyCancelled(reservation);
 	}
 
-	/** 관리자가 고객에게 예약금을 돌려준 뒤 환불 완료로 기록한다. 입금 대기 중 취소된 예약도 처리할 수 있다. 두 명이 동시에 눌러도 한 번만 기록된다. */
+	/**
+	 * 관리자가 고객에게 예약금을 돌려준 뒤 환불 완료로 기록하고 고객에게 알린다.
+	 * 입금 대기 중 취소된 예약도 처리할 수 있다. 두 명이 동시에 눌러도 한 번만 기록된다.
+	 */
 	@Transactional
 	public void completeRefund(Long reservationId) {
-		findForAdmin(reservationId);
+		Reservation reservation = findForAdmin(reservationId);
 		reservationPaymentRepository.findUnrefunded(reservationId)
 			.orElseThrow(() -> new CustomException(ReservationErrorCode.NOT_REFUNDABLE))
 			.completeRefund(LocalDateTime.now(clock));
+		notifyCustomer(reservation, NotificationType.REFUND_COMPLETED, "예약금 환불이 완료됐어요");
 	}
 
 	/**
@@ -252,6 +258,22 @@ public class ReservationService {
 			log.info("예약 자동 처리: 미승인 취소 {}건, 미입금 취소 {}건, 미확정 취소 {}건, 시술 완료 {}건",
 				undecided, unpaid, unconfirmed, ended.size());
 		}
+	}
+
+	/**
+	 * 내일 시술이 시작되는 확정 예약의 고객에게 알린다.
+	 * 하루에 한 번만 실행되므로, 한 건이 실패해도 나머지는 보내도록 트랜잭션을 묶지 않고 알림마다 따로 저장한다.
+	 */
+	public void remindTomorrow() {
+		LocalDateTime tomorrow = LocalDate.now(clock).plusDays(1).atStartOfDay();
+		reservationRepository.findStartingBetween(ReservationStatus.SCHEDULED_STATUSES, tomorrow, tomorrow.plusDays(1))
+			.forEach(reservation -> {
+				try {
+					notifyCustomer(reservation, NotificationType.RESERVATION_REMINDER, "내일 네일 예약이 있어요");
+				} catch (RuntimeException exception) {
+					log.error("시술 전날 알림 저장에 실패했습니다. reservationId={}", reservation.getId(), exception);
+				}
+			});
 	}
 
 	/** 시스템이 사유와 함께 예약들을 취소하고 고객과 사장님 모두에게 알린 뒤, 취소한 건수를 돌려준다. */
