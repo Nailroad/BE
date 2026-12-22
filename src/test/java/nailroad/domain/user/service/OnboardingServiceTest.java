@@ -44,7 +44,7 @@ class OnboardingServiceTest {
 
 	@BeforeEach
 	void setUp() {
-		user = User.builder().authProvider(AuthProvider.KAKAO).providerUserId("123").build();
+		user = User.builder().authProvider(AuthProvider.KAKAO).providerUserId("123").name("카카오닉네임").build();
 		ReflectionTestUtils.setField(user, "id", 42L);
 		when(userRepository.findByIdForUpdate(42L)).thenReturn(Optional.of(user));
 		when(termsRepository.findAllByOrderByIdAsc()).thenReturn(List.of(
@@ -52,12 +52,14 @@ class OnboardingServiceTest {
 		when(phoneVerificationService.consumeVerified(42L, "010-1234-5678")).thenReturn("01012345678");
 	}
 
+	// 가입을 완료하면 회원 유형과 전화번호를 저장하고, 카카오 닉네임을 앞뒤 공백을 뺀 입력한 이름으로 바꾸는지 확인한다.
 	@Test
-	void savesAccountTypeAndPhoneTogetherOnCompletion() {
+	void savesAccountTypeNameAndPhoneTogetherOnCompletion() {
 		LoginResponse response = service.complete(42L, request(AccountType.SHOP_OWNER, true));
 
 		assertEquals(AccountType.SHOP_OWNER, response.accountType());
 		assertTrue(response.onboardingComplete());
+		assertEquals("김민지", user.getName());
 		assertEquals("01012345678", user.getPhone());
 		verify(phoneNumberLock).lock("01012345678");
 	}
@@ -117,7 +119,7 @@ class OnboardingServiceTest {
 	}
 
 	private CompleteOnboardingRequest request(AccountType type, boolean agreeRequired) {
-		return new CompleteOnboardingRequest(type, "010-1234-5678",
+		return new CompleteOnboardingRequest(type, " 김민지 ", "010-1234-5678",
 			List.of(new TermAgreement(1L, agreeRequired), new TermAgreement(2L, false)));
 	}
 
