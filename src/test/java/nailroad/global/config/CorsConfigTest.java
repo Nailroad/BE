@@ -9,6 +9,7 @@ import nailroad.global.security.handler.CustomAccessDenied;
 import nailroad.global.security.handler.CustomEntryPoint;
 import nailroad.global.security.handler.KakaoLoginFailureHandler;
 import nailroad.global.security.handler.KakaoLoginSuccessHandler;
+import nailroad.global.security.util.AuthCookieUtil;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -57,6 +58,8 @@ class CorsConfigTest {
     private CustomAccessDenied customAccessDenied;
     @MockitoBean
     private ClientRegistrationRepository clientRegistrationRepository;
+    @MockitoBean
+    private AuthCookieUtil authCookieUtil;
 
     // Boot 4의 @WebMvcTest는 Security 필터를 MockMvc에 자동으로 붙이지 않으므로 직접 연결한다.
     @BeforeEach

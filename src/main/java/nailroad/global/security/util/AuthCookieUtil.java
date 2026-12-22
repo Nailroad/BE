@@ -28,13 +28,20 @@ public class AuthCookieUtil {
 		return cookie("", Duration.ZERO);
 	}
 
+	/**
+	 * 인증 쿠키가 공통으로 쓰는 Secure·SameSite 속성을 입힌다.
+	 * CSRF 쿠키(XSRF-TOKEN)도 리프레시 토큰 쿠키와 같은 속성이어야 다른 사이트의 프론트에서 /reissue를 부를 때 함께 실린다.
+	 */
+	public void applySiteAttributes(ResponseCookie.ResponseCookieBuilder cookie) {
+		cookie.secure(secure).sameSite(sameSite);
+	}
+
 	private ResponseCookie cookie(String value, Duration maxAge) {
-		return ResponseCookie.from(REFRESH_COOKIE, value)
+		ResponseCookie.ResponseCookieBuilder cookie = ResponseCookie.from(REFRESH_COOKIE, value)
 			.httpOnly(true)
-			.secure(secure)
-			.sameSite(sameSite)
-				.path("/api/v1/auth")
-			.maxAge(maxAge)
-			.build();
+			.path("/api/v1/auth")
+			.maxAge(maxAge);
+		applySiteAttributes(cookie);
+		return cookie.build();
 	}
 }
