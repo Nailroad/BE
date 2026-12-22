@@ -286,11 +286,10 @@ public class ReservationService {
 			shopOf(reservation).getShopName() + " " + notificationDay(reservation), reservation.getId());
 	}
 
-	/** 사장님에게 고객 이름과 시술 날짜를 담아 알린다. 카카오 닉네임이 없어 이름이 비어 있으면 "고객"으로 표시한다. */
+	/** 사장님에게 고객 이름과 시술 날짜를 담아 알린다. */
 	private void notifyOwner(Reservation reservation, NotificationType type, String title) {
-		String customerName = reservation.getUser().getName();
 		notificationService.notify(shopOf(reservation).getUser().getId(), type, title,
-			(StringUtils.hasText(customerName) ? customerName : "고객") + " " + notificationDay(reservation),
+			reservation.getUser().getCustomerDisplayName() + " " + notificationDay(reservation),
 			reservation.getId());
 	}
 
