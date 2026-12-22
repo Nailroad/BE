@@ -17,6 +17,7 @@ import nailroad.domain.estimate.entity.EstimateSchedule;
 import nailroad.domain.estimate.enums.EstimateResponseStatus;
 import nailroad.domain.estimate.repository.EstimateScheduleRepository;
 import nailroad.domain.notification.enums.NotificationType;
+import nailroad.domain.notification.event.OpsMessageEvent;
 import nailroad.domain.notification.service.NotificationService;
 import nailroad.domain.reservation.code.ReservationErrorCode;
 import nailroad.domain.reservation.dto.request.RefundAccountRequest;
@@ -35,6 +36,7 @@ import nailroad.domain.user.entity.User;
 import nailroad.domain.user.repository.UserRepository;
 import nailroad.global.exception.CustomException;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
@@ -62,6 +64,9 @@ public class ReservationService {
 	/** 알림 본문에 넣는 시술 날짜 (예: 10월 29일(수)) */
 	private static final DateTimeFormatter NOTIFICATION_DAY_FORMAT =
 		DateTimeFormatter.ofPattern("M월 d일(E)", Locale.KOREAN);
+	/** 운영팀 메시지에 넣는 일시 (예: 10월 29일(수) 14:00) */
+	private static final DateTimeFormatter OPS_DATE_TIME_FORMAT =
+		DateTimeFormatter.ofPattern("M월 d일(E) HH:mm", Locale.KOREAN);
 
 	private final UserRepository userRepository;
 	private final ReservationRepository reservationRepository;
@@ -69,6 +74,7 @@ public class ReservationService {
 	private final EstimateScheduleRepository estimateScheduleRepository;
 	private final DesignerRepository designerRepository;
 	private final NotificationService notificationService;
+	private final ApplicationEventPublisher eventPublisher;
 	private final Clock clock;
 
 	@Value("${app.reservation.deposit-price}")
@@ -127,19 +133,21 @@ public class ReservationService {
 		return new ReservationCreateResponse(reservation.getId());
 	}
 
-	/** 사장님이 예약을 승인한다. 예약은 입금 대기가 되고, 고객은 2시간 안에 예약금을 입금해야 한다. */
+	/** 사장님이 예약을 승인한다. 예약은 입금 대기가 되고, 고객은 2시간 안에 예약금을 입금해야 한다. 운영팀에는 입금 확인을 요청한다. */
 	@Transactional
 	public void approve(Long ownerId, Long reservationId) {
 		Reservation reservation = findForOwner(ownerId, reservationId, ReservationStatus.REQUESTED);
 		LocalDateTime now = LocalDateTime.now(clock);
 		validateDecisionWindow(reservation, now);
+		LocalDateTime depositDueAt = now.plus(DEPOSIT_VALID_DURATION);
 		reservation.approve();
 		reservationPaymentRepository.save(ReservationPayment.builder()
 			.reservation(reservation)
 			.depositPrice(depositPrice)
-			.depositDueAt(now.plus(DEPOSIT_VALID_DURATION))
+			.depositDueAt(depositDueAt)
 			.build());
 		notifyCustomer(reservation, NotificationType.RESERVATION_DEPOSIT_PENDING, "예약 신청이 승인됐어요. 예약금을 입금해 주세요.");
+		notifyOpsOfDeposit(reservation, depositDueAt);
 	}
 
 	/** 사장님이 예약을 거절한다. 사유는 선택이다. */
@@ -313,6 +321,17 @@ public class ReservationService {
 		notificationService.notify(shopOf(reservation).getUser().getId(), type, title,
 			reservation.getUser().getCustomerDisplayName() + " " + notificationDay(reservation),
 			reservation.getId());
+	}
+
+	/** 입금 기한 안에 고객의 입금을 확인하도록 운영팀에 알린다. */
+	private void notifyOpsOfDeposit(Reservation reservation, LocalDateTime depositDueAt) {
+		eventPublisher.publishEvent(new OpsMessageEvent("""
+			**입금 확인이 필요해요**
+			예약 번호: %d
+			샵: %s
+			시술: %s
+			입금 기한: %s""".formatted(reservation.getId(), shopOf(reservation).getShopName(),
+			reservation.getStartsAt().format(OPS_DATE_TIME_FORMAT), depositDueAt.format(OPS_DATE_TIME_FORMAT))));
 	}
 
 	private Shop shopOf(Reservation reservation) {
