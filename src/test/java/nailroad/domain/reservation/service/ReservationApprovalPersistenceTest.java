@@ -25,6 +25,7 @@ import nailroad.domain.estimate.enums.RemovalType;
 import nailroad.domain.estimate.repository.EstimateScheduleRepository;
 import nailroad.domain.notification.entity.Notification;
 import nailroad.domain.notification.enums.NotificationType;
+import nailroad.domain.notification.event.OpsMessageEvent;
 import nailroad.domain.notification.repository.NotificationRepository;
 import nailroad.domain.notification.service.NotificationService;
 import nailroad.domain.reservation.code.ReservationErrorCode;
@@ -65,6 +66,8 @@ import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
+import org.springframework.test.context.event.ApplicationEvents;
+import org.springframework.test.context.event.RecordApplicationEvents;
 import org.springframework.test.context.junit.jupiter.SpringJUnitConfig;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -79,6 +82,7 @@ import static org.mockito.Mockito.mockingDetails;
 
 @SpringJUnitConfig(ReservationApprovalPersistenceTest.PersistenceConfig.class)
 @DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
+@RecordApplicationEvents
 @TestPropertySource(properties = {
 	"spring.datasource.url=${DB_URL}",
 	"spring.datasource.username=${DB_USERNAME}",
@@ -106,6 +110,8 @@ class ReservationApprovalPersistenceTest {
 	private EntityManager entityManager;
 	@Autowired
 	private TransactionTemplate transactionTemplate;
+	@Autowired
+	private ApplicationEvents events;
 	@MockitoSpyBean
 	private ReservationPaymentRepository payments;
 
@@ -142,6 +148,13 @@ class ReservationApprovalPersistenceTest {
 		assertEquals(NOW.plusHours(2), payment.getDepositDueAt());
 		assertEquals(List.of(new Sent(customer.getId(), NotificationType.RESERVATION_DEPOSIT_PENDING,
 			"예약 신청이 승인됐어요. 예약금을 입금해 주세요.", "손샘물 12월 13일(일)")), notificationsOf(reservation.getId()));
+		assertEquals(List.of(new OpsMessageEvent("""
+			**입금 확인이 필요해요**
+			예약 번호: %d
+			샵: 손샘물
+			시술: 12월 13일(일) 14:00
+			입금 기한: 12월 12일(토) 16:00""".formatted(reservation.getId()))),
+			events.stream(OpsMessageEvent.class).toList());
 	}
 
 	// 거절하면 예약 불가가 되고, 앞뒤 공백을 뺀 거절 사유가 저장되는지 확인한다.
