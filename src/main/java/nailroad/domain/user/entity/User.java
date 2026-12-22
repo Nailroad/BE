@@ -120,11 +120,13 @@ public class User extends BaseEntity {
 		this.pushEnabled = false;
 	}
 
-	public void completeOnboarding(AccountType accountType, String phone, LocalDateTime completedAt) {
+	/** 가입을 완료한다. 카카오 닉네임으로 저장된 이름을 회원이 입력한 이름으로 바꾼다. */
+	public void completeOnboarding(AccountType accountType, String name, String phone, LocalDateTime completedAt) {
 		if (accountType == null || onboardingCompletedAt != null) {
 			throw new IllegalStateException("Onboarding cannot be completed");
 		}
 		this.accountType = accountType;
+		this.name = name;
 		this.phone = phone;
 		this.onboardingCompletedAt = completedAt;
 	}
