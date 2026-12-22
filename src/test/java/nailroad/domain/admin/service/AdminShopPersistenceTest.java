@@ -9,6 +9,10 @@ import nailroad.domain.admin.dto.response.AdminShopQueryResponse.Item;
 import nailroad.domain.admin.dto.response.AdminShopQueryResponse.ListResponse;
 import nailroad.domain.design.entity.Design;
 import nailroad.domain.estimate.entity.Estimate;
+import nailroad.domain.notification.entity.Notification;
+import nailroad.domain.notification.enums.NotificationType;
+import nailroad.domain.notification.repository.NotificationRepository;
+import nailroad.domain.notification.service.NotificationService;
 import nailroad.domain.reservation.entity.Reservation;
 import nailroad.domain.shop.code.ShopErrorCode;
 import nailroad.domain.shop.entity.Shop;
@@ -70,7 +74,7 @@ class AdminShopPersistenceTest {
 
 	@AfterEach
 	void cleanUp() {
-		transactionTemplate.executeWithoutResult(status -> List.of("Shop", "User")
+		transactionTemplate.executeWithoutResult(status -> List.of("Notification", "Shop", "User")
 			.forEach(entity -> entityManager.createQuery("delete from " + entity).executeUpdate()));
 	}
 
@@ -116,7 +120,7 @@ class AdminShopPersistenceTest {
 			ShopApprovalStatus.PENDING, null, reload(shop).getCreatedAt()), detail);
 	}
 
-	// 승인 대기 신청을 승인하면 승인 완료가 되는지 확인한다.
+	// 승인 대기 신청을 승인하면 승인 완료가 되고, 사장님에게 알리는지 확인한다.
 	@Test
 	void approvesPendingApplication() {
 		Shop shop = shop("오늘네일", ShopApprovalStatus.PENDING);
@@ -124,9 +128,10 @@ class AdminShopPersistenceTest {
 		service.approve(shop.getId());
 
 		assertEquals(ShopApprovalStatus.APPROVED, reload(shop).getApprovalStatus());
+		assertNotified(shop, NotificationType.SHOP_APPROVED, "샵 승인이 완료됐어요", "샵 정보를 등록하고 고객을 만나보세요");
 	}
 
-	// 승인 대기 신청을 반려하면 반려가 되고, 앞뒤 공백을 뺀 반려 사유가 상세에 보이는지 확인한다.
+	// 승인 대기 신청을 반려하면 반려가 되고, 앞뒤 공백을 뺀 반려 사유가 상세에 보이며, 사장님에게 알리는지 확인한다.
 	@Test
 	void rejectsPendingApplicationWithReason() {
 		Shop shop = shop("오늘네일", ShopApprovalStatus.PENDING);
@@ -135,6 +140,7 @@ class AdminShopPersistenceTest {
 
 		assertEquals(ShopApprovalStatus.REJECTED, reload(shop).getApprovalStatus());
 		assertEquals("사업자 정보를 확인할 수 없습니다.", service.getDetail(shop.getId()).rejectReason());
+		assertNotified(shop, NotificationType.SHOP_REJECTED, "샵 승인이 반려됐어요", "반려 사유를 확인하고 다시 신청해 주세요");
 	}
 
 	// 반려 사유는 선택이라, 없거나 비어 있으면 사유 없이 반려되는지 확인한다.
@@ -175,6 +181,22 @@ class AdminShopPersistenceTest {
 		Executable action) {
 		assertEquals(errorCode, assertThrows(CustomException.class, action).getErrorCode());
 		assertEquals(unchangedStatus, reload(shop).getApprovalStatus());
+		assertEquals(List.of(), notifications());
+	}
+
+	/** 샵 사장님에게 샵 ID를 담은 알림 하나만 보냈는지 확인한다. */
+	private void assertNotified(Shop shop, NotificationType type, String title, String body) {
+		assertEquals(List.of(new Sent(shop.getUser().getId(), type, title, body, shop.getId())), notifications());
+	}
+
+	private List<Sent> notifications() {
+		return Objects.requireNonNull(transactionTemplate.execute(status -> entityManager
+			.createQuery("select n from Notification n", Notification.class).getResultStream()
+			.map(n -> new Sent(n.getUser().getId(), n.getType(), n.getTitle(), n.getBody(), n.getTargetId()))
+			.toList()));
+	}
+
+	private record Sent(Long receiverId, NotificationType type, String title, String body, Long targetId) {
 	}
 
 	private Shop shop(String name, ShopApprovalStatus status) {
@@ -197,9 +219,10 @@ class AdminShopPersistenceTest {
 
 	@TestConfiguration(proxyBeanMethods = false)
 	@EnableAutoConfiguration
-	@EntityScan(basePackageClasses = {Shop.class, User.class, Reservation.class, Estimate.class, Design.class})
-	@EnableJpaRepositories(basePackageClasses = {ShopRepository.class, UserRepository.class})
-	@Import({AdminShopService.class, JpaAuditingConfig.class})
+	@EntityScan(basePackageClasses = {Notification.class, Shop.class, User.class, Reservation.class, Estimate.class,
+		Design.class})
+	@EnableJpaRepositories(basePackageClasses = {NotificationRepository.class, ShopRepository.class, UserRepository.class})
+	@Import({AdminShopService.class, NotificationService.class, JpaAuditingConfig.class})
 	static class PersistenceConfig {
 	}
 }
