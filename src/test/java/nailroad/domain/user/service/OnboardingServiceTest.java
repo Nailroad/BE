@@ -117,7 +117,7 @@ class OnboardingServiceTest {
 	}
 
 	private CompleteOnboardingRequest request(AccountType type, boolean agreeRequired) {
-		return new CompleteOnboardingRequest(type, "010-1234-5678",
+		return new CompleteOnboardingRequest(type, " 김민지 ", "010-1234-5678",
 			List.of(new TermAgreement(1L, agreeRequired), new TermAgreement(2L, false)));
 	}
 
