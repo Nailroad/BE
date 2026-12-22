@@ -6,6 +6,7 @@ import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.time.ZoneId;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -27,6 +28,8 @@ import nailroad.domain.estimate.enums.SlotTimeType;
 import nailroad.domain.estimate.repository.EstimateRepository;
 import nailroad.domain.estimate.repository.EstimateResponseRepository;
 import nailroad.domain.image.enums.ImagePurpose;
+import nailroad.domain.notification.enums.NotificationType;
+import nailroad.domain.notification.service.NotificationService;
 import nailroad.domain.shop.entity.Shop;
 import nailroad.domain.shop.enums.ShopStatus;
 import nailroad.domain.shop.repository.ShopRepository;
@@ -52,16 +55,19 @@ public class EstimateService {
 	private final DesignRepository designRepository;
 	private final ShopRepository shopRepository;
 	private final UserRepository userRepository;
+	private final NotificationService notificationService;
 	private final Clock clock;
 
 	public EstimateService(EstimateRepository estimateRepository,
 			EstimateResponseRepository estimateResponseRepository, DesignRepository designRepository,
-			ShopRepository shopRepository, UserRepository userRepository, Clock clock) {
+			ShopRepository shopRepository, UserRepository userRepository,
+			NotificationService notificationService, Clock clock) {
 		this.estimateRepository = estimateRepository;
 		this.estimateResponseRepository = estimateResponseRepository;
 		this.designRepository = designRepository;
 		this.shopRepository = shopRepository;
 		this.userRepository = userRepository;
+		this.notificationService = notificationService;
 		this.clock = clock;
 	}
 
@@ -85,12 +91,26 @@ public class EstimateService {
 			: findRegionTargets(userId, request, now);
 
 		Estimate estimate = estimateRepository.save(toEstimate(user, design, imageKey, request, now));
-		estimateResponseRepository.saveAll(targets.stream()
+		List<EstimateResponse> responses = targets.stream()
 			.map(shop -> EstimateResponse.builder()
 				.estimate(estimate).shop(shop).status(EstimateResponseStatus.PENDING)
 				.expiresAt(estimate.getExpiresAt()).build())
-			.toList());
+			.toList();
+		estimateResponseRepository.saveAll(responses);
+		notifyOwners(user, responses);
 		return new EstimateCreateResponse(estimate.getId(), estimate.getExpiresAt(), targets.size());
+	}
+
+	/**
+	 * 요청받은 샵의 사장님들에게 고객 이름을 담아 알린다.
+	 * 알림을 저장할 때 받는 회원 행을 잠그므로, 같은 샵들에 동시에 요청해도 교착 상태가 되지 않도록 사장님 ID 순서로 보낸다.
+	 */
+	private void notifyOwners(User customer, List<EstimateResponse> responses) {
+		responses.stream()
+			.sorted(Comparator.comparing(response -> response.getShop().getUser().getId()))
+			.forEach(response -> notificationService.notify(response.getShop().getUser().getId(),
+				NotificationType.ESTIMATE_REQUESTED, "새 견적 요청이 왔어요", customer.getCustomerDisplayName(),
+				response.getId()));
 	}
 
 	/** 지정샵: 샵당 활성 요청 한도를 넘으면 거절하고, 모든 일정이 영업시간 안에 있어야 한다. */
