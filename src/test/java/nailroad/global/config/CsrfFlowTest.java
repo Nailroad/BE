@@ -2,6 +2,7 @@ package nailroad.global.config;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
@@ -64,6 +65,16 @@ class CsrfFlowTest {
 	}
 
 	@Test
+	void csrfCookieFollowsAuthCookieSiteAttributes() throws Exception {
+		// SameSite는 Cookie 속성으로 실리는데, MockHttpServletResponse는 이를 Set-Cookie 문자열에 옮기지 않아 쿠키 객체로 확인한다.
+		Cookie xsrfCookie = mockMvc.perform(get("/api/v1/auth/csrf")).andReturn().getResponse().getCookie("XSRF-TOKEN");
+
+		assertNotNull(xsrfCookie);
+		assertTrue(xsrfCookie.getSecure());
+		assertEquals("None", xsrfCookie.getAttribute("SameSite"));
+	}
+
+	@Test
 	void reissueWithoutCsrfHeaderIsForbidden() throws Exception {
 		Cookie xsrfCookie = mockMvc.perform(get("/api/v1/auth/csrf")).andReturn().getResponse().getCookie("XSRF-TOKEN");
 
@@ -79,7 +90,7 @@ class CsrfFlowTest {
 
 		@Bean
 		SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
-			http.csrf(SecurityConfig::configureCsrf)
+			http.csrf(csrf -> SecurityConfig.configureCsrf(csrf, new AuthCookieUtil(true, "None")))
 				.authorizeHttpRequests(authorize -> authorize.anyRequest().permitAll());
 			return http.build();
 		}

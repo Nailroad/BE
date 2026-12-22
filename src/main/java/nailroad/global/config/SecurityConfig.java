@@ -8,6 +8,7 @@ import nailroad.global.security.handler.CustomAccessDenied;
 import nailroad.global.security.handler.CustomEntryPoint;
 import nailroad.global.security.handler.KakaoLoginFailureHandler;
 import nailroad.global.security.handler.KakaoLoginSuccessHandler;
+import nailroad.global.security.util.AuthCookieUtil;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
@@ -18,6 +19,7 @@ import org.springframework.security.config.annotation.web.configurers.AuthorizeH
 import org.springframework.security.config.annotation.web.configurers.CsrfConfigurer;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
+import org.springframework.security.web.csrf.CookieCsrfTokenRepository;
 import org.springframework.security.web.servlet.util.matcher.PathPatternRequestMatcher;
 import org.springframework.security.web.util.matcher.OrRequestMatcher;
 import org.springframework.security.web.util.matcher.RequestMatcher;
@@ -41,13 +43,18 @@ public class SecurityConfig {
 	private final CustomAccessDenied customAccessDenied;
 	private final JwtService jwtService;
 	private final UserRepository userRepository;
+	private final AuthCookieUtil authCookieUtil;
 
 	/**
 	 * spa(): XSRF-TOKEN 쿠키(JS에서 읽기 가능)를 발급하고, X-XSRF-TOKEN 헤더로 그 쿠키 값을 그대로 받는다.
 	 * Swagger UI(springdoc.swagger-ui.csrf)와 axios가 쿠키 값을 헤더에 자동으로 실어 보내는 방식과 맞는다.
+	 * XSRF-TOKEN 쿠키는 리프레시 토큰 쿠키와 같은 Secure·SameSite를 따른다. SameSite가 없으면 브라우저가 Lax로 보고,
+	 * 프론트가 다른 사이트(예: 로컬 프론트 → 배포 API)일 때 /reissue 요청에 쿠키가 빠져 403이 난다.
 	 */
-	static void configureCsrf(CsrfConfigurer<HttpSecurity> csrf) {
-		csrf.spa().requireCsrfProtectionMatcher(CSRF_PROTECTED);
+	static void configureCsrf(CsrfConfigurer<HttpSecurity> csrf, AuthCookieUtil authCookieUtil) {
+		CookieCsrfTokenRepository repository = CookieCsrfTokenRepository.withHttpOnlyFalse();
+		repository.setCookieCustomizer(authCookieUtil::applySiteAttributes);
+		csrf.spa().csrfTokenRepository(repository).requireCsrfProtectionMatcher(CSRF_PROTECTED);
 	}
 
 	/** 경로별 접근 권한. 테스트에서 같은 규칙을 그대로 쓰도록 분리했다. */
@@ -84,7 +91,7 @@ public class SecurityConfig {
 			.exceptionHandling(exceptions -> exceptions
 				.authenticationEntryPoint(customEntryPoint)
 				.accessDeniedHandler(customAccessDenied))
-			.csrf(SecurityConfig::configureCsrf)
+			.csrf(csrf -> configureCsrf(csrf, authCookieUtil))
 			.oauth2Login(oauth2 -> oauth2
 				.redirectionEndpoint(redirection -> redirection.baseUri("/auth/kakao/callback"))
 				.successHandler(kakaoLoginSuccessHandler)
