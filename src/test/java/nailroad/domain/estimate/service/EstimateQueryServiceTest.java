@@ -76,7 +76,7 @@ class EstimateQueryServiceTest {
 		when(imageUrlService.readUrl("estimates/x.jpg")).thenReturn("https://cdn.example/estimates/x.jpg");
 	}
 
-	// 목록 항목에 마스킹한 이름, 이미지 URL, 중복 없는 희망 날짜, 만료를 반영한 상태가 담기는지 확인합니다.
+	// 목록 항목에 고객 이름, 이미지 URL, 중복 없는 희망 날짜, 만료를 반영한 상태가 담기는지 확인합니다.
 	@Test
 	void mapsResponsesToListItems() {
 		EstimateResponse expired = response(11L, EstimateResponseStatus.PENDING, NOW, "김서영",
@@ -91,7 +91,7 @@ class EstimateQueryServiceTest {
 		Item item = result.items().getFirst();
 		assertEquals(11L, item.estimateResponseId());
 		assertEquals(EstimateResponseStatus.EXPIRED, item.status());
-		assertEquals("김**", item.customerName());
+		assertEquals("김서영", item.customerName());
 		assertEquals("https://cdn.example/estimates/x.jpg", item.imageUrl());
 		assertEquals(List.of(DAY.plusDays(1), DAY.plusDays(3)), item.preferredDates());
 		assertFalse(result.hasNext());
@@ -166,15 +166,6 @@ class EstimateQueryServiceTest {
 		verifyNoInteractions(responseRepository);
 	}
 
-	// 성 한 글자만 남기고, 이름이 없으면 전부 가리는지 확인합니다.
-	@Test
-	void masksCustomerName() {
-		assertEquals("김**", EstimateQueryService.maskName("김서영"));
-		assertEquals("남**", EstimateQueryService.maskName(" 남궁민수 "));
-		assertEquals("**", EstimateQueryService.maskName(null));
-		assertEquals("**", EstimateQueryService.maskName(" "));
-	}
-
 	// 상세에 요청 내용, 날짜순 희망 일정, 만료를 반영한 상태가 담기고, 견적서를 보내기 전이면 proposal이 비는지 확인합니다.
 	@Test
 	void mapsPendingResponseToDetail() {
@@ -192,7 +183,7 @@ class EstimateQueryServiceTest {
 		assertEquals(11L, detail.estimateResponseId());
 		assertEquals(1011L, detail.estimateId());
 		assertEquals(EstimateResponseStatus.PENDING, detail.status());
-		assertEquals("김**", detail.customerName());
+		assertEquals("김서영", detail.customerName());
 		assertEquals("https://cdn.example/estimates/x.jpg", detail.imageUrl());
 		assertEquals(false, detail.extensionRequired());
 		assertEquals(RemovalType.DIFFERENT_SALON, detail.removalType());
@@ -262,8 +253,7 @@ class EstimateQueryServiceTest {
 
 	private EstimateResponse response(long id, EstimateResponseStatus status, LocalDateTime expiresAt, String name,
 			List<PreferredSlot> slots) {
-		User customer = mock(User.class);
-		when(customer.getName()).thenReturn(name);
+		User customer = User.builder().name(name).build();
 		Estimate estimate = Estimate.builder().user(customer).estimateImageUrl("estimates/x.jpg")
 			.requestType(EstimateRequestType.SINGLE).preferredSlots(slots).expiresAt(expiresAt)
 			.removalType(RemovalType.NONE).build();

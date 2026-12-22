@@ -20,7 +20,7 @@ public record ShopEstimateListResponse(
 		Long estimateId,
 		@Schema(description = "화면 표시용 상태. 만료 시각이 지난 응답 대기·응답 완료는 EXPIRED로 내려갑니다.")
 		EstimateResponseStatus status,
-		@Schema(description = "마스킹한 고객 이름", example = "김**") String customerName,
+		@Schema(description = "고객 이름", example = "김서영") String customerName,
 		@Schema(description = "견적 이미지 URL") String imageUrl,
 		@Schema(description = "고객이 고른 희망 날짜 (중복 없이 오름차순)") List<LocalDate> preferredDates,
 		@Schema(description = "견적 요청 시각") LocalDateTime requestedAt

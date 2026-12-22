@@ -99,7 +99,7 @@ public class User extends BaseEntity {
 		this.pushEnabled = pushEnabled;
 	}
 
-	/** 사장님 알림에 표시할 고객 이름. 카카오 닉네임이 없어 이름이 비어 있으면 "고객"으로 표시한다. */
+	/** 사장님에게 보여줄 고객 이름. 카카오 닉네임이 없어 이름이 비어 있으면 "고객"으로 표시한다. */
 	public String getCustomerDisplayName() {
 		return StringUtils.hasText(name) ? name : "고객";
 	}
