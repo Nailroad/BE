@@ -38,7 +38,6 @@ public class EstimateQueryService {
 
 	private static final int DEFAULT_PAGE_SIZE = 20;
 	private static final int MAX_PAGE_SIZE = 100;
-	private static final String MASK = "**";
 
 	private final EstimateResponseRepository estimateResponseRepository;
 	private final EstimateScheduleRepository estimateScheduleRepository;
@@ -78,7 +77,7 @@ public class EstimateQueryService {
 			response.getId(),
 			estimate.getId(),
 			displayStatus(response.getStatus(), response.getExpiresAt(), now),
-			maskName(estimate.getUser().getName()),
+			estimate.getUser().getCustomerDisplayName(),
 			imageUrlService.readUrl(estimate.getEstimateImageUrl()),
 			estimate.getRequestType(),
 			estimate.getExtensionRequired(),
@@ -124,7 +123,7 @@ public class EstimateQueryService {
 			response.getId(),
 			estimate.getId(),
 			displayStatus(response.getStatus(), response.getExpiresAt(), now),
-			maskName(estimate.getUser().getName()),
+			estimate.getUser().getCustomerDisplayName(),
 			imageUrlService.readUrl(estimate.getEstimateImageUrl()),
 			estimate.getPreferredSlots().stream().map(PreferredSlot::date).distinct().sorted().toList(),
 			estimate.getCreatedAt()
@@ -142,14 +141,5 @@ public class EstimateQueryService {
 			return EstimateResponseStatus.EXPIRED;
 		}
 		return status;
-	}
-
-	/** 성 한 글자만 남기고 가린다. 이름 길이도 드러나지 않게 항상 '**'를 붙인다. */
-	static String maskName(String name) {
-		if (name == null || name.isBlank()) {
-			return MASK;
-		}
-		String stripped = name.strip();
-		return stripped.substring(0, stripped.offsetByCodePoints(0, 1)) + MASK;
 	}
 }
