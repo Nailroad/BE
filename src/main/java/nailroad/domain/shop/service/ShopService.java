@@ -8,6 +8,7 @@ import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import nailroad.domain.auth.code.AuthErrorCode;
 import nailroad.domain.auth.exception.AuthException;
+import nailroad.domain.notification.event.OpsMessageEvent;
 import nailroad.domain.shop.code.ShopErrorCode;
 import nailroad.domain.shop.dto.request.ShopRegistrationRequest;
 import nailroad.domain.shop.dto.request.ShopUpdateRequest;
@@ -25,6 +26,7 @@ import nailroad.domain.shop.repository.ShopRepository;
 import nailroad.domain.user.entity.User;
 import nailroad.global.code.GlobalErrorCode;
 import nailroad.global.exception.CustomException;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -41,6 +43,7 @@ public class ShopService {
 	private final ShopPriceRepository shopPriceRepository;
 	private final AddressClient coordinateClient;
 	private final TransactionTemplate transactionTemplate;
+	private final ApplicationEventPublisher eventPublisher;
 
 	public ShopRegistrationResponse register(Long userId, ShopRegistrationRequest request) {
 		requireUserId(userId);
@@ -125,6 +128,7 @@ public class ShopService {
 			.approvalStatus(ShopApprovalStatus.PENDING)
 			.status(ShopStatus.PAUSED)
 			.build());
+		eventPublisher.publishEvent(new OpsMessageEvent("**새 입점 신청이 왔어요**\n샵: " + shop.getShopName()));
 		return new ShopRegistrationResponse(shop.getId(), shop.getApprovalStatus());
 	}
 
