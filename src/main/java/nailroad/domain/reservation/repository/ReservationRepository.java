@@ -202,6 +202,20 @@ public interface ReservationRepository extends JpaRepository<Reservation, Long> 
 	List<Reservation> findEndedForUpdate(@Param("statuses") Collection<ReservationStatus> statuses,
 		@Param("now") LocalDateTime now);
 
+	/** 해당 상태이면서 시술이 from부터 until 전까지 시작하는 예약을 알림에 쓸 샵과 함께 조회한다. */
+	@Query("""
+		SELECT reservation
+		FROM Reservation reservation
+		JOIN FETCH reservation.estimateSchedule schedule
+		JOIN FETCH schedule.estimateResponse response
+		JOIN FETCH response.shop
+		WHERE reservation.status IN :statuses
+		  AND reservation.startsAt >= :from
+		  AND reservation.startsAt < :until
+		""")
+	List<Reservation> findStartingBetween(@Param("statuses") Collection<ReservationStatus> statuses,
+		@Param("from") LocalDateTime from, @Param("until") LocalDateTime until);
+
 	/** 관리자 예약 내역. 해당 상태의 예약을 최근에 신청한 순서로, 커서(예약 ID)보다 먼저 신청한 것만 조회한다. */
 	@Query("""
 		SELECT reservation

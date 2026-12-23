@@ -69,7 +69,7 @@ public class OnboardingService {
 			}
 		}
 		accountTermsRepository.saveAll(records);
-		user.completeOnboarding(request.accountType(), phone, now);
+		user.completeOnboarding(request.accountType(), request.name().strip(), phone, now);
 		return LoginResponse.from(user);
 	}
 

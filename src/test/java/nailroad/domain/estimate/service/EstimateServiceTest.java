@@ -8,10 +8,13 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 import java.math.BigDecimal;
@@ -42,6 +45,8 @@ import nailroad.domain.estimate.enums.EstimateResponseStatus;
 import nailroad.domain.estimate.enums.RemovalType;
 import nailroad.domain.estimate.repository.EstimateRepository;
 import nailroad.domain.estimate.repository.EstimateResponseRepository;
+import nailroad.domain.notification.enums.NotificationType;
+import nailroad.domain.notification.service.NotificationService;
 import nailroad.domain.shop.entity.Shop;
 import nailroad.domain.shop.entity.Shop.DayHours;
 import nailroad.domain.shop.enums.ShopApprovalStatus;
@@ -55,6 +60,7 @@ import nailroad.global.exception.CustomException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.mockito.InOrder;
 import org.springframework.test.util.ReflectionTestUtils;
 
 class EstimateServiceTest {
@@ -75,9 +81,10 @@ class EstimateServiceTest {
 	private final DesignRepository designRepository = mock(DesignRepository.class);
 	private final ShopRepository shopRepository = mock(ShopRepository.class);
 	private final UserRepository userRepository = mock(UserRepository.class);
+	private final NotificationService notificationService = mock(NotificationService.class);
 	private final Clock clock = Clock.fixed(NOW.atZone(ZoneId.of("Asia/Seoul")).toInstant(), ZoneId.of("Asia/Seoul"));
 	private final EstimateService service = new EstimateService(estimateRepository, estimateResponseRepository,
-		designRepository, shopRepository, userRepository, clock);
+		designRepository, shopRepository, userRepository, notificationService, clock);
 
 	private Shop shop;
 	private Design design;
@@ -314,6 +321,41 @@ class EstimateServiceTest {
 		assertEquals(2, response.requestedShopCount());
 	}
 
+	// 지정샵 견적을 요청하면 그 샵 사장님에게 고객 이름과 견적 응답 ID를 담아 알리는지 확인합니다.
+	@Test
+	void notifiesTheShopOwnerOfANewRequest() {
+		givenResponseIds();
+		User customer = user(CUSTOMER_ID);
+		ReflectionTestUtils.setField(customer, "name", "김고객");
+		when(userRepository.findByIdForUpdate(CUSTOMER_ID)).thenReturn(Optional.of(customer));
+
+		service.create(CUSTOMER_ID, request(DESIGN_ID, null, List.of(PreferredSlot.anyTime(TOMORROW))));
+
+		verify(notificationService).notify(OWNER_ID, NotificationType.ESTIMATE_REQUESTED, "새 견적 요청이 왔어요",
+			"김고객", 500L);
+	}
+
+	// 여러 샵에 요청하면 고른 순서와 상관없이 사장님 ID 순서로 각자의 견적 응답 ID를 알리고, 이름이 없으면 "고객"으로 표시하는지 확인합니다.
+	@Test
+	void notifiesEverySelectedShopOwnerInOwnerIdOrder() {
+		givenResponseIds();
+		Shop a = regionShop(21L, everyDay(10, 20));
+		Shop b = regionShop(22L, everyDay(10, 20));
+		ReflectionTestUtils.setField(a.getUser(), "id", 31L);
+		ReflectionTestUtils.setField(b.getUser(), "id", 32L);
+		givenCandidates(a, b);
+
+		service.create(CUSTOMER_ID,
+			regionRequest(List.of(22L, 21L), LAT, LNG, 3, List.of(PreferredSlot.anyTime(TOMORROW))));
+
+		InOrder inOrder = inOrder(notificationService);
+		inOrder.verify(notificationService).notify(31L, NotificationType.ESTIMATE_REQUESTED, "새 견적 요청이 왔어요",
+			"고객", 501L);
+		inOrder.verify(notificationService).notify(32L, NotificationType.ESTIMATE_REQUESTED, "새 견적 요청이 왔어요",
+			"고객", 500L);
+		verifyNoMoreInteractions(notificationService);
+	}
+
 	// 고른 샵 중 하나라도 반경 안 후보(영업 중·공개·본인 샵 아님)가 아니면 요청 전체를 거절하는지 확인합니다.
 	@Test
 	void rejectsWhenASelectedShopIsNoLongerACandidate() {
@@ -380,6 +422,17 @@ class EstimateServiceTest {
 			.thenReturn(List.of(shops));
 	}
 
+	/** 저장한 견적 응답에 500부터 순서대로 ID를 준다. */
+	private void givenResponseIds() {
+		when(estimateResponseRepository.saveAll(anyList())).thenAnswer(invocation -> {
+			List<EstimateResponse> responses = invocation.getArgument(0);
+			for (int i = 0; i < responses.size(); i++) {
+				ReflectionTestUtils.setField(responses.get(i), "id", 500L + i);
+			}
+			return responses;
+		});
+	}
+
 	private static Shop regionShop(long id, Map<DayOfWeek, DayHours> hours) {
 		Shop shop = shop(ShopApprovalStatus.APPROVED, ShopStatus.OPERATING, hours);
 		ReflectionTestUtils.setField(shop, "id", id);
@@ -414,7 +467,7 @@ class EstimateServiceTest {
 			return Optional.of(user(CUSTOMER_ID));
 		});
 		EstimateService waitingService = new EstimateService(estimateRepository, estimateResponseRepository,
-			designRepository, shopRepository, userRepository, ticking);
+			designRepository, shopRepository, userRepository, notificationService, ticking);
 
 		CustomException exception = assertThrows(CustomException.class, () -> waitingService.create(CUSTOMER_ID,
 			request(DESIGN_ID, null, List.of(PreferredSlot.anyTime(TOMORROW)))));
@@ -485,6 +538,7 @@ class EstimateServiceTest {
 		assertEquals(expected, exception.getErrorCode());
 		verify(estimateRepository, never()).save(any());
 		verify(estimateResponseRepository, never()).saveAll(any());
+		verifyNoInteractions(notificationService);
 	}
 
 	private Estimate savedEstimate() {

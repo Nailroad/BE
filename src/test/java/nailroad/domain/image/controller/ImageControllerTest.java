@@ -32,7 +32,7 @@ class ImageControllerTest {
             new FileMetadata("image/jpeg", 2048L),
             new FileMetadata("image/heic", 4096L)
     );
-    private static final ImageUploadUrlRequest REQUEST = new ImageUploadUrlRequest("DESIGN", null, FILES);
+    private static final ImageUploadUrlRequest REQUEST = new ImageUploadUrlRequest("DESIGNER", null, FILES);
 
     private final ImageUploadUrlService service = mock(ImageUploadUrlService.class);
     private final ImageController controller = new ImageController(service);
@@ -42,16 +42,32 @@ class ImageControllerTest {
     @Test
     void passesPurposeAndAllFilesToService() {
         ImageUploadUrlResponse issued = new ImageUploadUrlResponse(List.of(
-                new UploadItem("https://test.example/photo.jpg", "designs/photo.jpg", 300),
-                new UploadItem("https://test.example/photo.heic", "designs/photo.heic", 300)
+                new UploadItem("https://test.example/photo.jpg", "designers/photo.jpg", 300),
+                new UploadItem("https://test.example/photo.heic", "designers/photo.heic", 300)
         ));
-        when(service.issue(ImagePurpose.DESIGN, FILES)).thenReturn(issued);
+        when(service.issue(ImagePurpose.DESIGNER, FILES)).thenReturn(issued);
 
         ApiResponse<ImageUploadUrlResponse> response = controller.issueUploadUrl(user, REQUEST);
 
         assertEquals("COMMON200", response.getCode());
         assertSame(issued, response.getResult());
-        verify(service).issue(ImagePurpose.DESIGN, FILES);
+        verify(service).issue(ImagePurpose.DESIGNER, FILES);
+    }
+
+    // 디자인 이미지 요청의 인증된 사용자 ID와 샵 ID를 서비스에 전달하는지 확인합니다.
+    @Test
+    void passesAuthenticatedUserIdAndShopIdForDesignImages() {
+        ImageUploadUrlRequest request = new ImageUploadUrlRequest("DESIGN", 17L, FILES);
+        ImageUploadUrlResponse issued = new ImageUploadUrlResponse(List.of(
+                new UploadItem("https://test.example/photo.jpg", "designs/17/photo.jpg", 300)
+        ));
+        when(user.getId()).thenReturn(7L);
+        when(service.issueForDesign(7L, 17L, FILES)).thenReturn(issued);
+
+        ApiResponse<ImageUploadUrlResponse> response = controller.issueUploadUrl(user, request);
+
+        assertSame(issued, response.getResult());
+        verify(service).issueForDesign(7L, 17L, FILES);
     }
 
     // 샵 사진 요청의 인증된 사용자 ID와 샵 ID를 서비스에 전달하는지 확인합니다.

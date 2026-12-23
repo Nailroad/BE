@@ -30,6 +30,12 @@ app:
   juso:
     search-key: ${JUSO_SEARCH_API_KEY:}
     coordinate-key: ${JUSO_COORDINATE_API_KEY:}
+  ai:
+    # 디자인 분류 서버(Nailroad/AI) 주소. 비어 있으면 디자인 등록이 503으로 실패한다.
+    base-url: ${AI_SERVER_URL:}
+  discord:
+    # 운영팀 채널 웹훅. 비어 있으면 보내지 않는다.
+    ops-webhook-url: ${DISCORD_OPS_WEBHOOK_URL:}
   auth:
     cookie-secure: ${AUTH_COOKIE_SECURE:false}
     cookie-same-site: ${AUTH_COOKIE_SAME_SITE:Lax}

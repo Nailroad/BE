@@ -12,7 +12,7 @@ import nailroad.domain.image.enums.ImagePurpose;
 
 public record ImageUploadUrlRequest(
         @NotBlank @Schema(implementation = ImagePurpose.class, example = "SHOP") String purpose,
-        @Positive @Schema(description = "샵 사진(SHOP) 업로드에 필요한 샵 ID", example = "17") Long shopId,
+        @Positive @Schema(description = "샵 사진(SHOP)과 디자인(DESIGN) 업로드에 필요한 샵 ID", example = "17") Long shopId,
         @NotEmpty @ArraySchema(minItems = 1, arraySchema = @Schema(description = "업로드할 이미지 파일 목록"))
         List<@NotNull @Valid FileMetadata> files
 ) {

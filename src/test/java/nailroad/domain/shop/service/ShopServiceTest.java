@@ -8,6 +8,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import nailroad.domain.notification.event.OpsMessageEvent;
 import nailroad.domain.shop.code.ShopErrorCode;
 import nailroad.domain.shop.dto.request.ShopRegistrationRequest;
 import nailroad.domain.shop.dto.request.ShopUpdateRequest;
@@ -28,6 +29,7 @@ import nailroad.global.exception.CustomException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -41,8 +43,9 @@ class ShopServiceTest {
 	private final ShopRepository shops = mock(ShopRepository.class);
 	private final ShopPriceRepository prices = mock(ShopPriceRepository.class);
 	private final AddressClient addresses = mock(AddressClient.class);
-	private final ShopService service = new ShopService(
-		entityManager, shops, prices, addresses, new TransactionTemplate(mock(PlatformTransactionManager.class)));
+	private final ApplicationEventPublisher eventPublisher = mock(ApplicationEventPublisher.class);
+	private final ShopService service = new ShopService(entityManager, shops, prices, addresses,
+		new TransactionTemplate(mock(PlatformTransactionManager.class)), eventPublisher);
 	private final User user = mock(User.class);
 	private final ShopRegistrationRequest request = new ShopRegistrationRequest(
 		"민서네일", "010-0000-0000", "02-123-4567", "국민은행", "12345678901234", "김민서", "서울특별시 마포구 양화로 123",
@@ -54,7 +57,7 @@ class ShopServiceTest {
 		when(shops.save(any(Shop.class))).thenAnswer(invocation -> invocation.getArgument(0));
 	}
 
-	// 조회한 좌표를 신청자와 연결된 신규 샵에 전달하는지 확인한다.
+	// 조회한 좌표를 신청자와 연결된 신규 샵에 전달하고, 운영팀에 새 입점 신청을 알리는지 확인한다.
 	@Test
 	void registersShopWithResolvedCoordinates() {
 		Coordinates point = new Coordinates(new BigDecimal("37.5567300"), new BigDecimal("126.9239600"));
@@ -67,6 +70,9 @@ class ShopServiceTest {
 		assertSame(user, captor.getValue().getUser());
 		assertEquals(point.latitude(), captor.getValue().getLatitude());
 		assertEquals(point.longitude(), captor.getValue().getLongitude());
+		verify(eventPublisher).publishEvent(new OpsMessageEvent("""
+			**새 입점 신청이 왔어요**
+			샵: 민서네일"""));
 	}
 
 	// 좌표 조회에 실패해도 PENDING 상태로 접수하는지 확인한다.

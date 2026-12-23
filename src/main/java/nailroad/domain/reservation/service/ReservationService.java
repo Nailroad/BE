@@ -2,6 +2,7 @@ package nailroad.domain.reservation.service;
 
 import java.time.Clock;
 import java.time.Duration;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.List;
@@ -16,6 +17,7 @@ import nailroad.domain.estimate.entity.EstimateSchedule;
 import nailroad.domain.estimate.enums.EstimateResponseStatus;
 import nailroad.domain.estimate.repository.EstimateScheduleRepository;
 import nailroad.domain.notification.enums.NotificationType;
+import nailroad.domain.notification.event.OpsMessageEvent;
 import nailroad.domain.notification.service.NotificationService;
 import nailroad.domain.reservation.code.ReservationErrorCode;
 import nailroad.domain.reservation.dto.request.RefundAccountRequest;
@@ -34,6 +36,7 @@ import nailroad.domain.user.entity.User;
 import nailroad.domain.user.repository.UserRepository;
 import nailroad.global.exception.CustomException;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
@@ -61,6 +64,9 @@ public class ReservationService {
 	/** 알림 본문에 넣는 시술 날짜 (예: 10월 29일(수)) */
 	private static final DateTimeFormatter NOTIFICATION_DAY_FORMAT =
 		DateTimeFormatter.ofPattern("M월 d일(E)", Locale.KOREAN);
+	/** 운영팀 메시지에 넣는 일시 (예: 10월 29일(수) 14:00) */
+	private static final DateTimeFormatter OPS_DATE_TIME_FORMAT =
+		DateTimeFormatter.ofPattern("M월 d일(E) HH:mm", Locale.KOREAN);
 
 	private final UserRepository userRepository;
 	private final ReservationRepository reservationRepository;
@@ -68,6 +74,7 @@ public class ReservationService {
 	private final EstimateScheduleRepository estimateScheduleRepository;
 	private final DesignerRepository designerRepository;
 	private final NotificationService notificationService;
+	private final ApplicationEventPublisher eventPublisher;
 	private final Clock clock;
 
 	@Value("${app.reservation.deposit-price}")
@@ -126,19 +133,21 @@ public class ReservationService {
 		return new ReservationCreateResponse(reservation.getId());
 	}
 
-	/** 사장님이 예약을 승인한다. 예약은 입금 대기가 되고, 고객은 2시간 안에 예약금을 입금해야 한다. */
+	/** 사장님이 예약을 승인한다. 예약은 입금 대기가 되고, 고객은 2시간 안에 예약금을 입금해야 한다. 운영팀에는 입금 확인을 요청한다. */
 	@Transactional
 	public void approve(Long ownerId, Long reservationId) {
 		Reservation reservation = findForOwner(ownerId, reservationId, ReservationStatus.REQUESTED);
 		LocalDateTime now = LocalDateTime.now(clock);
 		validateDecisionWindow(reservation, now);
+		LocalDateTime depositDueAt = now.plus(DEPOSIT_VALID_DURATION);
 		reservation.approve();
 		reservationPaymentRepository.save(ReservationPayment.builder()
 			.reservation(reservation)
 			.depositPrice(depositPrice)
-			.depositDueAt(now.plus(DEPOSIT_VALID_DURATION))
+			.depositDueAt(depositDueAt)
 			.build());
 		notifyCustomer(reservation, NotificationType.RESERVATION_DEPOSIT_PENDING, "예약 신청이 승인됐어요. 예약금을 입금해 주세요.");
+		notifyOpsOfDeposit(reservation, depositDueAt);
 	}
 
 	/** 사장님이 예약을 거절한다. 사유는 선택이다. */
@@ -165,6 +174,7 @@ public class ReservationService {
 		}
 		payment.verifyDeposit(shopOf(reservation).payoutFee(), now);
 		reservation.confirmDeposit();
+		notifyCustomer(reservation, NotificationType.RESERVATION_DEPOSIT_CONFIRMED, "예약금 입금이 확인됐어요");
 		notifyOwner(reservation, NotificationType.RESERVATION_DEPOSIT_CONFIRMED, "예약금 입금을 확인해 주세요");
 	}
 
@@ -222,13 +232,17 @@ public class ReservationService {
 		notifyCancelled(reservation);
 	}
 
-	/** 관리자가 고객에게 예약금을 돌려준 뒤 환불 완료로 기록한다. 입금 대기 중 취소된 예약도 처리할 수 있다. 두 명이 동시에 눌러도 한 번만 기록된다. */
+	/**
+	 * 관리자가 고객에게 예약금을 돌려준 뒤 환불 완료로 기록하고 고객에게 알린다.
+	 * 입금 대기 중 취소된 예약도 처리할 수 있다. 두 명이 동시에 눌러도 한 번만 기록된다.
+	 */
 	@Transactional
 	public void completeRefund(Long reservationId) {
-		findForAdmin(reservationId);
+		Reservation reservation = findForAdmin(reservationId);
 		reservationPaymentRepository.findUnrefunded(reservationId)
 			.orElseThrow(() -> new CustomException(ReservationErrorCode.NOT_REFUNDABLE))
 			.completeRefund(LocalDateTime.now(clock));
+		notifyCustomer(reservation, NotificationType.REFUND_COMPLETED, "예약금 환불이 완료됐어요");
 	}
 
 	/**
@@ -252,6 +266,22 @@ public class ReservationService {
 			log.info("예약 자동 처리: 미승인 취소 {}건, 미입금 취소 {}건, 미확정 취소 {}건, 시술 완료 {}건",
 				undecided, unpaid, unconfirmed, ended.size());
 		}
+	}
+
+	/**
+	 * 내일 시술이 시작되는 확정 예약의 고객에게 알린다.
+	 * 하루에 한 번만 실행되므로, 한 건이 실패해도 나머지는 보내도록 트랜잭션을 묶지 않고 알림마다 따로 저장한다.
+	 */
+	public void remindTomorrow() {
+		LocalDateTime tomorrow = LocalDate.now(clock).plusDays(1).atStartOfDay();
+		reservationRepository.findStartingBetween(ReservationStatus.SCHEDULED_STATUSES, tomorrow, tomorrow.plusDays(1))
+			.forEach(reservation -> {
+				try {
+					notifyCustomer(reservation, NotificationType.RESERVATION_REMINDER, "내일 네일 예약이 있어요");
+				} catch (RuntimeException exception) {
+					log.error("시술 전날 알림 저장에 실패했습니다. reservationId={}", reservation.getId(), exception);
+				}
+			});
 	}
 
 	/** 시스템이 사유와 함께 예약들을 취소하고 고객과 사장님 모두에게 알린 뒤, 취소한 건수를 돌려준다. */
@@ -286,12 +316,22 @@ public class ReservationService {
 			shopOf(reservation).getShopName() + " " + notificationDay(reservation), reservation.getId());
 	}
 
-	/** 사장님에게 고객 이름과 시술 날짜를 담아 알린다. 카카오 닉네임이 없어 이름이 비어 있으면 "고객"으로 표시한다. */
+	/** 사장님에게 고객 이름과 시술 날짜를 담아 알린다. */
 	private void notifyOwner(Reservation reservation, NotificationType type, String title) {
-		String customerName = reservation.getUser().getName();
 		notificationService.notify(shopOf(reservation).getUser().getId(), type, title,
-			(StringUtils.hasText(customerName) ? customerName : "고객") + " " + notificationDay(reservation),
+			reservation.getUser().getCustomerDisplayName() + " " + notificationDay(reservation),
 			reservation.getId());
+	}
+
+	/** 입금 기한 안에 고객의 입금을 확인하도록 운영팀에 알린다. */
+	private void notifyOpsOfDeposit(Reservation reservation, LocalDateTime depositDueAt) {
+		eventPublisher.publishEvent(new OpsMessageEvent("""
+			**입금 확인이 필요해요**
+			예약 번호: %d
+			샵: %s
+			시술: %s
+			입금 기한: %s""".formatted(reservation.getId(), shopOf(reservation).getShopName(),
+			reservation.getStartsAt().format(OPS_DATE_TIME_FORMAT), depositDueAt.format(OPS_DATE_TIME_FORMAT))));
 	}
 
 	private Shop shopOf(Reservation reservation) {

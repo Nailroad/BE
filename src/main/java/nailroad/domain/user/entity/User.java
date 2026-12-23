@@ -12,6 +12,7 @@ import nailroad.domain.user.enums.PreferredStyleCode;
 import nailroad.domain.user.enums.AccountType;
 import nailroad.domain.user.enums.AuthProvider;
 import nailroad.global.common.BaseEntity;
+import org.springframework.util.StringUtils;
 
 @Getter
 @Entity
@@ -98,6 +99,11 @@ public class User extends BaseEntity {
 		this.pushEnabled = pushEnabled;
 	}
 
+	/** 사장님에게 보여줄 고객 이름. 카카오 닉네임이 없어 이름이 비어 있으면 "고객"으로 표시한다. */
+	public String getCustomerDisplayName() {
+		return StringUtils.hasText(name) ? name : "고객";
+	}
+
 	/** 회원가입 마지막 단계에서 유형·전화번호를 한 번에 확정한다. 이후에는 변경할 수 없다. */
 	/** 응답(onboardingComplete)과 권한(ROLE_ONBOARDING) 판단에 같은 기준을 쓴다. */
 	public boolean isOnboardingComplete() {
@@ -120,11 +126,13 @@ public class User extends BaseEntity {
 		this.pushEnabled = false;
 	}
 
-	public void completeOnboarding(AccountType accountType, String phone, LocalDateTime completedAt) {
+	/** 가입을 완료한다. 카카오 닉네임으로 저장된 이름을 회원이 입력한 이름으로 바꾼다. */
+	public void completeOnboarding(AccountType accountType, String name, String phone, LocalDateTime completedAt) {
 		if (accountType == null || onboardingCompletedAt != null) {
 			throw new IllegalStateException("Onboarding cannot be completed");
 		}
 		this.accountType = accountType;
+		this.name = name;
 		this.phone = phone;
 		this.onboardingCompletedAt = completedAt;
 	}

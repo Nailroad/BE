@@ -5,6 +5,8 @@ import lombok.RequiredArgsConstructor;
 import nailroad.domain.admin.dto.response.AdminShopQueryResponse.Detail;
 import nailroad.domain.admin.dto.response.AdminShopQueryResponse.Item;
 import nailroad.domain.admin.dto.response.AdminShopQueryResponse.ListResponse;
+import nailroad.domain.notification.enums.NotificationType;
+import nailroad.domain.notification.service.NotificationService;
 import nailroad.domain.shop.code.ShopErrorCode;
 import nailroad.domain.shop.entity.Shop;
 import nailroad.domain.shop.enums.ShopApprovalStatus;
@@ -21,6 +23,7 @@ import org.springframework.util.StringUtils;
 public class AdminShopService {
 
 	private final ShopRepository shopRepository;
+	private final NotificationService notificationService;
 
 	/** 승인 상태가 없으면 전체를, 있으면 그 상태의 신청만 최근 신청순으로 조회한다. */
 	public ListResponse getList(ShopApprovalStatus approvalStatus) {
@@ -42,15 +45,24 @@ public class AdminShopService {
 			shop.getAccountHolder(), shop.getApprovalStatus(), shop.getRejectReason(), shop.getCreatedAt());
 	}
 
+	/** 승인하고 사장님에게 알린다. */
 	@Transactional
 	public void approve(Long shopId) {
-		findPending(shopId).approve();
+		Shop shop = findPending(shopId);
+		shop.approve();
+		notifyOwner(shop, NotificationType.SHOP_APPROVED, "샵 승인이 완료됐어요", "샵 정보를 등록하고 고객을 만나보세요");
 	}
 
-	/** 반려 사유는 선택이다. */
+	/** 반려하고 사장님에게 알린다. 반려 사유는 선택이다. */
 	@Transactional
 	public void reject(Long shopId, String reason) {
-		findPending(shopId).reject(StringUtils.hasText(reason) ? reason.strip() : null);
+		Shop shop = findPending(shopId);
+		shop.reject(StringUtils.hasText(reason) ? reason.strip() : null);
+		notifyOwner(shop, NotificationType.SHOP_REJECTED, "샵 승인이 반려됐어요", "반려 사유를 확인하고 다시 신청해 주세요");
+	}
+
+	private void notifyOwner(Shop shop, NotificationType type, String title, String body) {
+		notificationService.notify(shop.getUser().getId(), type, title, body, shop.getId());
 	}
 
 	private Shop findPending(Long shopId) {
