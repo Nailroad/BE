@@ -34,7 +34,7 @@
 | `KAKAO_REDIRECT_URI` | `http://localhost:8080/auth/kakao/callback` |
 | `JUSO_SEARCH_API_KEY`, `JUSO_COORDINATE_API_KEY` | 없음 (도로명주소 검색·좌표 API 키) |
 | `DISCORD_OPS_WEBHOOK_URL` | 없음 (운영팀 디스코드 웹훅 주소, 비우면 보내지 않음) |
-| `AI_SERVER_URL` | 없음 (디자인 분류 서버 주소, 비우면 디자인 등록이 503으로 실패) |
+| `AI_SERVER_URL` | 로컬은 없음, 운영은 `http://ai:8000` (디자인 분류 서버 주소, 연결되지 않으면 디자인 등록이 503으로 실패) |
 | `AUTH_COOKIE_SECURE` | `false` |
 | `AUTH_COOKIE_SAME_SITE` | `Lax` |
 | `AUTH_SUCCESS_REDIRECT` | `/api/v1/auth/login-complete` |
@@ -70,6 +70,20 @@ htpasswd -bnBC 10 "" '비밀번호' | tr -d ':\n'; echo
 ```dotenv
 ADMIN_PASSWORD_HASH='$2y$10$...'
 ```
+
+## AI 분류 서버 컨테이너
+
+`compose-prod.yaml`의 `ai` 서비스는 `ai` 프로필이라 BE 배포는 이 컨테이너를 시작하거나 교체하지 않습니다. Nailroad/AI 레포의 CD가 `ai`만 교체하고, 검증된 이미지 주소를 서버 `.env`의 `AI_IMAGE`에 저장합니다. 값이 비어 있으면 AI 서버가 시작하지 않아 AI 배포가 실패하고, BE 배포에는 영향이 없습니다.
+
+| 변수 | 설명 |
+| --- | --- |
+| `AI_DB_URL` | 분류 기준을 읽을 DB 주소. BE와 달리 `postgresql://호스트:5432/DB이름` 형식 |
+| `AI_DB_USERNAME`, `AI_DB_PASSWORD` | 분류 기준(`filter_option`, `filter_rule`)을 읽을 DB 계정. 읽기 전용 계정 권장 |
+| `OPENAI_API_KEY` | OpenAI API 키 |
+| `VISION_MODEL`, `VISION_REASONING_EFFORT` | 선택. 기본값 `gpt-6-luna`, `medium` |
+| `AI_MEM_LIMIT` | 선택. 기본값 `400m` |
+
+`AWS_REGION`, `S3_BUCKET`은 BE와 같은 값을 씁니다. S3는 EC2 인스턴스 역할로 읽습니다.
 
 ## 팀원
 
