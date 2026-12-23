@@ -2,6 +2,7 @@ package nailroad.domain.design.integration;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonProperty;
+import java.io.IOException;
 import java.net.http.HttpClient;
 import java.time.Duration;
 import java.util.List;
@@ -12,6 +13,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.MediaType;
 import org.springframework.http.client.JdkClientHttpRequestFactory;
+import org.springframework.http.converter.HttpMessageConversionException;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.ResourceAccessException;
 import org.springframework.web.client.RestClient;
@@ -61,6 +63,11 @@ public class DesignClassifierClient {
 			log.warn("AI 분류 서버에 연결하지 못했습니다. ({})", exception.getClass().getSimpleName());
 			throw new CustomException(DesignErrorCode.CLASSIFIER_UNAVAILABLE);
 		} catch (RestClientException exception) {
+			// 응답 본문을 읽다가 끊기거나 시간이 지나면 연결 실패와 같이 본다. 형식이 틀린 응답만 분류 실패다.
+			if (isBodyReadFailure(exception)) {
+				log.warn("AI 분류 서버 응답을 끝까지 받지 못했습니다. ({})", exception.getClass().getSimpleName());
+				throw new CustomException(DesignErrorCode.CLASSIFIER_UNAVAILABLE);
+			}
 			log.warn("AI 분류 서버 응답을 읽지 못했습니다. ({})", exception.getClass().getSimpleName());
 			throw new CustomException(DesignErrorCode.CLASSIFICATION_FAILED);
 		}
@@ -68,6 +75,19 @@ public class DesignClassifierClient {
 			throw new CustomException(DesignErrorCode.CLASSIFICATION_FAILED);
 		}
 		return result;
+	}
+
+	private static boolean isBodyReadFailure(RestClientException exception) {
+		for (Throwable cause = exception.getCause(); cause != null; cause = cause.getCause()) {
+			// JSON 해석 오류도 IOException일 수 있어, 메시지 변환 단계의 예외는 형식 오류로 둔다.
+			if (cause instanceof HttpMessageConversionException) {
+				return false;
+			}
+			if (cause instanceof IOException) {
+				return true;
+			}
+		}
+		return false;
 	}
 
 	private static CustomException toCustomException(int status) {

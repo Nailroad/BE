@@ -1,5 +1,7 @@
 package nailroad.domain.design.integration;
 
+import java.io.IOException;
+import java.io.InputStream;
 import java.net.SocketTimeoutException;
 import java.util.List;
 import nailroad.domain.design.code.DesignErrorCode;
@@ -8,9 +10,11 @@ import nailroad.global.exception.CustomException;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
+import org.springframework.mock.http.client.MockClientHttpResponse;
 import org.springframework.test.json.JsonCompareMode;
 import org.springframework.test.web.client.MockRestServiceServer;
 import org.springframework.web.client.RestClient;
@@ -80,6 +84,37 @@ class DesignClassifierClientTest {
 
 		assertEquals(DesignErrorCode.CLASSIFIER_UNAVAILABLE, exception.getErrorCode());
 		server.verify();
+	}
+
+	// 응답 헤더를 받은 뒤 본문을 읽다가 시간이 지나도 사용할 수 없음으로 처리하는지 확인한다.
+	@Test
+	void treatsBodyReadTimeoutsAsUnavailable() {
+		InputStream stalledBody = new InputStream() {
+			@Override
+			public int read() throws IOException {
+				throw new SocketTimeoutException("body read timed out");
+			}
+		};
+		server.expect(requestTo(BASE_URL + "/classify")).andRespond(request -> {
+			MockClientHttpResponse response = new MockClientHttpResponse(stalledBody, HttpStatus.OK);
+			response.getHeaders().set(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE);
+			return response;
+		});
+
+		CustomException exception = assertThrows(CustomException.class, () -> client.classify(IMAGE_KEY, "네일"));
+
+		assertEquals(DesignErrorCode.CLASSIFIER_UNAVAILABLE, exception.getErrorCode());
+	}
+
+	// 응답 형식이 틀리면 분류 실패로 처리하는지 확인한다.
+	@Test
+	void treatsMalformedResponsesAsClassificationFailures() {
+		server.expect(requestTo(BASE_URL + "/classify"))
+			.andRespond(withSuccess("{\"style\":", MediaType.APPLICATION_JSON));
+
+		CustomException exception = assertThrows(CustomException.class, () -> client.classify(IMAGE_KEY, "네일"));
+
+		assertEquals(DesignErrorCode.CLASSIFICATION_FAILED, exception.getErrorCode());
 	}
 
 	// 분류 서버 주소가 없으면 요청하지 않고 사용할 수 없음으로 처리하는지 확인한다.
