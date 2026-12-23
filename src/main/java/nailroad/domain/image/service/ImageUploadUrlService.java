@@ -46,7 +46,8 @@ public class ImageUploadUrlService {
     }
 
     public ImageUploadUrlResponse issue(ImagePurpose purpose, List<FileMetadata> files) {
-        if (purpose == ImagePurpose.SHOP || purpose == ImagePurpose.ESTIMATE || purpose == ImagePurpose.REVIEW) {
+        if (purpose == ImagePurpose.SHOP || purpose == ImagePurpose.DESIGN
+                || purpose == ImagePurpose.ESTIMATE || purpose == ImagePurpose.REVIEW) {
             throw new CustomException(GlobalErrorCode.VALIDATION_FAILED);
         }
         return issueWithPrefix(purpose.getKeyPrefix(), files);
@@ -75,6 +76,20 @@ public class ImageUploadUrlService {
     }
 
     public ImageUploadUrlResponse issueForShop(Long userId, Long shopId, List<FileMetadata> files) {
+        verifyApprovedShopOwner(userId, shopId);
+        return issueWithPrefix(ImagePurpose.SHOP.getKeyPrefix() + "/" + shopId, files);
+    }
+
+    /**
+     * 디자인 이미지는 샵 경로(designs/{shopId}) 아래에 발급한다.
+     * 디자인 등록 시 키가 이 경로로 시작하는지 확인해 다른 샵이 올린 이미지를 쓰지 못하게 한다.
+     */
+    public ImageUploadUrlResponse issueForDesign(Long userId, Long shopId, List<FileMetadata> files) {
+        verifyApprovedShopOwner(userId, shopId);
+        return issueWithPrefix(ImagePurpose.DESIGN.getKeyPrefix() + "/" + shopId, files);
+    }
+
+    private void verifyApprovedShopOwner(Long userId, Long shopId) {
         if (userId == null || userId < 1) {
             throw new CustomException(GlobalErrorCode.UNAUTHORIZED);
         }
@@ -98,7 +113,6 @@ public class ImageUploadUrlService {
             throw new CustomException(GlobalErrorCode.CONFLICT);
         }
 
-        return issueWithPrefix(ImagePurpose.SHOP.getKeyPrefix() + "/" + shopId, files);
     }
 
     private ImageUploadUrlResponse issueWithPrefix(String prefix, List<FileMetadata> files) {

@@ -34,6 +34,7 @@
 | `KAKAO_REDIRECT_URI` | `http://localhost:8080/auth/kakao/callback` |
 | `JUSO_SEARCH_API_KEY`, `JUSO_COORDINATE_API_KEY` | 없음 (도로명주소 검색·좌표 API 키) |
 | `DISCORD_OPS_WEBHOOK_URL` | 없음 (운영팀 디스코드 웹훅 주소, 비우면 보내지 않음) |
+| `AI_SERVER_URL` | 없음 (디자인 분류 서버 주소, 비우면 디자인 등록이 503으로 실패) |
 | `AUTH_COOKIE_SECURE` | `false` |
 | `AUTH_COOKIE_SAME_SITE` | `Lax` |
 | `AUTH_SUCCESS_REDIRECT` | `/api/v1/auth/login-complete` |

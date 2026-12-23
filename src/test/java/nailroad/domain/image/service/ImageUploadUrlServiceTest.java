@@ -83,6 +83,31 @@ class ImageUploadUrlServiceTest {
         verifyNoInteractions(presigner);
     }
 
+    // 다른 사용자가 소유한 샵의 디자인 이미지 업로드 URL을 발급하려 하면 거절하는지 확인합니다.
+    @Test
+    void rejectsDesignUploadsForShopsTheUserDoesNotOwn() {
+        List<FileMetadata> files = List.of(new FileMetadata("image/jpeg", 1024L));
+
+        CustomException exception = assertThrows(CustomException.class,
+                () -> service.issueForDesign(USER_ID + 1, SHOP_ID, files));
+
+        assertEquals(GlobalErrorCode.FORBIDDEN, exception.getErrorCode());
+        verifyNoInteractions(presigner);
+    }
+
+    // 승인 대기 중인 샵에는 디자인 이미지 업로드 URL도 발급하지 않는지 확인합니다.
+    @Test
+    void rejectsDesignUploadsForUnapprovedShops() {
+        when(shop.get("approvalStatus", ShopApprovalStatus.class)).thenReturn(ShopApprovalStatus.PENDING);
+        List<FileMetadata> files = List.of(new FileMetadata("image/jpeg", 1024L));
+
+        CustomException exception = assertThrows(CustomException.class,
+                () -> service.issueForDesign(USER_ID, SHOP_ID, files));
+
+        assertEquals(GlobalErrorCode.CONFLICT, exception.getErrorCode());
+        verifyNoInteractions(presigner);
+    }
+
     // 승인 대기 중인 샵에는 업로드 URL을 발급하지 않는지 확인합니다.
     @Test
     void rejectsUnapprovedShops() {
@@ -100,8 +125,8 @@ class ImageUploadUrlServiceTest {
     @ParameterizedTest
     @CsvSource({
             "SHOP, image/png, shops/17, png, 1024",
-            "DESIGN, image/jpeg, designs, jpg, 3024",
-            "DESIGN, image/webp, designs, webp, 1024",
+            "DESIGN, image/jpeg, designs/17, jpg, 3024",
+            "DESIGN, image/webp, designs/17, webp, 1024",
             "SHOP, image/heic, shops/17, heic, 1234",
             "DESIGNER, image/heif, designers, heif, 5242880",
             "EVENT, image/png, events, png, 1024",
@@ -111,9 +136,11 @@ class ImageUploadUrlServiceTest {
             ImagePurpose purpose, String contentType, String prefix, String extension, long sizeBytes
     ) {
         List<FileMetadata> files = List.of(new FileMetadata(contentType, sizeBytes));
-        UploadItem response = (purpose == ImagePurpose.SHOP
-                ? service.issueForShop(USER_ID, SHOP_ID, files)
-                : service.issue(purpose, files)).items().getFirst();
+        UploadItem response = (switch (purpose) {
+            case SHOP -> service.issueForShop(USER_ID, SHOP_ID, files);
+            case DESIGN -> service.issueForDesign(USER_ID, SHOP_ID, files);
+            default -> service.issue(purpose, files);
+        }).items().getFirst();
         URI uploadUrl = URI.create(response.uploadUrl());
 
         assertThat(response.imageKey(), matchesPattern(prefix + "/[0-9a-f-]{36}\\." + extension));
@@ -145,9 +172,9 @@ class ImageUploadUrlServiceTest {
         assertThat(item.imageKey(), matchesPattern("reviews/7/[0-9a-f-]{36}\\.webp"));
     }
 
-    // 회원 경로 없이 견적·리뷰·샵 이미지 키가 발급되지 않도록 일반 발급을 거절하는지 확인합니다.
+    // 회원·샵 경로 없이 견적·리뷰·샵·디자인 이미지 키가 발급되지 않도록 일반 발급을 거절하는지 확인합니다.
     @ParameterizedTest
-    @ValueSource(strings = {"SHOP", "ESTIMATE", "REVIEW"})
+    @ValueSource(strings = {"SHOP", "DESIGN", "ESTIMATE", "REVIEW"})
     void rejectsScopedPurposesOnTheGenericIssue(ImagePurpose purpose) {
         List<FileMetadata> files = List.of(new FileMetadata("image/jpeg", 1024L));
 
