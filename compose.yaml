@@ -27,6 +27,8 @@ services:
       DB_URL: jdbc:postgresql://postgres:5432/nailroad
       DB_USERNAME: nailroad
       DB_PASSWORD: local-only
+      # 로컬에서 띄운 AI 분류 서버. 컨테이너 안에서는 호스트를 host.docker.internal로 찾는다.
+      AI_SERVER_URL: ${AI_SERVER_URL:-}
       JUSO_SEARCH_API_KEY: ${JUSO_SEARCH_API_KEY:-}
       JUSO_COORDINATE_API_KEY: ${JUSO_COORDINATE_API_KEY:-}
       DISCORD_OPS_WEBHOOK_URL: ${DISCORD_OPS_WEBHOOK_URL:-}

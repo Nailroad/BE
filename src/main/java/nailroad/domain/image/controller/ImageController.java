@@ -34,7 +34,7 @@ public class ImageController {
     @Operation(summary = "이미지 업로드 URL 발급",
             description = """
                     요청한 파일 순서대로 업로드 URL을 발급합니다. 각 URL에 해당 파일을 PUT으로 전송합니다.
-                    SHOP은 승인된 샵의 소유자가 shopId를 전달해야 합니다.
+                    SHOP과 DESIGN은 승인된 샵의 소유자가 shopId를 전달해야 합니다. DESIGN은 designs/{shopId} 경로로 발급합니다.
                     ESTIMATE는 매칭(직접 업로드) 견적 요청 이미지이며, 로그인한 회원의 경로(estimates/{userId})로 발급합니다.
                     REVIEW는 리뷰 사진이며, 로그인한 회원의 경로(reviews/{userId})로 발급합니다.
                     EVENT(홈 배너)와 MAGAZINE(매거진)은 관리자 토큰으로만, 나머지는 회원 토큰으로만 발급합니다.
@@ -58,6 +58,7 @@ public class ImageController {
         Long userId = principal instanceof User user ? user.getId() : null;
         ImageUploadUrlResponse response = switch (purpose) {
             case SHOP -> imageUploadUrlService.issueForShop(userId, request.shopId(), request.files());
+            case DESIGN -> imageUploadUrlService.issueForDesign(userId, request.shopId(), request.files());
             case ESTIMATE -> imageUploadUrlService.issueForEstimate(userId, request.files());
             case REVIEW -> imageUploadUrlService.issueForReview(userId, request.files());
             default -> imageUploadUrlService.issue(purpose, request.files());
