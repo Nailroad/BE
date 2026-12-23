@@ -15,10 +15,4 @@ public record DesignRegistrationResponse(
 	@Schema(description = "AI가 고른 메인 컬러 1개") List<FilterItem> colors,
 	@Schema(description = "AI가 고른 해시태그") List<FilterItem> hashtags
 ) {
-
-	public record FilterItem(
-		@Schema(example = "ONE_TONE") String code,
-		@Schema(example = "원톤") String label
-	) {
-	}
 }

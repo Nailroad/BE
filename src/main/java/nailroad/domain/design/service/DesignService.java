@@ -4,34 +4,74 @@ import lombok.RequiredArgsConstructor;
 import nailroad.domain.design.code.DesignErrorCode;
 import nailroad.domain.design.dto.DesignDetailResponse;
 import nailroad.domain.design.dto.DesignSearchResponse;
+import nailroad.domain.design.dto.response.DesignFilterListResponse;
+import nailroad.domain.design.dto.response.DesignFilterListResponse.HashtagGroupItem;
+import nailroad.domain.design.dto.response.FilterItem;
 import nailroad.domain.design.entity.Design;
-import nailroad.domain.design.entity.Tag;
-import nailroad.domain.design.enums.DesignCategoryCode;
-import nailroad.domain.design.enums.DesignColorCode;
-import nailroad.domain.design.enums.DesignShapeCode;
-import nailroad.domain.design.enums.TagName;
+import nailroad.domain.design.entity.DesignFilter;
+import nailroad.domain.design.entity.FilterOption;
+import nailroad.domain.design.enums.FilterType;
+import nailroad.domain.design.enums.HashtagGroup;
+import nailroad.domain.design.repository.DesignFilterRepository;
 import nailroad.domain.design.repository.DesignRepository;
 import nailroad.domain.design.repository.DesignSearchRepository;
-import nailroad.domain.design.repository.TagRepository;
+import nailroad.domain.design.repository.FilterOptionRepository;
 import nailroad.domain.image.service.CloudFrontImageUrlService;
 import nailroad.global.exception.CustomException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.Comparator;
+import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.stream.Collectors;
 
 @Service
 @RequiredArgsConstructor
 public class DesignService {
+    private static final Comparator<FilterOption> DISPLAY_ORDER =
+            Comparator.comparing(FilterOption::getFilterType).thenComparingInt(FilterOption::getSortOrder);
+
     private final DesignRepository designRepository;
     private final DesignSearchRepository designSearchRepository;
-    private final TagRepository tagRepository;
+    private final DesignFilterRepository designFilterRepository;
+    private final FilterOptionRepository filterOptionRepository;
     private final CloudFrontImageUrlService imageUrlService;
+
+    /** 검색 필터 화면에 보여줄 항목. 노출이 꺼진 항목(지난 시즌 해시태그 등)은 빠진다. */
+    @Transactional(readOnly = true)
+    public DesignFilterListResponse getFilters() {
+        Map<FilterType, List<FilterOption>> byType = new EnumMap<>(FilterType.class);
+        filterOptionRepository.findByExposedTrueOrderByFilterTypeAscSortOrderAsc().stream()
+                .sorted(DISPLAY_ORDER)
+                .forEach(option -> byType.computeIfAbsent(option.getFilterType(), type -> new ArrayList<>())
+                        .add(option));
+
+        Map<HashtagGroup, List<FilterItem>> byGroup = new EnumMap<>(HashtagGroup.class);
+        for (FilterOption hashtag : byType.getOrDefault(FilterType.HASHTAG, List.of())) {
+            if (hashtag.getHashtagGroup() != null) {
+                byGroup.computeIfAbsent(hashtag.getHashtagGroup(), group -> new ArrayList<>()).add(item(hashtag));
+            }
+        }
+        List<HashtagGroupItem> hashtagGroups = byGroup.entrySet().stream()
+                .map(entry -> new HashtagGroupItem(entry.getKey().name(), entry.getKey().getLabel(), entry.getValue()))
+                .toList();
+
+        return new DesignFilterListResponse(
+                items(byType.get(FilterType.STYLE)),
+                items(byType.get(FilterType.SHAPE)),
+                items(byType.get(FilterType.COLOR)),
+                hashtagGroups
+        );
+    }
 
     @Transactional(readOnly = true)
     public DesignDetailResponse getDetail(Long designId) {
@@ -41,11 +81,8 @@ public class DesignService {
 
         Design design = designRepository.findById(designId)
                 .orElseThrow(() -> new CustomException(DesignErrorCode.DESIGN_NOT_FOUND));
-        List<TagName> tagNames = tagRepository.findByDesign_IdIn(List.of(designId)).stream()
-                .map(Tag::getTagName)
-                .distinct()
-                .sorted()
-                .toList();
+        Map<FilterType, List<FilterItem>> filters = filtersByDesign(List.of(designId))
+                .getOrDefault(designId, Map.of());
         return new DesignDetailResponse(
                 design.getId(),
                 design.getShop().getId(),
@@ -55,64 +92,120 @@ public class DesignService {
                 imageUrlService.readUrl(design.getDesignImageUrl()),
                 design.getImageWidth(),
                 design.getImageHeight(),
-                design.getCategoryCodes(),
-                design.getShapeCodes(),
-                design.getColorCodes(),
-                tagNames,
+                filters.getOrDefault(FilterType.STYLE, List.of()),
+                filters.getOrDefault(FilterType.SHAPE, List.of()),
+                filters.getOrDefault(FilterType.COLOR, List.of()),
+                filters.getOrDefault(FilterType.HASHTAG, List.of()),
                 false
         );
     }
 
     @Transactional(readOnly = true)
-    public DesignSearchResponse search(String keyword, List<String> categoryCode,
-                                       List<String> shapeCode, List<String> colorCode, List<String> tagName,
+    public DesignSearchResponse search(String keyword, List<String> style, List<String> shape,
+                                       List<String> color, List<String> hashtag,
                                        String cursor, String size) {
         int pageSize = parseSize(size);
         long searchCursor = parseCursor(cursor);
-        Set<DesignCategoryCode> categories = parseFilter(categoryCode, DesignCategoryCode.class);
-        Set<DesignShapeCode> shapes = parseFilter(shapeCode, DesignShapeCode.class);
-        Set<DesignColorCode> colors = parseFilter(colorCode, DesignColorCode.class);
-        Set<TagName> tags = parseFilter(tagName, TagName.class);
+        List<Set<Long>> optionIdGroups = parseFilters(Map.of(
+                FilterType.STYLE, codes(style),
+                FilterType.SHAPE, codes(shape),
+                FilterType.COLOR, codes(color),
+                FilterType.HASHTAG, codes(hashtag)));
         String search = keyword == null ? "" : keyword.trim().toUpperCase(Locale.ROOT);
 
         List<Long> matchingIds = designSearchRepository.findMatchingIds(
-                searchCursor, pageSize + 1, search, categories, shapes, colors, tags);
+                searchCursor, pageSize + 1, search, optionIdGroups);
         boolean hasNext = matchingIds.size() > pageSize;
         List<Long> pageIds = matchingIds.subList(0, Math.min(pageSize, matchingIds.size()));
         Map<Long, Design> designsById = new HashMap<>();
+        Map<Long, Map<FilterType, List<FilterItem>>> filters = Map.of();
         if (!pageIds.isEmpty()) {
             designRepository.findByIdIn(pageIds).forEach(design -> designsById.put(design.getId(), design));
+            filters = filtersByDesign(pageIds);
         }
-        List<Design> page = pageIds.stream().map(designsById::get).toList();
-        List<DesignSearchResponse.Item> items = page.stream()
-                .map(design -> new DesignSearchResponse.Item(
-                        design.getId(), design.getShop().getId(), design.getName(),
-                        imageUrlService.readUrl(design.getDesignImageUrl()),
-                        design.getImageWidth(), design.getImageHeight(),
-                        design.getCategoryCodes(), design.getShapeCodes(), design.getColorCodes(),
-                        false))
-                .toList();
+        List<DesignSearchResponse.Item> items = new ArrayList<>();
+        for (Long id : pageIds) {
+            Design design = designsById.get(id);
+            Map<FilterType, List<FilterItem>> designFilters = filters.getOrDefault(id, Map.of());
+            items.add(new DesignSearchResponse.Item(
+                    design.getId(), design.getShop().getId(), design.getName(),
+                    imageUrlService.readUrl(design.getDesignImageUrl()),
+                    design.getImageWidth(), design.getImageHeight(),
+                    designFilters.getOrDefault(FilterType.STYLE, List.of()),
+                    designFilters.getOrDefault(FilterType.SHAPE, List.of()),
+                    designFilters.getOrDefault(FilterType.COLOR, List.of()),
+                    false));
+        }
         Long nextCursor = hasNext ? pageIds.getLast() : null;
-        long totalCount = designSearchRepository.countMatching(search, categories, shapes, colors, tags);
+        long totalCount = designSearchRepository.countMatching(search, optionIdGroups);
         return new DesignSearchResponse(items, pageSize, hasNext, nextCursor, totalCount);
     }
 
-    private <E extends Enum<E>> Set<E> parseFilter(List<String> values, Class<E> type) {
+    /** 디자인별로 붙은 항목을 종류별·정렬 순서대로 모은다. 노출이 꺼진 항목은 보여주지 않는다. */
+    private Map<Long, Map<FilterType, List<FilterItem>>> filtersByDesign(Collection<Long> designIds) {
+        Map<Long, Map<FilterType, List<FilterItem>>> result = new HashMap<>();
+        designFilterRepository.findByDesign_IdIn(designIds).stream()
+                .filter(designFilter -> designFilter.getFilterOption().isExposed())
+                .sorted(Comparator.comparing(DesignFilter::getFilterOption, DISPLAY_ORDER))
+                .forEach(designFilter -> {
+                    FilterOption option = designFilter.getFilterOption();
+                    result.computeIfAbsent(designFilter.getDesign().getId(), id -> new EnumMap<>(FilterType.class))
+                            .computeIfAbsent(option.getFilterType(), type -> new ArrayList<>())
+                            .add(item(option));
+                });
+        return result;
+    }
+
+    /** 요청한 코드를 노출 중인 항목 ID로 바꾼다. 없거나 노출이 꺼진 코드는 잘못된 필터로 본다. */
+    private List<Set<Long>> parseFilters(Map<FilterType, Set<String>> codesByType) {
+        if (codesByType.values().stream().allMatch(Set::isEmpty)) {
+            return List.of();
+        }
+        Map<FilterType, Map<String, Long>> exposed = new EnumMap<>(FilterType.class);
+        for (FilterOption option : filterOptionRepository.findByExposedTrueOrderByFilterTypeAscSortOrderAsc()) {
+            exposed.computeIfAbsent(option.getFilterType(), type -> new HashMap<>())
+                    .put(option.getCode(), option.getId());
+        }
+
+        List<Set<Long>> groups = new ArrayList<>();
+        for (FilterType type : FilterType.values()) {
+            Set<String> codes = codesByType.get(type);
+            if (codes.isEmpty()) {
+                continue;
+            }
+            Map<String, Long> idsByCode = exposed.getOrDefault(type, Map.of());
+            Set<Long> ids = new HashSet<>();
+            for (String code : codes) {
+                Long id = idsByCode.get(code);
+                if (id == null) {
+                    throw new CustomException(DesignErrorCode.INVALID_FILTER);
+                }
+                ids.add(id);
+            }
+            groups.add(ids);
+        }
+        return groups;
+    }
+
+    private static Set<String> codes(List<String> values) {
         if (values == null) {
             return Set.of();
         }
-        Set<E> result = new HashSet<>();
-        for (String value : values) {
-            if (value == null || value.isBlank()) {
-                continue;
-            }
-            try {
-                result.add(Enum.valueOf(type, value.trim()));
-            } catch (IllegalArgumentException exception) {
-                throw new CustomException(DesignErrorCode.INVALID_FILTER);
-            }
+        return values.stream()
+                .filter(value -> value != null && !value.isBlank())
+                .map(String::trim)
+                .collect(Collectors.toCollection(LinkedHashSet::new));
+    }
+
+    private static List<FilterItem> items(List<FilterOption> options) {
+        if (options == null) {
+            return List.of();
         }
-        return result;
+        return options.stream().map(DesignService::item).toList();
+    }
+
+    private static FilterItem item(FilterOption option) {
+        return new FilterItem(option.getCode(), option.getLabel());
     }
 
     private long parseCursor(String cursor) {

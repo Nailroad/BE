@@ -1,11 +1,13 @@
 package nailroad.domain.design.controller;
 
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
 import nailroad.domain.design.code.DesignErrorCode;
 import nailroad.domain.design.dto.DesignDetailResponse;
 import nailroad.domain.design.dto.DesignSearchResponse;
+import nailroad.domain.design.dto.response.DesignFilterListResponse;
 import nailroad.domain.design.service.DesignService;
 import nailroad.global.exception.CustomException;
 import nailroad.global.response.ApiResponse;
@@ -19,24 +21,39 @@ import java.util.List;
 public class DesignController {
     private final DesignService designService;
 
-    //디자인 검색
     @GetMapping
-    @Operation(summary = "디자인 목록 조회", description = "디자인 이름 또는 TagName enum 이름으로 검색하고 필터를 적용합니다.")
+    @Operation(summary = "디자인 목록 조회", description = """
+            디자인 이름 또는 붙어 있는 필터 항목 이름(예: 니트네일)으로 검색하고 필터를 적용합니다.
+            style, shape, color, hashtag에는 필터 목록 API의 code를 보냅니다.
+            같은 종류 안에서는 하나라도 맞으면, 종류끼리는 모두 맞아야 조회됩니다.
+            없거나 노출이 꺼진 code를 보내면 400을 응답합니다.""")
     public ApiResponse<DesignSearchResponse> searchDesigns(
             @RequestParam(required = false) String keyword,
-            @RequestParam(required = false) List<String> categoryCode,
-            @RequestParam(required = false) List<String> shapeCode,
-            @RequestParam(required = false) List<String> colorCode,
-            @RequestParam(required = false) List<String> tagName,
+            @Parameter(description = "스타일 code", example = "ONE_TONE")
+            @RequestParam(required = false) List<String> style,
+            @Parameter(description = "쉐입 code", example = "ROUND")
+            @RequestParam(required = false) List<String> shape,
+            @Parameter(description = "메인 컬러 code", example = "PINK")
+            @RequestParam(required = false) List<String> color,
+            @Parameter(description = "해시태그 code", example = "KNIT_NAIL")
+            @RequestParam(required = false) List<String> hashtag,
             @RequestParam(required = false) String cursor,
             @RequestParam(defaultValue = "20") String size
     ) {
         return ApiResponse.onSuccess("디자인 목록을 조회했습니다.",
-                designService.search(keyword, categoryCode, shapeCode, colorCode, tagName, cursor, size));
+                designService.search(keyword, style, shape, color, hashtag, cursor, size));
+    }
+
+    @GetMapping("/filters")
+    @Operation(summary = "디자인 필터 목록 조회", description = """
+            검색 필터 화면에 보여줄 스타일·쉐입·메인 컬러·해시태그를 정렬 순서대로 조회합니다.
+            노출 중인 항목만 내려주며, 해시태그는 구분별로 묶습니다.""")
+    public ApiResponse<DesignFilterListResponse> getFilters() {
+        return ApiResponse.onSuccess("디자인 필터 목록을 조회했습니다.", designService.getFilters());
     }
 
     @GetMapping("/{designId}")
-    @Operation(summary = "디자인 상세 조회", description = "디자인의 태그를 함께 조회합니다.")
+    @Operation(summary = "디자인 상세 조회", description = "디자인의 스타일·쉐입·메인 컬러·해시태그를 함께 조회합니다.")
     public ApiResponse<DesignDetailResponse> getDesign(
             @PathVariable String designId
     ) {

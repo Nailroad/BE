@@ -2,15 +2,16 @@ package nailroad.domain.design.service;
 
 import nailroad.domain.design.code.DesignErrorCode;
 import nailroad.domain.design.dto.DesignDetailResponse;
+import nailroad.domain.design.dto.response.FilterItem;
 import nailroad.domain.design.entity.Design;
-import nailroad.domain.design.entity.Tag;
-import nailroad.domain.design.enums.DesignCategoryCode;
-import nailroad.domain.design.enums.DesignColorCode;
-import nailroad.domain.design.enums.DesignShapeCode;
-import nailroad.domain.design.enums.TagName;
+import nailroad.domain.design.entity.DesignFilter;
+import nailroad.domain.design.entity.FilterOption;
+import nailroad.domain.design.enums.FilterType;
+import nailroad.domain.design.enums.HashtagGroup;
+import nailroad.domain.design.repository.DesignFilterRepository;
 import nailroad.domain.design.repository.DesignRepository;
 import nailroad.domain.design.repository.DesignSearchRepository;
-import nailroad.domain.design.repository.TagRepository;
+import nailroad.domain.design.repository.FilterOptionRepository;
 import nailroad.domain.image.service.CloudFrontImageUrlService;
 import nailroad.domain.shop.entity.Shop;
 import nailroad.global.exception.CustomException;
@@ -24,18 +25,29 @@ import static org.mockito.Mockito.*;
 
 class DesignDetailServiceTest {
     private final DesignRepository designs = mock(DesignRepository.class);
-    private final TagRepository tags = mock(TagRepository.class);
+    private final DesignFilterRepository designFilters = mock(DesignFilterRepository.class);
     private final CloudFrontImageUrlService images = mock(CloudFrontImageUrlService.class);
-    private final DesignService service = new DesignService(designs, mock(DesignSearchRepository.class), tags, images);
+    private final DesignService service = new DesignService(designs, mock(DesignSearchRepository.class),
+            designFilters, mock(FilterOptionRepository.class), images);
 
     @Test
-    void returnsDesignTags() {
+    void returnsExposedFiltersByTypeInDisplayOrder() {
         Design design = design();
-        Tag wedding = tag(TagName.WEDDING_NAIL);
-        Tag soft = tag(TagName.SOFT_NAIL);
-        Tag duplicate = tag(TagName.WEDDING_NAIL);
+        FilterOption syrup = DesignServiceTest.option(1L, FilterType.STYLE, "SYRUP", "시럽", null, true, 3);
+        FilterOption squoval = DesignServiceTest.option(2L, FilterType.SHAPE, "SQUOVAL", "스퀘어오벌", null, true, 1);
+        FilterOption pink = DesignServiceTest.option(3L, FilterType.COLOR, "PINK", "핑크", null, true, 1);
+        FilterOption wedding = DesignServiceTest.option(4L, FilterType.HASHTAG, "WEDDING_NAIL", "#웨딩네일",
+                HashtagGroup.OCCASION, true, 30);
+        FilterOption soft = DesignServiceTest.option(5L, FilterType.HASHTAG, "SOFT_NAIL", "#여리여리네일",
+                HashtagGroup.MOOD, true, 1);
+        FilterOption cherry = DesignServiceTest.option(6L, FilterType.HASHTAG, "CHERRY_BLOSSOM_NAIL", "#벚꽃네일",
+                HashtagGroup.SEASON, false, 43);
         when(designs.findById(87L)).thenReturn(Optional.of(design));
-        when(tags.findByDesign_IdIn(List.of(87L))).thenReturn(List.of(wedding, soft, duplicate));
+        List<DesignFilter> attachedFilters = List.of(
+                DesignServiceTest.attached(design, wedding), DesignServiceTest.attached(design, cherry),
+                DesignServiceTest.attached(design, pink), DesignServiceTest.attached(design, soft),
+                DesignServiceTest.attached(design, squoval), DesignServiceTest.attached(design, syrup));
+        when(designFilters.findByDesign_IdIn(List.of(87L))).thenReturn(attachedFilters);
         when(images.readUrl("designs/87.jpg")).thenReturn("https://images.example.com/designs/87.jpg");
 
         DesignDetailResponse response = service.getDetail(87L);
@@ -48,23 +60,24 @@ class DesignDetailServiceTest {
         assertEquals("https://images.example.com/designs/87.jpg", response.designImageUrl());
         assertEquals(900, response.imageWidth());
         assertEquals(1200, response.imageHeight());
-        verify(images).readUrl("designs/87.jpg");
-        assertEquals(List.of(DesignCategoryCode.FRENCH), response.categoryCodes());
-        assertEquals(List.of(DesignShapeCode.OVAL), response.shapeCodes());
-        assertEquals(List.of(DesignColorCode.PINK), response.colorCodes());
-        assertEquals(List.of(TagName.SOFT_NAIL, TagName.WEDDING_NAIL), response.tagNames());
+        assertEquals(List.of(new FilterItem("SYRUP", "시럽")), response.styles());
+        assertEquals(List.of(new FilterItem("SQUOVAL", "스퀘어오벌")), response.shapes());
+        assertEquals(List.of(new FilterItem("PINK", "핑크")), response.colors());
+        assertEquals(List.of(new FilterItem("SOFT_NAIL", "#여리여리네일"), new FilterItem("WEDDING_NAIL", "#웨딩네일")),
+                response.hashtags());
         assertFalse(response.isLiked());
     }
 
     @Test
-    void returnsEmptyTagsAndFalseLiked() {
+    void returnsEmptyFiltersAndFalseLiked() {
         Design design = design();
         when(designs.findById(87L)).thenReturn(Optional.of(design));
-        when(tags.findByDesign_IdIn(List.of(87L))).thenReturn(List.of());
+        when(designFilters.findByDesign_IdIn(List.of(87L))).thenReturn(List.of());
 
         DesignDetailResponse response = service.getDetail(87L);
 
-        assertEquals(List.of(), response.tagNames());
+        assertEquals(List.of(), response.styles());
+        assertEquals(List.of(), response.hashtags());
         assertFalse(response.isLiked());
     }
 
@@ -74,7 +87,7 @@ class DesignDetailServiceTest {
                 () -> service.getDetail(0L));
 
         assertEquals(DesignErrorCode.INVALID_DESIGN_ID, badRequest.getErrorCode());
-        verifyNoInteractions(designs, tags, images);
+        verifyNoInteractions(designs, designFilters, images);
     }
 
     @Test
@@ -85,7 +98,7 @@ class DesignDetailServiceTest {
                 () -> service.getDetail(87L));
 
         assertEquals(DesignErrorCode.DESIGN_NOT_FOUND, exception.getErrorCode());
-        verifyNoInteractions(tags, images);
+        verifyNoInteractions(designFilters, images);
     }
 
     private Design design() {
@@ -100,15 +113,7 @@ class DesignDetailServiceTest {
         when(design.getDesignImageUrl()).thenReturn("designs/87.jpg");
         when(design.getImageWidth()).thenReturn(900);
         when(design.getImageHeight()).thenReturn(1200);
-        when(design.getCategoryCodes()).thenReturn(List.of(DesignCategoryCode.FRENCH));
-        when(design.getShapeCodes()).thenReturn(List.of(DesignShapeCode.OVAL));
-        when(design.getColorCodes()).thenReturn(List.of(DesignColorCode.PINK));
         return design;
     }
 
-    private Tag tag(TagName name) {
-        Tag tag = mock(Tag.class);
-        when(tag.getTagName()).thenReturn(name);
-        return tag;
-    }
 }
