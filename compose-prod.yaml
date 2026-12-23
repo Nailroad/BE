@@ -20,8 +20,8 @@ services:
       JUSO_SEARCH_API_KEY: ${JUSO_SEARCH_API_KEY:-}
       JUSO_COORDINATE_API_KEY: ${JUSO_COORDINATE_API_KEY:-}
       DISCORD_OPS_WEBHOOK_URL: ${DISCORD_OPS_WEBHOOK_URL:-}
-      # 디자인 분류 서버 주소. 비어 있으면 디자인 등록만 503으로 실패한다.
-      AI_SERVER_URL: ${AI_SERVER_URL:-}
+      # 디자인 분류 서버 주소. ai 컨테이너가 없거나 응답하지 않으면 디자인 등록만 503으로 실패한다.
+      AI_SERVER_URL: ${AI_SERVER_URL:-http://ai:8000}
       CLOUDFRONT_BASE_URL: ${CLOUDFRONT_BASE_URL:?Set CLOUDFRONT_BASE_URL in .env}
       KAKAO_REST_API_KEY: ${KAKAO_REST_API_KEY:?Set KAKAO_REST_API_KEY in .env}
       KAKAO_CLIENT_SECRET: ${KAKAO_CLIENT_SECRET:?Set KAKAO_CLIENT_SECRET in .env}
@@ -49,6 +49,26 @@ services:
       timeout: 4s
       retries: 12
       start_period: 20s
+    logging: *logging
+
+  # 디자인 분류 서버(Nailroad/AI). 외부 포트 없이 app만 http://ai:8000으로 호출한다.
+  # ai 프로필이라 BE 배포(docker compose up)는 이 컨테이너를 건드리지 않고, AI 레포 CD가 교체한다.
+  # 값이 비어 있어도 BE 배포가 막히지 않도록 :- 를 쓰고, 빈 값은 AI 서버가 시작할 때 거부한다.
+  ai:
+    image: ${AI_IMAGE:-}
+    profiles: [ai]
+    restart: unless-stopped
+    mem_limit: ${AI_MEM_LIMIT:-400m}
+    environment:
+      # BE의 DB_URL은 jdbc 형식이라 AI용 주소(postgresql://...)를 따로 둔다.
+      DB_URL: ${AI_DB_URL:-}
+      DB_USERNAME: ${AI_DB_USERNAME:-}
+      DB_PASSWORD: ${AI_DB_PASSWORD:-}
+      AWS_REGION: ${AWS_REGION:-}
+      S3_BUCKET: ${S3_BUCKET:-}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      VISION_MODEL: ${VISION_MODEL:-gpt-6-luna}
+      VISION_REASONING_EFFORT: ${VISION_REASONING_EFFORT:-medium}
     logging: *logging
 
   nginx:
