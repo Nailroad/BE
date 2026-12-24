@@ -5,7 +5,7 @@ import java.util.Optional;
 import nailroad.domain.design.code.DesignErrorCode;
 import nailroad.domain.design.dto.request.DesignRegistrationRequest;
 import nailroad.domain.design.dto.response.DesignRegistrationResponse;
-import nailroad.domain.design.dto.response.DesignRegistrationResponse.FilterItem;
+import nailroad.domain.design.dto.response.FilterItem;
 import nailroad.domain.design.entity.Design;
 import nailroad.domain.design.entity.DesignFilter;
 import nailroad.domain.design.entity.FilterOption;
@@ -102,7 +102,6 @@ class DesignRegistrationServiceTest {
 		assertEquals(IMAGE_KEY, design.getValue().getDesignImageUrl());
 		assertEquals(1080, design.getValue().getImageWidth());
 		assertEquals(1350, design.getValue().getImageHeight());
-		assertTrue(design.getValue().getCategoryCodes().isEmpty());
 
 		ArgumentCaptor<List<DesignFilter>> filters = ArgumentCaptor.forClass(List.class);
 		verify(designFilters).saveAll(filters.capture());

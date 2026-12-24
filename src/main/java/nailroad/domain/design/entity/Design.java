@@ -2,14 +2,10 @@ package nailroad.domain.design.entity;
 
 import jakarta.persistence.*;
 
-import java.util.List;
 import lombok.AccessLevel;
 import lombok.Builder;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
-import nailroad.domain.design.enums.DesignCategoryCode;
-import nailroad.domain.design.enums.DesignColorCode;
-import nailroad.domain.design.enums.DesignShapeCode;
 import nailroad.domain.shop.entity.Shop;
 
 @Getter
@@ -30,18 +26,6 @@ public class Design {
 	@Column(name = "name")
 	private String name;
 
-	@Enumerated(EnumType.STRING)
-	@Column(name = "category_code")
-	private List<DesignCategoryCode> categoryCodes;
-
-	@Enumerated(EnumType.STRING)
-	@Column(name = "shape_code")
-	private List<DesignShapeCode> shapeCodes;
-
-	@Enumerated(EnumType.STRING)
-	@Column(name = "color_code")
-	private List<DesignColorCode> colorCodes;
-
 	@Column(name = "design_image_url")
 	private String designImageUrl;
 
@@ -55,18 +39,12 @@ public class Design {
 	public Design(
 		Shop shop,
 		String name,
-		List<DesignCategoryCode> categoryCodes,
-		List<DesignShapeCode> shapeCodes,
-		List<DesignColorCode> colorCodes,
 		String designImageUrl,
 		Integer imageWidth,
 		Integer imageHeight
 	) {
 		this.shop = shop;
 		this.name = name;
-		this.categoryCodes = categoryCodes;
-		this.shapeCodes = shapeCodes;
-		this.colorCodes = colorCodes;
 		this.designImageUrl = designImageUrl;
 		this.imageWidth = imageWidth;
 		this.imageHeight = imageHeight;

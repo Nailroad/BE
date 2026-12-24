@@ -11,7 +11,7 @@ import lombok.extern.slf4j.Slf4j;
 import nailroad.domain.design.code.DesignErrorCode;
 import nailroad.domain.design.dto.request.DesignRegistrationRequest;
 import nailroad.domain.design.dto.response.DesignRegistrationResponse;
-import nailroad.domain.design.dto.response.DesignRegistrationResponse.FilterItem;
+import nailroad.domain.design.dto.response.FilterItem;
 import nailroad.domain.design.entity.Design;
 import nailroad.domain.design.entity.DesignFilter;
 import nailroad.domain.design.entity.FilterOption;
@@ -72,10 +72,6 @@ public class DesignRegistrationService {
 		Design design = designRepository.save(Design.builder()
 			.shop(shop)
 			.name(request.name())
-			// 기존 분류 컬럼은 검색·상세 API를 design_filter로 바꿀 때 지운다. 새 디자인은 비워 둔다.
-			.categoryCodes(List.of())
-			.shapeCodes(List.of())
-			.colorCodes(List.of())
 			.designImageUrl(request.imageKey())
 			.imageWidth(request.imageWidth())
 			.imageHeight(request.imageHeight())

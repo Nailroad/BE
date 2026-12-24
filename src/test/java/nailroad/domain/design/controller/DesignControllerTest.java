@@ -2,6 +2,7 @@ package nailroad.domain.design.controller;
 
 import nailroad.domain.design.code.DesignErrorCode;
 import nailroad.domain.design.dto.DesignDetailResponse;
+import nailroad.domain.design.dto.response.DesignFilterListResponse;
 import nailroad.domain.design.service.DesignService;
 import nailroad.global.exception.CustomException;
 import nailroad.global.response.ApiResponse;
@@ -37,5 +38,17 @@ class DesignControllerTest {
         assertEquals(DesignErrorCode.INVALID_DESIGN_ID, nonNumeric.getErrorCode());
         assertEquals(DesignErrorCode.INVALID_DESIGN_ID, overflowing.getErrorCode());
         verifyNoInteractions(service);
+    }
+
+    @Test
+    void returnsFilterList() {
+        DesignFilterListResponse filters = mock(DesignFilterListResponse.class);
+        when(service.getFilters()).thenReturn(filters);
+
+        ApiResponse<DesignFilterListResponse> response = controller.getFilters();
+
+        assertEquals("COMMON200", response.getCode());
+        assertEquals("디자인 필터 목록을 조회했습니다.", response.getMessage());
+        assertSame(filters, response.getResult());
     }
 }
