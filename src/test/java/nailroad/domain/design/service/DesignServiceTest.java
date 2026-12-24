@@ -10,6 +10,7 @@ import nailroad.domain.design.entity.FilterOption;
 import nailroad.domain.design.enums.FilterType;
 import nailroad.domain.design.enums.HashtagGroup;
 import nailroad.domain.design.repository.DesignFilterRepository;
+import nailroad.domain.design.repository.DesignLikeRepository;
 import nailroad.domain.design.repository.DesignRepository;
 import nailroad.domain.design.repository.DesignSearchRepository;
 import nailroad.domain.design.repository.FilterOptionRepository;
@@ -31,8 +32,9 @@ class DesignServiceTest {
     private final DesignSearchRepository searchRepository = mock(DesignSearchRepository.class);
     private final DesignFilterRepository designFilters = mock(DesignFilterRepository.class);
     private final FilterOptionRepository options = mock(FilterOptionRepository.class);
+    private final DesignLikeRepository likes = mock(DesignLikeRepository.class);
     private final CloudFrontImageUrlService images = mock(CloudFrontImageUrlService.class);
-    private final DesignService service = new DesignService(designs, searchRepository, designFilters, options, images);
+    private final DesignService service = new DesignService(designs, searchRepository, designFilters, likes, options, images);
 
     private final FilterOption oneTone = option(1L, FilterType.STYLE, "ONE_TONE", "원톤", null, true, 1);
     private final FilterOption french = option(2L, FilterType.STYLE, "FRENCH", "프렌치", null, true, 2);
@@ -54,7 +56,7 @@ class DesignServiceTest {
         when(designFilters.findByDesign_IdIn(List.of(20L))).thenReturn(attachedFilters);
         when(images.readUrl("designs/20.jpg")).thenReturn("https://images.example.com/designs/20.jpg");
 
-        DesignSearchResponse result = service.search(null, null, null, null, null, null, "20");
+        DesignSearchResponse result = service.search(null, null, null, null, null, null, null, "20");
 
         DesignSearchResponse.Item item = result.items().getFirst();
         assertEquals("https://images.example.com/designs/20.jpg", item.designImageUrl());
@@ -81,7 +83,7 @@ class DesignServiceTest {
         when(designs.findByIdIn(List.of(80L))).thenReturn(List.of(first));
         when(designFilters.findByDesign_IdIn(List.of(80L))).thenReturn(List.of());
 
-        DesignSearchResponse result = service.search(" 니트 ", List.of("ONE_TONE", " FRENCH", "ONE_TONE", ""),
+        DesignSearchResponse result = service.search(null, " 니트 ", List.of("ONE_TONE", " FRENCH", "ONE_TONE", ""),
                 null, List.of(), List.of("KNIT_NAIL"), "91", "1");
 
         assertEquals(List.of(80L), result.items().stream().map(DesignSearchResponse.Item::designId).toList());
@@ -96,11 +98,11 @@ class DesignServiceTest {
         when(options.findByExposedTrueOrderByFilterTypeAscSortOrderAsc()).thenReturn(List.of(oneTone, knit));
 
         CustomException unknown = assertThrows(CustomException.class,
-                () -> service.search(null, List.of("NOPE"), null, null, null, null, "20"));
+                () -> service.search(null, null, List.of("NOPE"), null, null, null, null, "20"));
         CustomException hidden = assertThrows(CustomException.class,
-                () -> service.search(null, null, null, null, List.of("CHERRY_BLOSSOM_NAIL"), null, "20"));
+                () -> service.search(null, null, null, null, null, List.of("CHERRY_BLOSSOM_NAIL"), null, "20"));
         CustomException wrongType = assertThrows(CustomException.class,
-                () -> service.search(null, null, null, null, List.of("ONE_TONE"), null, "20"));
+                () -> service.search(null, null, null, null, null, List.of("ONE_TONE"), null, "20"));
 
         assertEquals(DesignErrorCode.INVALID_FILTER, unknown.getErrorCode());
         assertEquals(DesignErrorCode.INVALID_FILTER, hidden.getErrorCode());
@@ -116,19 +118,47 @@ class DesignServiceTest {
         when(designs.findByIdIn(List.of(80L, 70L))).thenReturn(List.of(second, first));
         when(designFilters.findByDesign_IdIn(anyCollection())).thenReturn(List.of());
 
-        DesignSearchResponse result = service.search(null, null, null, null, null, null, "20");
+        DesignSearchResponse result = service.search(null, null, null, null, null, null, null, "20");
 
         assertEquals(List.of(80L, 70L), result.items().stream().map(DesignSearchResponse.Item::designId).toList());
+    }
+
+    @Test
+    void searchMarksDesignsLikedByLoggedInUser() {
+        Design first = design(80L, "첫째");
+        Design second = design(70L, "둘째");
+        when(searchRepository.findMatchingIds(Long.MAX_VALUE, 21, "", List.of())).thenReturn(List.of(80L, 70L));
+        when(designs.findByIdIn(List.of(80L, 70L))).thenReturn(List.of(first, second));
+        when(designFilters.findByDesign_IdIn(anyCollection())).thenReturn(List.of());
+        when(likes.findLikedDesignIds(7L, List.of(80L, 70L))).thenReturn(List.of(70L));
+
+        DesignSearchResponse result = service.search(7L, null, null, null, null, null, null, "20");
+
+        assertEquals(List.of(false, true),
+                result.items().stream().map(DesignSearchResponse.Item::isLiked).toList());
+    }
+
+    @Test
+    void anonymousSearchDoesNotLookUpLikes() {
+        Design design = design(80L, "첫째");
+        when(searchRepository.findMatchingIds(Long.MAX_VALUE, 21, "", List.of())).thenReturn(List.of(80L));
+        when(designs.findByIdIn(List.of(80L))).thenReturn(List.of(design));
+        when(designFilters.findByDesign_IdIn(anyCollection())).thenReturn(List.of());
+
+        DesignSearchResponse result = service.search(null, null, null, null, null, null, null, "20");
+
+        assertFalse(result.items().getFirst().isLiked());
+        verifyNoInteractions(likes);
     }
 
     @Test
     void emptySearchDoesNotLoadDesigns() {
         when(searchRepository.findMatchingIds(Long.MAX_VALUE, 21, "", List.of())).thenReturn(List.of());
 
-        DesignSearchResponse result = service.search(null, null, null, null, null, null, "20");
+        DesignSearchResponse result = service.search(null, null, null, null, null, null, null, "20");
 
         assertTrue(result.items().isEmpty());
-        verifyNoInteractions(designs, designFilters, images);
+        verifyNoInteractions(designs, designFilters, likes, images);
     }
 
     @Test

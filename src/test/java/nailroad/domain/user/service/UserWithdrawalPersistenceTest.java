@@ -108,7 +108,7 @@ class UserWithdrawalPersistenceTest {
 		persist(new FcmToken(customer, "fcm-" + customer.getId()));
 		persist(new Notification(customer, "제목", "본문", NotificationType.ESTIMATE_PROPOSED, 1L));
 		persist(ShopLike.builder().user(customer).shop(shop).build());
-		persist(DesignLike.builder().user(customer).design(design).liked(true).build());
+		persist(DesignLike.builder().user(customer).design(design).build());
 		persist(new PhoneVerification(customer, "01011112222", "hash", Instant.now(), Instant.now().plusSeconds(180)));
 
 		service.withdraw(customer.getId());

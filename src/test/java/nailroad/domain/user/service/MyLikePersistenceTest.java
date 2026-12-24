@@ -90,16 +90,15 @@ class MyLikePersistenceTest {
 	}
 
 	// 찜한 디자인을 최근에 찜한 순으로, 이미지 URL과 크기와 함께 보여주는지 확인한다.
-	// 승인되지 않은 샵의 디자인, 다른 사람의 찜, 찜을 해제한 기록은 빼고 개수도 세지 않는다.
+	// 승인되지 않은 샵의 디자인과 다른 사람의 찜은 빼고 개수도 세지 않는다.
 	@Test
 	void listsMyDesignLikesNewestFirst() {
 		Design older = design(approvedShop, "designs/1.jpg");
 		Design newer = design(approvedShop, "designs/2.jpg");
-		likeDesign(me, older, true);
-		likeDesign(me, design(pendingShop, "designs/3.jpg"), true);
-		likeDesign(me, design(approvedShop, "designs/4.jpg"), false);
-		likeDesign(user(), design(approvedShop, "designs/5.jpg"), true);
-		likeDesign(me, newer, true);
+		likeDesign(me, older);
+		likeDesign(me, design(pendingShop, "designs/3.jpg"));
+		likeDesign(user(), design(approvedShop, "designs/5.jpg"));
+		likeDesign(me, newer);
 
 		LikePage<DesignItem> page = service.getDesignLikes(me.getId(), null, null);
 
@@ -118,9 +117,9 @@ class MyLikePersistenceTest {
 		Design first = design(approvedShop, "designs/1.jpg");
 		Design second = design(approvedShop, "designs/2.jpg");
 		Design third = design(approvedShop, "designs/3.jpg");
-		likeDesign(me, first, true);
-		DesignLike secondLike = likeDesign(me, second, true);
-		likeDesign(me, third, true);
+		likeDesign(me, first);
+		DesignLike secondLike = likeDesign(me, second);
+		likeDesign(me, third);
 
 		LikePage<DesignItem> firstPage = service.getDesignLikes(me.getId(), null, 2);
 		LikePage<DesignItem> secondPage = service.getDesignLikes(me.getId(), firstPage.nextCursor(), 2);
@@ -179,8 +178,8 @@ class MyLikePersistenceTest {
 			assertThrows(CustomException.class, () -> service.getShopLikes(me.getId(), cursor, size)).getErrorCode());
 	}
 
-	private DesignLike likeDesign(User user, Design design, boolean liked) {
-		return persist(DesignLike.builder().user(user).design(design).liked(liked).build());
+	private DesignLike likeDesign(User user, Design design) {
+		return persist(DesignLike.builder().user(user).design(design).build());
 	}
 
 	private ShopLike likeShop(User user, Shop shop) {

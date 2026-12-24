@@ -11,7 +11,19 @@ import java.util.Collection;
 import java.util.List;
 
 public interface DesignLikeRepository extends JpaRepository<DesignLike, Long> {
-    List<DesignLike> findByUser_IdAndDesign_IdInAndLikedTrue(Long userId, Collection<Long> designIds);
+    boolean existsByUser_IdAndDesign_Id(Long userId, Long designId);
+
+    long countByDesign_Id(Long designId);
+
+    @Query("""
+        SELECT designLike.design.id FROM DesignLike designLike
+        WHERE designLike.user.id = :userId AND designLike.design.id IN :designIds
+        """)
+    List<Long> findLikedDesignIds(@Param("userId") Long userId, @Param("designIds") Collection<Long> designIds);
+
+    @Modifying
+    @Query("DELETE FROM DesignLike designLike WHERE designLike.user.id = :userId AND designLike.design.id = :designId")
+    void deleteByUserIdAndDesignId(@Param("userId") Long userId, @Param("designId") Long designId);
 
     @Modifying
     @Query("DELETE FROM DesignLike designLike WHERE designLike.user.id = :userId")
@@ -21,7 +33,7 @@ public interface DesignLikeRepository extends JpaRepository<DesignLike, Long> {
     @Query("""
         SELECT designLike FROM DesignLike designLike
         JOIN FETCH designLike.design design
-        WHERE designLike.user.id = :userId AND designLike.liked = true
+        WHERE designLike.user.id = :userId
           AND design.shop.approvalStatus = nailroad.domain.shop.enums.ShopApprovalStatus.APPROVED
           AND designLike.id < :maxExclusiveId
         ORDER BY designLike.id DESC
@@ -31,7 +43,7 @@ public interface DesignLikeRepository extends JpaRepository<DesignLike, Long> {
 
     @Query("""
         SELECT COUNT(designLike) FROM DesignLike designLike
-        WHERE designLike.user.id = :userId AND designLike.liked = true
+        WHERE designLike.user.id = :userId
           AND designLike.design.shop.approvalStatus = nailroad.domain.shop.enums.ShopApprovalStatus.APPROVED
         """)
     long countMyLikes(@Param("userId") Long userId);

@@ -9,8 +9,10 @@ import nailroad.domain.design.dto.DesignDetailResponse;
 import nailroad.domain.design.dto.DesignSearchResponse;
 import nailroad.domain.design.dto.response.DesignFilterListResponse;
 import nailroad.domain.design.service.DesignService;
+import nailroad.domain.user.entity.User;
 import nailroad.global.exception.CustomException;
 import nailroad.global.response.ApiResponse;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 import java.util.List;
 
@@ -26,8 +28,10 @@ public class DesignController {
             디자인 이름 또는 붙어 있는 필터 항목 이름(예: 니트네일)으로 검색하고 필터를 적용합니다.
             style, shape, color, hashtag에는 필터 목록 API의 code를 보냅니다.
             같은 종류 안에서는 하나라도 맞으면, 종류끼리는 모두 맞아야 조회됩니다.
-            없거나 노출이 꺼진 code를 보내면 400을 응답합니다.""")
+            없거나 노출이 꺼진 code를 보내면 400을 응답합니다.
+            로그인한 회원이면 isLiked에 좋아요 여부를, 아니면 false를 내려줍니다.""")
     public ApiResponse<DesignSearchResponse> searchDesigns(
+            @Parameter(hidden = true) @AuthenticationPrincipal User user,
             @RequestParam(required = false) String keyword,
             @Parameter(description = "스타일 code", example = "ONE_TONE")
             @RequestParam(required = false) List<String> style,
@@ -41,7 +45,7 @@ public class DesignController {
             @RequestParam(defaultValue = "20") String size
     ) {
         return ApiResponse.onSuccess("디자인 목록을 조회했습니다.",
-                designService.search(keyword, style, shape, color, hashtag, cursor, size));
+                designService.search(userId(user), keyword, style, shape, color, hashtag, cursor, size));
     }
 
     @GetMapping("/filters")
@@ -53,8 +57,11 @@ public class DesignController {
     }
 
     @GetMapping("/{designId}")
-    @Operation(summary = "디자인 상세 조회", description = "디자인의 스타일·쉐입·메인 컬러·해시태그를 함께 조회합니다.")
+    @Operation(summary = "디자인 상세 조회", description = """
+            디자인의 스타일·쉐입·메인 컬러·해시태그와 좋아요 수를 함께 조회합니다.
+            로그인한 회원이면 isLiked에 좋아요 여부를, 아니면 false를 내려줍니다.""")
     public ApiResponse<DesignDetailResponse> getDesign(
+            @Parameter(hidden = true) @AuthenticationPrincipal User user,
             @PathVariable String designId
     ) {
         Long parsedDesignId;
@@ -64,7 +71,12 @@ public class DesignController {
             throw new CustomException(DesignErrorCode.INVALID_DESIGN_ID);
         }
         return ApiResponse.onSuccess("디자인 상세 정보를 조회했습니다.",
-                designService.getDetail(parsedDesignId));
+                designService.getDetail(userId(user), parsedDesignId));
+    }
+
+    /** 로그인하지 않아도 조회할 수 있다. 로그인한 회원이면 좋아요 여부를 함께 내려준다. */
+    private static Long userId(User user) {
+        return user == null ? null : user.getId();
     }
 }
 

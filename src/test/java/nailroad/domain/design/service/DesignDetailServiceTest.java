@@ -9,6 +9,7 @@ import nailroad.domain.design.entity.FilterOption;
 import nailroad.domain.design.enums.FilterType;
 import nailroad.domain.design.enums.HashtagGroup;
 import nailroad.domain.design.repository.DesignFilterRepository;
+import nailroad.domain.design.repository.DesignLikeRepository;
 import nailroad.domain.design.repository.DesignRepository;
 import nailroad.domain.design.repository.DesignSearchRepository;
 import nailroad.domain.design.repository.FilterOptionRepository;
@@ -21,14 +22,16 @@ import java.util.List;
 import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
 
 class DesignDetailServiceTest {
     private final DesignRepository designs = mock(DesignRepository.class);
     private final DesignFilterRepository designFilters = mock(DesignFilterRepository.class);
+    private final DesignLikeRepository likes = mock(DesignLikeRepository.class);
     private final CloudFrontImageUrlService images = mock(CloudFrontImageUrlService.class);
     private final DesignService service = new DesignService(designs, mock(DesignSearchRepository.class),
-            designFilters, mock(FilterOptionRepository.class), images);
+            designFilters, likes, mock(FilterOptionRepository.class), images);
 
     @Test
     void returnsExposedFiltersByTypeInDisplayOrder() {
@@ -49,8 +52,10 @@ class DesignDetailServiceTest {
                 DesignServiceTest.attached(design, squoval), DesignServiceTest.attached(design, syrup));
         when(designFilters.findByDesign_IdIn(List.of(87L))).thenReturn(attachedFilters);
         when(images.readUrl("designs/87.jpg")).thenReturn("https://images.example.com/designs/87.jpg");
+        when(likes.countByDesign_Id(87L)).thenReturn(134L);
+        when(likes.findLikedDesignIds(7L, List.of(87L))).thenReturn(List.of(87L));
 
-        DesignDetailResponse response = service.getDetail(87L);
+        DesignDetailResponse response = service.getDetail(7L, 87L);
 
         assertEquals(87L, response.designId());
         assertEquals(5L, response.shopId());
@@ -65,7 +70,8 @@ class DesignDetailServiceTest {
         assertEquals(List.of(new FilterItem("PINK", "핑크")), response.colors());
         assertEquals(List.of(new FilterItem("SOFT_NAIL", "#여리여리네일"), new FilterItem("WEDDING_NAIL", "#웨딩네일")),
                 response.hashtags());
-        assertFalse(response.isLiked());
+        assertEquals(134L, response.likeCount());
+        assertTrue(response.isLiked());
     }
 
     @Test
@@ -74,20 +80,22 @@ class DesignDetailServiceTest {
         when(designs.findById(87L)).thenReturn(Optional.of(design));
         when(designFilters.findByDesign_IdIn(List.of(87L))).thenReturn(List.of());
 
-        DesignDetailResponse response = service.getDetail(87L);
+        DesignDetailResponse response = service.getDetail(null, 87L);
 
         assertEquals(List.of(), response.styles());
         assertEquals(List.of(), response.hashtags());
+        assertEquals(0L, response.likeCount());
         assertFalse(response.isLiked());
+        verify(likes, never()).findLikedDesignIds(any(), any());
     }
 
     @Test
     void rejectsInvalidId() {
         CustomException badRequest = assertThrows(CustomException.class,
-                () -> service.getDetail(0L));
+                () -> service.getDetail(null, 0L));
 
         assertEquals(DesignErrorCode.INVALID_DESIGN_ID, badRequest.getErrorCode());
-        verifyNoInteractions(designs, designFilters, images);
+        verifyNoInteractions(designs, designFilters, likes, images);
     }
 
     @Test
@@ -95,10 +103,10 @@ class DesignDetailServiceTest {
         when(designs.findById(87L)).thenReturn(Optional.empty());
 
         CustomException exception = assertThrows(CustomException.class,
-                () -> service.getDetail(87L));
+                () -> service.getDetail(null, 87L));
 
         assertEquals(DesignErrorCode.DESIGN_NOT_FOUND, exception.getErrorCode());
-        verifyNoInteractions(designFilters, images);
+        verifyNoInteractions(designFilters, likes, images);
     }
 
     private Design design() {
