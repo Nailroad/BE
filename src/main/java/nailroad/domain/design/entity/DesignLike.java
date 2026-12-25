@@ -24,6 +24,7 @@ import nailroad.global.common.BaseCreatedEntity;
 	uniqueConstraints = @UniqueConstraint(columnNames = {"user_id", "design_id"})
 )
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
+/** 회원의 디자인 좋아요. 행이 있으면 좋아요한 상태다. */
 public class DesignLike extends BaseCreatedEntity {
 
 	@Id
@@ -39,13 +40,9 @@ public class DesignLike extends BaseCreatedEntity {
 	@JoinColumn(name = "design_id", nullable = false)
 	private Design design;
 
-	@Column(name = "is_liked")
-	private Boolean liked;
-
 	@Builder
-	public DesignLike(User user, Design design, Boolean liked) {
+	public DesignLike(User user, Design design) {
 		this.user = user;
 		this.design = design;
-		this.liked = liked;
 	}
 }

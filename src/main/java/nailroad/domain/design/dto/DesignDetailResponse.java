@@ -18,6 +18,7 @@ public record DesignDetailResponse(
         @Schema(description = "쉐입") List<FilterItem> shapes,
         @Schema(description = "메인 컬러") List<FilterItem> colors,
         @Schema(description = "해시태그") List<FilterItem> hashtags,
-        boolean isLiked
+        @Schema(description = "좋아요 수") long likeCount,
+        @Schema(description = "로그인한 회원의 좋아요 여부. 로그인하지 않았으면 false") boolean isLiked
 ) {
 }

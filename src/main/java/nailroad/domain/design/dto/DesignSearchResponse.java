@@ -12,6 +12,6 @@ public record DesignSearchResponse(List<Item> items, int size, boolean hasNext, 
                        @Schema(description = "스타일") List<FilterItem> styles,
                        @Schema(description = "쉐입") List<FilterItem> shapes,
                        @Schema(description = "메인 컬러") List<FilterItem> colors,
-                       boolean isLiked) {
+                       @Schema(description = "로그인한 회원의 좋아요 여부. 로그인하지 않았으면 false") boolean isLiked) {
     }
 }

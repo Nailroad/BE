@@ -13,12 +13,14 @@ import nailroad.domain.design.entity.FilterOption;
 import nailroad.domain.design.enums.FilterType;
 import nailroad.domain.design.enums.HashtagGroup;
 import nailroad.domain.design.repository.DesignFilterRepository;
+import nailroad.domain.design.repository.DesignLikeRepository;
 import nailroad.domain.design.repository.DesignRepository;
 import nailroad.domain.design.repository.DesignSearchRepository;
 import nailroad.domain.design.repository.FilterOptionRepository;
 import nailroad.domain.image.service.CloudFrontImageUrlService;
 import nailroad.global.exception.CustomException;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.ArrayList;
@@ -43,6 +45,7 @@ public class DesignService {
     private final DesignRepository designRepository;
     private final DesignSearchRepository designSearchRepository;
     private final DesignFilterRepository designFilterRepository;
+    private final DesignLikeRepository designLikeRepository;
     private final FilterOptionRepository filterOptionRepository;
     private final CloudFrontImageUrlService imageUrlService;
 
@@ -73,8 +76,9 @@ public class DesignService {
         );
     }
 
-    @Transactional(readOnly = true)
-    public DesignDetailResponse getDetail(Long designId) {
+    /** 좋아요 수와 좋아요 여부가 서로 맞도록 같은 스냅샷(REPEATABLE READ)에서 읽는다. */
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+    public DesignDetailResponse getDetail(Long userId, Long designId) {
         if (designId == null || designId < 1) {
             throw new CustomException(DesignErrorCode.INVALID_DESIGN_ID);
         }
@@ -96,12 +100,13 @@ public class DesignService {
                 filters.getOrDefault(FilterType.SHAPE, List.of()),
                 filters.getOrDefault(FilterType.COLOR, List.of()),
                 filters.getOrDefault(FilterType.HASHTAG, List.of()),
-                false
+                designLikeRepository.countByDesign_Id(designId),
+                likedDesignIds(userId, List.of(designId)).contains(designId)
         );
     }
 
     @Transactional(readOnly = true)
-    public DesignSearchResponse search(String keyword, List<String> style, List<String> shape,
+    public DesignSearchResponse search(Long userId, String keyword, List<String> style, List<String> shape,
                                        List<String> color, List<String> hashtag,
                                        String cursor, String size) {
         int pageSize = parseSize(size);
@@ -119,9 +124,11 @@ public class DesignService {
         List<Long> pageIds = matchingIds.subList(0, Math.min(pageSize, matchingIds.size()));
         Map<Long, Design> designsById = new HashMap<>();
         Map<Long, Map<FilterType, List<FilterItem>>> filters = Map.of();
+        Set<Long> likedIds = Set.of();
         if (!pageIds.isEmpty()) {
             designRepository.findByIdIn(pageIds).forEach(design -> designsById.put(design.getId(), design));
             filters = filtersByDesign(pageIds);
+            likedIds = likedDesignIds(userId, pageIds);
         }
         List<DesignSearchResponse.Item> items = new ArrayList<>();
         for (Long id : pageIds) {
@@ -134,11 +141,19 @@ public class DesignService {
                     designFilters.getOrDefault(FilterType.STYLE, List.of()),
                     designFilters.getOrDefault(FilterType.SHAPE, List.of()),
                     designFilters.getOrDefault(FilterType.COLOR, List.of()),
-                    false));
+                    likedIds.contains(id)));
         }
         Long nextCursor = hasNext ? pageIds.getLast() : null;
         long totalCount = designSearchRepository.countMatching(search, optionIdGroups);
         return new DesignSearchResponse(items, pageSize, hasNext, nextCursor, totalCount);
+    }
+
+    /** 로그인한 회원이 좋아요한 디자인 ID. 로그인하지 않았으면 비어 있다. */
+    private Set<Long> likedDesignIds(Long userId, List<Long> designIds) {
+        if (userId == null || designIds.isEmpty()) {
+            return Set.of();
+        }
+        return Set.copyOf(designLikeRepository.findLikedDesignIds(userId, designIds));
     }
 
     /** 디자인별로 붙은 항목을 종류별·정렬 순서대로 모은다. 노출이 꺼진 항목은 보여주지 않는다. */
