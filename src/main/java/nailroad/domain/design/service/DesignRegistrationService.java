@@ -3,6 +3,7 @@ package nailroad.domain.design.service;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.function.Function;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
@@ -53,7 +54,7 @@ public class DesignRegistrationService {
 	private final TransactionTemplate transactionTemplate;
 
 	public DesignRegistrationResponse register(Long userId, Long shopId, DesignRegistrationRequest request) {
-		transactionTemplate.executeWithoutResult(status -> findRegistrableShop(userId, shopId));
+		transactionTemplate.executeWithoutResult(status -> validateRegistrable(shopRepository.findById(shopId), userId));
 		if (!isDesignImageKeyOf(shopId, request.imageKey())) {
 			throw new CustomException(DesignErrorCode.INVALID_IMAGE_KEY);
 		}
@@ -66,7 +67,8 @@ public class DesignRegistrationService {
 	private DesignRegistrationResponse save(
 		Long userId, Long shopId, DesignRegistrationRequest request, DesignClassification classification
 	) {
-		Shop shop = findRegistrableShop(userId, shopId);
+		// 순서 변경과 같은 샵 잠금을 잡아, 새 디자인이 항상 맨 뒤 순서를 받게 한다.
+		Shop shop = validateRegistrable(shopRepository.findByIdForUpdate(shopId), userId);
 		Map<FilterType, List<FilterOption>> selected = resolve(classification);
 
 		Design design = designRepository.save(Design.builder()
@@ -75,6 +77,7 @@ public class DesignRegistrationService {
 			.designImageUrl(request.imageKey())
 			.imageWidth(request.imageWidth())
 			.imageHeight(request.imageHeight())
+			.sortOrder(designRepository.findMaxSortOrder(shopId) + 1)
 			.build());
 		designFilterRepository.saveAll(selected.values().stream()
 			.flatMap(Collection::stream)
@@ -99,9 +102,8 @@ public class DesignRegistrationService {
 		);
 	}
 
-	private Shop findRegistrableShop(Long userId, Long shopId) {
-		Shop shop = shopRepository.findById(shopId)
-			.orElseThrow(() -> new CustomException(ShopErrorCode.NOT_FOUND));
+	private static Shop validateRegistrable(Optional<Shop> found, Long userId) {
+		Shop shop = found.orElseThrow(() -> new CustomException(ShopErrorCode.NOT_FOUND));
 		if (!shop.getUser().getId().equals(userId)) {
 			throw new CustomException(DesignErrorCode.NOT_SHOP_OWNER);
 		}

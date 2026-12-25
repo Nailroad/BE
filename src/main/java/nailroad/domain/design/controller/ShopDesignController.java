@@ -4,18 +4,25 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
+import java.util.List;
 import lombok.RequiredArgsConstructor;
+import nailroad.domain.design.dto.request.DesignOrderRequest;
 import nailroad.domain.design.dto.request.DesignRegistrationRequest;
 import nailroad.domain.design.dto.response.DesignRegistrationResponse;
+import nailroad.domain.design.dto.response.ShopDesignResponse;
 import nailroad.domain.design.service.DesignRegistrationService;
+import nailroad.domain.design.service.ShopDesignService;
 import nailroad.domain.user.entity.User;
 import nailroad.global.code.GlobalErrorCode;
 import nailroad.global.exception.CustomException;
 import nailroad.global.response.ApiResponse;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
@@ -28,6 +35,7 @@ import org.springframework.web.bind.annotation.RestController;
 public class ShopDesignController {
 
 	private final DesignRegistrationService designRegistrationService;
+	private final ShopDesignService shopDesignService;
 
 	@PostMapping
 	@ResponseStatus(HttpStatus.CREATED)
@@ -41,9 +49,51 @@ public class ShopDesignController {
 		@PathVariable Long shopId,
 		@Valid @RequestBody DesignRegistrationRequest request
 	) {
+		return ApiResponse.onCreated(designRegistrationService.register(requireUserId(user), shopId, request));
+	}
+
+	@GetMapping("/manage")
+	@Operation(summary = "내 샵 디자인 목록 조회", description = "샵 소유자가 본인 샵의 디자인을 노출 순서대로 모두 조회합니다.")
+	public ApiResponse<List<ShopDesignResponse>> getDesigns(
+		@Parameter(hidden = true) @AuthenticationPrincipal User user,
+		@PathVariable Long shopId
+	) {
+		return ApiResponse.onSuccess("디자인 목록을 조회했습니다.",
+			shopDesignService.getDesigns(requireUserId(user), shopId));
+	}
+
+	@DeleteMapping("/{designId}")
+	@Operation(summary = "디자인 삭제", description = """
+		샵 소유자가 본인 샵의 디자인을 삭제합니다. 삭제한 디자인은 목록·검색·상세·찜에서 보이지 않고,
+		이미 받은 견적과 예약에는 그대로 남습니다.
+		""")
+	public ApiResponse<Void> delete(
+		@Parameter(hidden = true) @AuthenticationPrincipal User user,
+		@PathVariable Long shopId,
+		@PathVariable Long designId
+	) {
+		shopDesignService.delete(requireUserId(user), shopId, designId);
+		return ApiResponse.onSuccess("디자인을 삭제했습니다.");
+	}
+
+	@PutMapping("/order")
+	@Operation(summary = "디자인 순서 변경", description = """
+		샵 소유자가 본인 샵 디자인의 노출 순서를 바꿉니다. 샵의 모든 디자인 ID를 원하는 순서대로 보냅니다.
+		빠지거나 중복된 ID가 있으면 400을 반환하므로, 목록을 다시 조회한 뒤 요청하면 됩니다.
+		""")
+	public ApiResponse<Void> changeOrder(
+		@Parameter(hidden = true) @AuthenticationPrincipal User user,
+		@PathVariable Long shopId,
+		@Valid @RequestBody DesignOrderRequest request
+	) {
+		shopDesignService.changeOrder(requireUserId(user), shopId, request.designIds());
+		return ApiResponse.onSuccess("디자인 순서를 변경했습니다.");
+	}
+
+	private static Long requireUserId(User user) {
 		if (user == null) {
 			throw new CustomException(GlobalErrorCode.UNAUTHORIZED);
 		}
-		return ApiResponse.onCreated(designRegistrationService.register(user.getId(), shopId, request));
+		return user.getId();
 	}
 }

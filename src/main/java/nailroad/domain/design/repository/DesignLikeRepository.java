@@ -29,11 +29,12 @@ public interface DesignLikeRepository extends JpaRepository<DesignLike, Long> {
     @Query("DELETE FROM DesignLike designLike WHERE designLike.user.id = :userId")
     void deleteAllByUserId(@Param("userId") Long userId);
 
-    /** 회원이 찜한 디자인 중 승인된 샵의 디자인을, 커서보다 작은 찜 ID부터 최근에 찜한 순으로 조회한다. */
+    /** 회원이 찜한 디자인 중 승인된 샵의 삭제되지 않은 디자인을, 커서보다 작은 찜 ID부터 최근에 찜한 순으로 조회한다. */
     @Query("""
         SELECT designLike FROM DesignLike designLike
         JOIN FETCH designLike.design design
         WHERE designLike.user.id = :userId
+          AND design.deletedAt IS NULL
           AND design.shop.approvalStatus = nailroad.domain.shop.enums.ShopApprovalStatus.APPROVED
           AND designLike.id < :maxExclusiveId
         ORDER BY designLike.id DESC
@@ -44,6 +45,7 @@ public interface DesignLikeRepository extends JpaRepository<DesignLike, Long> {
     @Query("""
         SELECT COUNT(designLike) FROM DesignLike designLike
         WHERE designLike.user.id = :userId
+          AND designLike.design.deletedAt IS NULL
           AND designLike.design.shop.approvalStatus = nailroad.domain.shop.enums.ShopApprovalStatus.APPROVED
         """)
     long countMyLikes(@Param("userId") Long userId);

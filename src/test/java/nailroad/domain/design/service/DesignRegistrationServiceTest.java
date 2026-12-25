@@ -71,6 +71,8 @@ class DesignRegistrationServiceTest {
 	void setUp() {
 		when(owner.getId()).thenReturn(OWNER_ID);
 		when(shops.findById(SHOP_ID)).thenReturn(Optional.of(shop(ShopApprovalStatus.APPROVED)));
+		when(shops.findByIdForUpdate(SHOP_ID)).thenReturn(Optional.of(shop(ShopApprovalStatus.APPROVED)));
+		when(designs.findMaxSortOrder(SHOP_ID)).thenReturn(3);
 		when(filterOptions.findByExposedTrueOrderByFilterTypeAscSortOrderAsc()).thenReturn(List.of(
 			option(FilterType.STYLE, "ONE_TONE", "원톤"),
 			option(FilterType.STYLE, "SYRUP", "시럽"),
@@ -102,6 +104,7 @@ class DesignRegistrationServiceTest {
 		assertEquals(IMAGE_KEY, design.getValue().getDesignImageUrl());
 		assertEquals(1080, design.getValue().getImageWidth());
 		assertEquals(1350, design.getValue().getImageHeight());
+		assertEquals(4, design.getValue().getSortOrder());
 
 		ArgumentCaptor<List<DesignFilter>> filters = ArgumentCaptor.forClass(List.class);
 		verify(designFilters).saveAll(filters.capture());

@@ -46,7 +46,7 @@ public class OwnerShopService {
 		if (!shopPriceRepository.existsByShop_Id(shop.getId())) {
 			return 1;
 		}
-		if (!designRepository.existsByShop_Id(shop.getId())) {
+		if (!designRepository.existsByShop_IdAndDeletedAtIsNull(shop.getId())) {
 			return 2;
 		}
 		return designers.isEmpty() ? 3 : 4;
