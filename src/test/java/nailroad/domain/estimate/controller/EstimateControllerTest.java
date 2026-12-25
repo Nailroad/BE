@@ -70,12 +70,12 @@ class EstimateControllerTest {
 		BigDecimal lat = new BigDecimal("37.4979000");
 		BigDecimal lng = new BigDecimal("127.0276000");
 		when(user.getId()).thenReturn(7L);
-		when(candidateService.findCandidates(7L, lat, lng, 3)).thenReturn(candidates);
+		when(candidateService.findCandidates(7L, lat, lng, 1.5)).thenReturn(candidates);
 
-		assertSame(candidates, controller.findCandidateShops(user, lat, lng, 3).getResult());
+		assertSame(candidates, controller.findCandidateShops(user, lat, lng, 1.5).getResult());
 
 		CustomException exception = assertThrows(CustomException.class,
-			() -> controller.findCandidateShops(null, lat, lng, 3));
+			() -> controller.findCandidateShops(null, lat, lng, 1.5));
 		assertEquals(GlobalErrorCode.UNAUTHORIZED, exception.getErrorCode());
 	}
 

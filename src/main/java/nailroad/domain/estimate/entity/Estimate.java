@@ -94,7 +94,7 @@ public class Estimate extends BaseCreatedEntity {
 
 	/** 여러 샵 요청(REGION)의 검색 반경(km). 지정샵 요청(SINGLE)이면 null */
 	@Column(name = "radius_km")
-	private Integer radiusKm;
+	private Double radiusKm;
 
 	@Builder
 	public Estimate(
@@ -112,7 +112,7 @@ public class Estimate extends BaseCreatedEntity {
 		List<RemovalItem> removalItems,
 		String customerRequest,
 		String selectedLocation,
-		Integer radiusKm
+		Double radiusKm
 	) {
 		this.user = user;
 		this.design = design;

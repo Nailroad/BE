@@ -44,7 +44,7 @@ public class EstimateCandidateService {
 	 */
 	@Transactional(readOnly = true)
 	public EstimateCandidateShopResponse findCandidates(Long userId, BigDecimal latitude, BigDecimal longitude,
-			Integer radiusKm) {
+			Double radiusKm) {
 		EstimateSearchArea.validate(latitude, longitude, radiusKm);
 		List<Shop> shops = shopRepository.findEstimateCandidatesInRadius(userId, latitude, longitude, radiusKm);
 		if (shops.isEmpty()) {

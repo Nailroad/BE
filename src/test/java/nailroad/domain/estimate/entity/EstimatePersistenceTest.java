@@ -109,7 +109,7 @@ class EstimatePersistenceTest {
 				.latitude(new BigDecimal("37.5563000"))
 				.longitude(new BigDecimal("126.9236000"))
 				.selectedLocation("서울 마포구 양화로 123")
-				.radiusKm(3)
+				.radiusKm(0.5)
 				.removalType(RemovalType.NONE)
 				.build()).getId();
 		});
@@ -118,7 +118,7 @@ class EstimatePersistenceTest {
 			entityManager.clear();
 			Estimate found = entityManager.find(Estimate.class, estimateId);
 			assertNull(found.getDesign());
-			assertEquals(3, found.getRadiusKm());
+			assertEquals(0.5, found.getRadiusKm());
 			assertEquals(List.of(PreferredSlot.anyTime(LocalDate.of(2026, 12, 3))), found.getPreferredSlots());
 		});
 	}

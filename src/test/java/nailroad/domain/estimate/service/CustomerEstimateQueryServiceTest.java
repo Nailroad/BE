@@ -226,7 +226,7 @@ class CustomerEstimateQueryServiceTest {
 	// 다음 페이지 cursor를 주는지 확인합니다.
 	@Test
 	void listsMyEstimatesWithStatusLocationAndDates() {
-		Estimate region = estimate(101L, EstimateRequestType.REGION, "서대문구", 5);
+		Estimate region = estimate(101L, EstimateRequestType.REGION, "서대문구", 1.5);
 		EstimateResponse proposed = EstimateResponse.builder().estimate(region).shop(shop(21L, "네일로드"))
 			.status(EstimateResponseStatus.PENDING).expiresAt(NOW.plusHours(20)).build();
 		proposed.propose(68000, 90, null, NOW.minusHours(1));
@@ -247,7 +247,7 @@ class CustomerEstimateQueryServiceTest {
 		assertEquals(CustomerEstimateStatus.ARRIVED, item.status());
 		assertEquals("https://cdn.example.com/estimates/7/a.jpg", item.imageUrl());
 		assertEquals("서대문구", item.location());
-		assertEquals(5, item.radiusKm());
+		assertEquals(1.5, item.radiusKm());
 		assertNull(item.shopName());
 		assertEquals(3, item.requestedShopCount());
 		assertEquals(2, item.proposalCount());
@@ -312,7 +312,7 @@ class CustomerEstimateQueryServiceTest {
 	@Test
 	void includesStatusAndLocationInDetail() {
 		ReflectionTestUtils.setField(estimate, "selectedLocation", "홍대입구역");
-		ReflectionTestUtils.setField(estimate, "radiusKm", 2);
+		ReflectionTestUtils.setField(estimate, "radiusKm", 0.5);
 		EstimateResponse declined = response(12L, shop(22L, "손끝"));
 		declined.decline("해당 디자인은 어려워요", NOW.minusHours(2));
 		when(responseRepository.findAllWithShopByEstimateId(ESTIMATE_ID)).thenReturn(List.of(declined));
@@ -321,7 +321,7 @@ class CustomerEstimateQueryServiceTest {
 
 		assertEquals(CustomerEstimateStatus.DECLINED, detail.status());
 		assertEquals("홍대입구역", detail.location());
-		assertEquals(2, detail.radiusKm());
+		assertEquals(0.5, detail.radiusKm());
 		assertNull(detail.shopName());
 	}
 
@@ -330,7 +330,7 @@ class CustomerEstimateQueryServiceTest {
 			any(Pageable.class))).thenReturn(new SliceImpl<>(List.of(estimates), PageRequest.ofSize(20), hasNext));
 	}
 
-	private Estimate estimate(long id, EstimateRequestType type, String location, Integer radiusKm) {
+	private Estimate estimate(long id, EstimateRequestType type, String location, Double radiusKm) {
 		Estimate created = Estimate.builder().user(estimate.getUser()).estimateImageUrl("estimates/7/a.jpg")
 			.requestType(type)
 			.preferredSlots(List.of(PreferredSlot.anyTime(THU.plusDays(1)), PreferredSlot.anyTime(THU),
