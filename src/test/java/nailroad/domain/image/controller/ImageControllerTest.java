@@ -144,9 +144,21 @@ class ImageControllerTest {
         verifyNoInteractions(service);
     }
 
-    // 관리자에게는 배너와 매거진 외의 용도로 발급하지 않는지 확인합니다.
+    // 관리자의 디자인 이미지 요청은 소유자 확인 없이 샵 ID로 발급하는지 확인합니다.
+    @Test
+    void issuesDesignImagesToAdmin() {
+        ImageUploadUrlResponse issued = new ImageUploadUrlResponse(List.of());
+        when(service.issueForDesignByAdmin(17L, FILES)).thenReturn(issued);
+
+        ApiResponse<ImageUploadUrlResponse> response = controller.issueUploadUrl(JwtAuthFilter.ADMIN_PRINCIPAL,
+                new ImageUploadUrlRequest("DESIGN", 17L, FILES));
+
+        assertSame(issued, response.getResult());
+    }
+
+    // 관리자에게는 배너, 매거진, 디자인 외의 용도로 발급하지 않는지 확인합니다.
     @ParameterizedTest
-    @EnumSource(value = ImagePurpose.class, names = {"EVENT", "MAGAZINE"}, mode = EnumSource.Mode.EXCLUDE)
+    @EnumSource(value = ImagePurpose.class, names = {"EVENT", "MAGAZINE", "DESIGN"}, mode = EnumSource.Mode.EXCLUDE)
     void refusesMemberImagesToAdmin(ImagePurpose purpose) {
         CustomException exception = assertThrows(CustomException.class,
                 () -> controller.issueUploadUrl(JwtAuthFilter.ADMIN_PRINCIPAL,
