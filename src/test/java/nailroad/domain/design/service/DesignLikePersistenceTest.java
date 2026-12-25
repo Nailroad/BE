@@ -1,19 +1,26 @@
 package nailroad.domain.design.service;
 
 import jakarta.persistence.EntityManager;
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.UUID;
+import nailroad.domain.auth.code.AuthErrorCode;
+import nailroad.domain.auth.exception.AuthException;
 import nailroad.domain.design.code.DesignErrorCode;
+import nailroad.domain.design.dto.DesignDetailResponse;
 import nailroad.domain.design.entity.Design;
 import nailroad.domain.design.repository.DesignLikeRepository;
 import nailroad.domain.design.repository.DesignRepository;
+import nailroad.domain.design.repository.DesignSearchRepository;
 import nailroad.domain.estimate.entity.Estimate;
+import nailroad.domain.image.service.CloudFrontImageUrlService;
 import nailroad.domain.reservation.entity.Reservation;
 import nailroad.domain.shop.entity.Shop;
 import nailroad.domain.shop.enums.ShopApprovalStatus;
 import nailroad.domain.shop.repository.ShopRepository;
 import nailroad.domain.user.entity.User;
 import nailroad.domain.user.enums.AuthProvider;
+import nailroad.domain.user.repository.UserRepository;
 import nailroad.global.config.JpaAuditingConfig;
 import nailroad.global.exception.CustomException;
 import org.junit.jupiter.api.AfterEach;
@@ -30,6 +37,7 @@ import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.TestPropertySource;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.context.junit.jupiter.SpringJUnitConfig;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -64,8 +72,12 @@ class DesignLikePersistenceTest {
 	private ShopRepository shops;
 	@Autowired
 	private DesignRepository designs;
+	@Autowired
+	private DesignService designService;
 	@MockitoSpyBean
 	private DesignLikeRepository designLikes;
+	@MockitoBean
+	private CloudFrontImageUrlService imageUrlService;
 
 	@AfterEach
 	void cleanUp() {
@@ -189,6 +201,41 @@ class DesignLikePersistenceTest {
 		assertEquals(0, designLikes.countByDesign_Id(unliked.getId()));
 	}
 
+	// 탈퇴한 회원은 이미 인증을 통과한 요청이어도 좋아요를 저장하지 않는지 확인한다.
+	@Test
+	void rejectsWithdrawnUser() {
+		User customer = user("customer");
+		Design design = design(shop(ShopApprovalStatus.APPROVED));
+		transactionTemplate.executeWithoutResult(status -> entityManager
+			.createQuery("update User u set u.deletedAt = :now where u.id = :id")
+			.setParameter("now", LocalDateTime.now())
+			.setParameter("id", customer.getId())
+			.executeUpdate());
+
+		AuthException exception = assertThrows(AuthException.class,
+			() -> service.like(customer.getId(), design.getId()));
+
+		assertEquals(AuthErrorCode.USER_NOT_FOUND, exception.getErrorCode());
+		assertEquals(0, designLikes.count());
+	}
+
+	// 상세 조회가 REPEATABLE READ 트랜잭션에서 좋아요 수와 좋아요 여부를 함께 읽는지 확인한다.
+	@Test
+	void detailReadsLikeCountAndLikedTogether() {
+		User customer = user("customer");
+		Design design = design(shop(ShopApprovalStatus.APPROVED));
+		service.like(customer.getId(), design.getId());
+		service.like(user("another").getId(), design.getId());
+
+		DesignDetailResponse detail = designService.getDetail(customer.getId(), design.getId());
+		DesignDetailResponse anonymous = designService.getDetail(null, design.getId());
+
+		assertEquals(2, detail.likeCount());
+		assertTrue(detail.isLiked());
+		assertEquals(2, anonymous.likeCount());
+		assertFalse(anonymous.isLiked());
+	}
+
 	private User user(String providerId) {
 		return transactionTemplate.execute(status -> {
 			User user = User.builder().authProvider(AuthProvider.KAKAO).providerUserId(providerId).build();
@@ -211,8 +258,8 @@ class DesignLikePersistenceTest {
 	@EnableAutoConfiguration
 	// 리뷰(ShopReview)가 예약을 참조하므로 예약과 견적 엔티티도 함께 등록한다.
 	@EntityScan(basePackageClasses = {Shop.class, User.class, Reservation.class, Estimate.class, Design.class})
-	@EnableJpaRepositories(basePackageClasses = {ShopRepository.class, DesignRepository.class})
-	@Import({DesignLikeService.class, JpaAuditingConfig.class})
+	@EnableJpaRepositories(basePackageClasses = {ShopRepository.class, DesignRepository.class, UserRepository.class})
+	@Import({DesignLikeService.class, DesignService.class, DesignSearchRepository.class, JpaAuditingConfig.class})
 	static class PersistenceConfig {
 	}
 }

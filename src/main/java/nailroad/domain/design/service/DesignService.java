@@ -20,6 +20,7 @@ import nailroad.domain.design.repository.FilterOptionRepository;
 import nailroad.domain.image.service.CloudFrontImageUrlService;
 import nailroad.global.exception.CustomException;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.ArrayList;
@@ -75,7 +76,8 @@ public class DesignService {
         );
     }
 
-    @Transactional(readOnly = true)
+    /** 좋아요 수와 좋아요 여부가 서로 맞도록 같은 스냅샷(REPEATABLE READ)에서 읽는다. */
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public DesignDetailResponse getDetail(Long userId, Long designId) {
         if (designId == null || designId < 1) {
             throw new CustomException(DesignErrorCode.INVALID_DESIGN_ID);
