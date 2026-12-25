@@ -47,7 +47,8 @@ class OwnerShopControllerTest {
 	void getsMyShop() throws Exception {
 		when(ownerShopService.getMyShop(5L)).thenReturn(new OwnerShopResponse(3L, "오늘네일", ShopApprovalStatus.REJECTED,
 			"사업자 정보를 확인할 수 없습니다.", "02-123-4567", "010-0000-1001", "서울특별시 관악구 남부순환로 1800", "2층 201호",
-			"국민은행", "12345678901234", "김사장", 2, List.of()));
+			"국민은행", "12345678901234", "김사장", 2, List.of(),
+			List.of(new OwnerShopResponse.Image("shops/3/a.jpg", "https://images.example.com/shops/3/a.jpg"))));
 
 		mockMvc.perform(get("/api/v1/owner/shop"))
 			.andExpect(status().isOk())
@@ -56,7 +57,9 @@ class OwnerShopControllerTest {
 			.andExpect(jsonPath("$.result.rejectReason").value("사업자 정보를 확인할 수 없습니다."))
 			.andExpect(jsonPath("$.result.shopOwnerPhone").value("010-0000-1001"))
 			.andExpect(jsonPath("$.result.accountHolder").value("김사장"))
-			.andExpect(jsonPath("$.result.completedSteps").value(2));
+			.andExpect(jsonPath("$.result.completedSteps").value(2))
+			.andExpect(jsonPath("$.result.images[0].imageKey").value("shops/3/a.jpg"))
+			.andExpect(jsonPath("$.result.images[0].imageUrl").value("https://images.example.com/shops/3/a.jpg"));
 	}
 
 	// 등록한 샵이 없으면 result를 null로 응답하는지 확인한다.

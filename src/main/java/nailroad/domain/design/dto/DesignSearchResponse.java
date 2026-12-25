@@ -6,6 +6,7 @@ import nailroad.domain.design.dto.response.FilterItem;
 import java.util.List;
 
 public record DesignSearchResponse(List<Item> items, int size, boolean hasNext, Long nextCursor, long totalCount) {
+    @Schema(name = "DesignListItem")
     public record Item(Long designId, Long shopId, String name, String designImageUrl,
                        @JsonProperty("image_width") Integer imageWidth,
                        @JsonProperty("image_height") Integer imageHeight,

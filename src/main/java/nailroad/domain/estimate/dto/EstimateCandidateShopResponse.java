@@ -11,6 +11,7 @@ public record EstimateCandidateShopResponse(
 	@Schema(description = "반경 안 견적 후보 샵. 가까운 순") List<Item> shops
 ) {
 
+	@Schema(name = "EstimateCandidateShopItem")
 	public record Item(
 		Long shopId,
 		String shopName,

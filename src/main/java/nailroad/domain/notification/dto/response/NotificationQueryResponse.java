@@ -26,6 +26,7 @@ public final class NotificationQueryResponse {
 			return new ListResponse(items, page.getSize(), page.hasNext(), nextCursor);
 		}
 
+		@Schema(name = "NotificationListItem")
 		public record Item(
 			Long notificationId,
 			@Schema(description = "알림 종류. 알림을 눌렀을 때 이동할 화면을 정합니다.") NotificationType type,

@@ -3,6 +3,7 @@ package nailroad.domain.design.service;
 import lombok.RequiredArgsConstructor;
 import nailroad.domain.design.code.DesignErrorCode;
 import nailroad.domain.design.dto.DesignDetailResponse;
+import nailroad.domain.design.dto.DesignRecommendationResponse;
 import nailroad.domain.design.dto.DesignSearchResponse;
 import nailroad.domain.design.dto.response.DesignFilterListResponse;
 import nailroad.domain.design.dto.response.DesignFilterListResponse.HashtagGroupItem;
@@ -15,10 +16,15 @@ import nailroad.domain.design.enums.HashtagGroup;
 import nailroad.domain.design.repository.DesignFilterRepository;
 import nailroad.domain.design.repository.DesignLikeRepository;
 import nailroad.domain.design.repository.DesignRepository;
+import nailroad.domain.design.repository.DesignRepository.RecommendationRow;
 import nailroad.domain.design.repository.DesignSearchRepository;
 import nailroad.domain.design.repository.FilterOptionRepository;
 import nailroad.domain.image.service.CloudFrontImageUrlService;
+import nailroad.domain.user.entity.User;
+import nailroad.domain.user.repository.UserRepository;
 import nailroad.global.exception.CustomException;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Slice;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
@@ -48,6 +54,7 @@ public class DesignService {
     private final DesignLikeRepository designLikeRepository;
     private final FilterOptionRepository filterOptionRepository;
     private final CloudFrontImageUrlService imageUrlService;
+    private final UserRepository userRepository;
 
     /** 검색 필터 화면에 보여줄 항목. 노출이 꺼진 항목(지난 시즌 해시태그 등)은 빠진다. */
     @Transactional(readOnly = true)
@@ -122,16 +129,41 @@ public class DesignService {
                 searchCursor, pageSize + 1, search, optionIdGroups);
         boolean hasNext = matchingIds.size() > pageSize;
         List<Long> pageIds = matchingIds.subList(0, Math.min(pageSize, matchingIds.size()));
-        Map<Long, Design> designsById = new HashMap<>();
-        Map<Long, Map<FilterType, List<FilterItem>>> filters = Map.of();
-        Set<Long> likedIds = Set.of();
-        if (!pageIds.isEmpty()) {
-            designRepository.findByIdIn(pageIds).forEach(design -> designsById.put(design.getId(), design));
-            filters = filtersByDesign(pageIds);
-            likedIds = likedDesignIds(userId, pageIds);
+        Long nextCursor = hasNext ? pageIds.getLast() : null;
+        long totalCount = designSearchRepository.countMatching(search, optionIdGroups);
+        return new DesignSearchResponse(getItems(userId, pageIds), pageSize, hasNext, nextCursor, totalCount);
+    }
+
+    /** 회원의 취향 해시태그와 겹치는 디자인을 추천한다. 로그인하지 않았거나 취향이 없으면 빈 목록이다. */
+    @Transactional(readOnly = true)
+    public DesignRecommendationResponse getRecommendations(Long userId, String cursor, String size) {
+        int pageSize = parseSize(size);
+        RecommendationCursor after = parseRecommendationCursor(cursor);
+        List<String> hashtagCodes = userId == null ? null
+                : userRepository.findById(userId).map(User::getPreferredTagNames).orElse(null);
+        if (hashtagCodes == null) {
+            return new DesignRecommendationResponse(List.of(), pageSize, false, null);
         }
+
+        Slice<RecommendationRow> rows = designRepository.findRecommendations(
+                hashtagCodes, after.matchCount(), after.designId(), PageRequest.ofSize(pageSize));
+        RecommendationRow last = rows.hasNext() ? rows.getContent().getLast() : null;
+        String nextCursor = last == null ? null : last.getMatchCount() + "-" + last.getDesignId();
+        List<Long> designIds = rows.map(RecommendationRow::getDesignId).getContent();
+        return new DesignRecommendationResponse(getItems(userId, designIds), pageSize, rows.hasNext(), nextCursor);
+    }
+
+    /** 디자인 목록에 보여줄 항목을 받은 ID 순서대로 만든다. 검색과 맞춤형 네일 추천이 함께 쓴다. */
+    private List<DesignSearchResponse.Item> getItems(Long userId, List<Long> designIds) {
+        if (designIds.isEmpty()) {
+            return List.of();
+        }
+        Map<Long, Design> designsById = new HashMap<>();
+        designRepository.findByIdIn(designIds).forEach(design -> designsById.put(design.getId(), design));
+        Map<Long, Map<FilterType, List<FilterItem>>> filters = filtersByDesign(designIds);
+        Set<Long> likedIds = likedDesignIds(userId, designIds);
         List<DesignSearchResponse.Item> items = new ArrayList<>();
-        for (Long id : pageIds) {
+        for (Long id : designIds) {
             Design design = designsById.get(id);
             Map<FilterType, List<FilterItem>> designFilters = filters.getOrDefault(id, Map.of());
             items.add(new DesignSearchResponse.Item(
@@ -143,9 +175,7 @@ public class DesignService {
                     designFilters.getOrDefault(FilterType.COLOR, List.of()),
                     likedIds.contains(id)));
         }
-        Long nextCursor = hasNext ? pageIds.getLast() : null;
-        long totalCount = designSearchRepository.countMatching(search, optionIdGroups);
-        return new DesignSearchResponse(items, pageSize, hasNext, nextCursor, totalCount);
+        return items;
     }
 
     /** 로그인한 회원이 좋아요한 디자인 ID. 로그인하지 않았으면 비어 있다. */
@@ -235,6 +265,21 @@ public class DesignService {
         } catch (NumberFormatException ignored) {
         }
         throw new CustomException(DesignErrorCode.INVALID_CURSOR);
+    }
+
+    /** "{겹친 개수}-{디자인 ID}" 형식의 추천 커서를 읽는다. 첫 페이지는 모든 디자인보다 앞인 최댓값이다. */
+    private RecommendationCursor parseRecommendationCursor(String cursor) {
+        if (cursor == null) {
+            return new RecommendationCursor(Integer.MAX_VALUE, Long.MAX_VALUE);
+        }
+        if (!cursor.matches("[1-9]\\d{0,8}-[1-9]\\d{0,17}")) {
+            throw new CustomException(DesignErrorCode.INVALID_CURSOR);
+        }
+        String[] parts = cursor.split("-");
+        return new RecommendationCursor(Integer.parseInt(parts[0]), Long.parseLong(parts[1]));
+    }
+
+    private record RecommendationCursor(int matchCount, long designId) {
     }
 
     private int parseSize(String size) {
