@@ -4,14 +4,17 @@ import jakarta.persistence.*;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
+import java.util.Collection;
+import java.util.List;
 import lombok.AccessLevel;
 import lombok.Builder;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
-import nailroad.domain.user.enums.PreferredStyleCode;
 import nailroad.domain.user.enums.AccountType;
 import nailroad.domain.user.enums.AuthProvider;
 import nailroad.global.common.BaseEntity;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 import org.springframework.util.StringUtils;
 
 @Getter
@@ -63,9 +66,10 @@ public class User extends BaseEntity {
 	@Column(name = "deleted_at")
 	private LocalDateTime deletedAt;
 
-	@Enumerated(EnumType.STRING)
-	@Column(name = "preferred_style_codes")
-	private PreferredStyleCode preferredStyleCodes;
+	/** 온보딩 취향 선택에서 고른 사진들의 해시태그 코드(FilterOption). 맞춤형 네일 추천에 쓰고, 고르지 않았으면 null이다. */
+	@JdbcTypeCode(SqlTypes.ARRAY)
+	@Column(name = "preferred_tag_names")
+	private List<String> preferredTagNames;
 
 	@Column(name = "push_enabled", nullable = false)
 	private boolean pushEnabled;
@@ -80,7 +84,6 @@ public class User extends BaseEntity {
 		BigDecimal longitude,
 		BigDecimal latitude,
 		String email,
-		PreferredStyleCode preferredStyleCodes,
 		boolean pushEnabled
 	) {
 		this.providerUserId = providerUserId;
@@ -91,12 +94,15 @@ public class User extends BaseEntity {
 		this.longitude = longitude;
 		this.latitude = latitude;
 		this.email = email;
-		this.preferredStyleCodes = preferredStyleCodes;
 		this.pushEnabled = pushEnabled;
 	}
 
 	public void changePushEnabled(boolean pushEnabled) {
 		this.pushEnabled = pushEnabled;
+	}
+
+	public void changePreferredTagNames(Collection<String> tagNames) {
+		this.preferredTagNames = List.copyOf(tagNames);
 	}
 
 	/** 사장님에게 보여줄 고객 이름. 카카오 닉네임이 없어 이름이 비어 있으면 "고객"으로 표시한다. */
@@ -122,7 +128,7 @@ public class User extends BaseEntity {
 		this.email = null;
 		this.longitude = null;
 		this.latitude = null;
-		this.preferredStyleCodes = null;
+		this.preferredTagNames = null;
 		this.pushEnabled = false;
 	}
 
