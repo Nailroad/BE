@@ -98,7 +98,7 @@ class EstimateServiceTest {
 		when(userRepository.findByIdForUpdate(CUSTOMER_ID)).thenReturn(Optional.of(user(CUSTOMER_ID)));
 		when(userRepository.findByIdForUpdate(OWNER_ID)).thenReturn(Optional.of(user(OWNER_ID)));
 		when(shopRepository.findPublicShop(SHOP_ID)).thenReturn(Optional.of(shop));
-		when(designRepository.findByIdAndDeletedAtIsNull(DESIGN_ID)).thenReturn(Optional.of(design));
+		when(designRepository.findByIdAndVisibleTrueAndDeletedAtIsNull(DESIGN_ID)).thenReturn(Optional.of(design));
 		when(estimateRepository.save(any(Estimate.class))).thenAnswer(invocation -> {
 			Estimate saved = invocation.getArgument(0);
 			ReflectionTestUtils.setField(saved, "id", 100L);
@@ -166,7 +166,7 @@ class EstimateServiceTest {
 	// 없는 디자인이면 거절하는지 확인합니다.
 	@Test
 	void rejectsMissingDesign() {
-		when(designRepository.findByIdAndDeletedAtIsNull(DESIGN_ID)).thenReturn(Optional.empty());
+		when(designRepository.findByIdAndVisibleTrueAndDeletedAtIsNull(DESIGN_ID)).thenReturn(Optional.empty());
 
 		assertError(DesignErrorCode.DESIGN_NOT_FOUND, request(DESIGN_ID, null, List.of(PreferredSlot.anyTime(TOMORROW))));
 	}
