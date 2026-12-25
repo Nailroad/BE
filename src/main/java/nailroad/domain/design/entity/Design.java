@@ -7,6 +7,9 @@ import lombok.Builder;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import nailroad.domain.shop.entity.Shop;
+import org.hibernate.annotations.ColumnDefault;
+
+import java.time.LocalDateTime;
 
 @Getter
 @Entity
@@ -35,18 +38,37 @@ public class Design {
 	@Column(name = "image_height")
 	private Integer imageHeight;
 
+	/** 샵 안에서의 노출 순서. 작을수록 앞이고, 값이 같으면 먼저 등록한 디자인이 앞이다. */
+	@Column(name = "sort_order", nullable = false)
+	@ColumnDefault("0")
+	private int sortOrder;
+
+	/** 사장님이 삭제한 시각. 기존 견적이 디자인 정보를 계속 보여줄 수 있게 행은 남긴다. */
+	@Column(name = "deleted_at")
+	private LocalDateTime deletedAt;
+
 	@Builder
 	public Design(
 		Shop shop,
 		String name,
 		String designImageUrl,
 		Integer imageWidth,
-		Integer imageHeight
+		Integer imageHeight,
+		int sortOrder
 	) {
 		this.shop = shop;
 		this.name = name;
 		this.designImageUrl = designImageUrl;
 		this.imageWidth = imageWidth;
 		this.imageHeight = imageHeight;
+		this.sortOrder = sortOrder;
+	}
+
+	public void changeSortOrder(int sortOrder) {
+		this.sortOrder = sortOrder;
+	}
+
+	public void delete(LocalDateTime deletedAt) {
+		this.deletedAt = deletedAt;
 	}
 }

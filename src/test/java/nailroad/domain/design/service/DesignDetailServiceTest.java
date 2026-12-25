@@ -45,7 +45,7 @@ class DesignDetailServiceTest {
                 HashtagGroup.MOOD, true, 1);
         FilterOption cherry = DesignServiceTest.option(6L, FilterType.HASHTAG, "CHERRY_BLOSSOM_NAIL", "#벚꽃네일",
                 HashtagGroup.SEASON, false, 43);
-        when(designs.findById(87L)).thenReturn(Optional.of(design));
+        when(designs.findByIdAndDeletedAtIsNull(87L)).thenReturn(Optional.of(design));
         List<DesignFilter> attachedFilters = List.of(
                 DesignServiceTest.attached(design, wedding), DesignServiceTest.attached(design, cherry),
                 DesignServiceTest.attached(design, pink), DesignServiceTest.attached(design, soft),
@@ -77,7 +77,7 @@ class DesignDetailServiceTest {
     @Test
     void returnsEmptyFiltersAndFalseLiked() {
         Design design = design();
-        when(designs.findById(87L)).thenReturn(Optional.of(design));
+        when(designs.findByIdAndDeletedAtIsNull(87L)).thenReturn(Optional.of(design));
         when(designFilters.findByDesign_IdIn(List.of(87L))).thenReturn(List.of());
 
         DesignDetailResponse response = service.getDetail(null, 87L);
@@ -100,7 +100,7 @@ class DesignDetailServiceTest {
 
     @Test
     void returnsNotFoundForUnknownDesign() {
-        when(designs.findById(87L)).thenReturn(Optional.empty());
+        when(designs.findByIdAndDeletedAtIsNull(87L)).thenReturn(Optional.empty());
 
         CustomException exception = assertThrows(CustomException.class,
                 () -> service.getDetail(null, 87L));
