@@ -6,6 +6,7 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
 import nailroad.domain.design.code.DesignErrorCode;
 import nailroad.domain.design.dto.DesignDetailResponse;
+import nailroad.domain.design.dto.DesignRecommendationResponse;
 import nailroad.domain.design.dto.DesignSearchResponse;
 import nailroad.domain.design.dto.response.DesignFilterListResponse;
 import nailroad.domain.design.service.DesignService;
@@ -54,6 +55,19 @@ public class DesignController {
             노출 중인 항목만 내려주며, 해시태그는 구분별로 묶습니다.""")
     public ApiResponse<DesignFilterListResponse> getFilters() {
         return ApiResponse.onSuccess("디자인 필터 목록을 조회했습니다.", designService.getFilters());
+    }
+
+    @GetMapping("/recommendations")
+    @Operation(summary = "맞춤형 네일 목록 조회", description = """
+            회원의 취향 해시태그와 겹치는 해시태그가 많은 디자인부터, 같으면 최신 디자인부터 조회합니다.
+            로그인하지 않았거나 취향이 없거나 겹치는 디자인이 없으면 빈 목록을 응답합니다.""")
+    public ApiResponse<DesignRecommendationResponse> getRecommendations(
+            @Parameter(hidden = true) @AuthenticationPrincipal User user,
+            @Parameter(description = "이전 응답의 nextCursor. 첫 페이지는 비워 둡니다.") @RequestParam(required = false) String cursor,
+            @Parameter(description = "한 번에 조회할 개수 (기본 20, 최대 50)") @RequestParam(defaultValue = "20") String size
+    ) {
+        return ApiResponse.onSuccess("맞춤형 네일 목록을 조회했습니다.",
+                designService.getRecommendations(userId(user), cursor, size));
     }
 
     @GetMapping("/{designId}")
