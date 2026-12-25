@@ -72,7 +72,7 @@ public final class CustomerReservationQueryResponse {
 		@Schema(description = "제거 항목. GEL(젤 제거), EXTENSION(연장 제거). 제거가 필요 없으면 빈 목록") List<RemovalItem> removalItems,
 		@Schema(description = "시술 참고사항") String customerRequest,
 		@Schema(description = "시술 시작 시각") LocalDateTime startsAt,
-		@Schema(description = "가격(원)") Integer price,
+		@Schema(description = "견적 금액(원). 예약금은 deposit.price") Integer price,
 		@Schema(description = "예상 소요 시간(분)") Integer durationMinutes,
 		@Schema(description = "입금 대기가 아니면 null") Deposit deposit,
 		@Schema(description = "취소한 주체 (CUSTOMER: 고객, OWNER: 사장님, ADMIN: 운영팀, SYSTEM: 자동 취소). 취소된 예약이 아니면 null")
