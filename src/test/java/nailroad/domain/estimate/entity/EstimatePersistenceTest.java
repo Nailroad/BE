@@ -12,6 +12,7 @@ import java.util.List;
 import java.util.UUID;
 import nailroad.domain.design.entity.Design;
 import nailroad.domain.estimate.enums.EstimateRequestType;
+import nailroad.domain.estimate.enums.RemovalItem;
 import nailroad.domain.estimate.enums.RemovalType;
 import nailroad.domain.shop.entity.Shop;
 import nailroad.domain.shop.enums.ShopApprovalStatus;
@@ -74,8 +75,10 @@ class EstimatePersistenceTest {
 				.requestType(EstimateRequestType.SINGLE)
 				.preferredSlots(slots)
 				.expiresAt(LocalDateTime.of(2026, 12, 2, 23, 59))
-				.extensionRequired(false)
+				.extensionRequired(true)
+				.extensionCount(10)
 				.removalType(RemovalType.SAME_SALON)
+				.removalItems(List.of(RemovalItem.GEL, RemovalItem.EXTENSION))
 				.customerRequest("손톱이 짧아요")
 				.build()).getId();
 		});
@@ -86,6 +89,8 @@ class EstimatePersistenceTest {
 			assertEquals("glitter", found.getDesign().getName());
 			assertEquals("designs/glitter.jpg", found.getEstimateImageUrl());
 			assertEquals(slots, found.getPreferredSlots());
+			assertEquals(10, found.getExtensionCount());
+			assertEquals(List.of(RemovalItem.GEL, RemovalItem.EXTENSION), found.getRemovalItems());
 			assertNull(found.getRadiusKm());
 		});
 	}

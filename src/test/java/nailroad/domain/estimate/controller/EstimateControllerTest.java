@@ -33,7 +33,7 @@ class EstimateControllerTest {
 
 	private static final EstimateCreateRequest REQUEST = new EstimateCreateRequest(12L, null,
 		EstimateRequestType.SINGLE, 3L, null, null, null, null, null,
-		List.of(PreferredSlot.anyTime(LocalDate.of(2026, 12, 2))), false, RemovalType.NONE, null);
+		List.of(PreferredSlot.anyTime(LocalDate.of(2026, 12, 2))), false, null, RemovalType.NONE, null, null);
 
 	private final EstimateService service = mock(EstimateService.class);
 	private final EstimateCandidateService candidateService = mock(EstimateCandidateService.class);

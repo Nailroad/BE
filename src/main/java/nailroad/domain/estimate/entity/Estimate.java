@@ -21,6 +21,7 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 import nailroad.domain.design.entity.Design;
 import nailroad.domain.estimate.enums.EstimateRequestType;
+import nailroad.domain.estimate.enums.RemovalItem;
 import nailroad.domain.estimate.enums.RemovalType;
 import nailroad.domain.user.entity.User;
 import nailroad.global.common.BaseCreatedEntity;
@@ -72,9 +73,18 @@ public class Estimate extends BaseCreatedEntity {
 	@Column(name = "extension_required")
 	private Boolean extensionRequired;
 
+	/** 연장 개수. 연장이 필요할 때만 있다. */
+	@Column(name = "extension_count")
+	private Integer extensionCount;
+
 	@Enumerated(EnumType.STRING)
 	@Column(name = "removal_type")
 	private RemovalType removalType;
+
+	/** 제거 항목. 자샵·타샵 제거일 때만 있고, 제거가 필요 없으면 비어 있다. */
+	@JdbcTypeCode(SqlTypes.JSON)
+	@Column(name = "removal_items")
+	private List<RemovalItem> removalItems;
 
 	@Column(name = "customer_request")
 	private String customerRequest;
@@ -97,7 +107,9 @@ public class Estimate extends BaseCreatedEntity {
 		BigDecimal longitude,
 		BigDecimal latitude,
 		Boolean extensionRequired,
+		Integer extensionCount,
 		RemovalType removalType,
+		List<RemovalItem> removalItems,
 		String customerRequest,
 		String selectedLocation,
 		Integer radiusKm
@@ -111,7 +123,9 @@ public class Estimate extends BaseCreatedEntity {
 		this.longitude = longitude;
 		this.latitude = latitude;
 		this.extensionRequired = extensionRequired;
+		this.extensionCount = extensionCount;
 		this.removalType = removalType;
+		this.removalItems = removalItems == null ? null : List.copyOf(removalItems);
 		this.customerRequest = customerRequest;
 		this.selectedLocation = selectedLocation;
 		this.radiusKm = radiusKm;
@@ -119,5 +133,9 @@ public class Estimate extends BaseCreatedEntity {
 
 	public List<PreferredSlot> getPreferredSlots() {
 		return preferredSlots == null ? List.of() : List.copyOf(preferredSlots);
+	}
+
+	public List<RemovalItem> getRemovalItems() {
+		return removalItems == null ? List.of() : List.copyOf(removalItems);
 	}
 }
