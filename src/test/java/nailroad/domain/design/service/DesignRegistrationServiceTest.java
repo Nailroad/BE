@@ -1,5 +1,7 @@
 package nailroad.domain.design.service;
 
+import jakarta.validation.Validation;
+import jakarta.validation.ValidatorFactory;
 import java.util.List;
 import java.util.Optional;
 import nailroad.domain.design.code.DesignErrorCode;
@@ -27,6 +29,7 @@ import nailroad.global.exception.CustomException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -34,6 +37,7 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -122,6 +126,20 @@ class DesignRegistrationServiceTest {
 			List.of(new FilterItem("NUDE", "누드")),
 			List.of(new FilterItem("PURE_NAIL", "#청순네일"), new FilterItem("WEDDING_NAIL", "#웨딩네일"))
 		), response);
+	}
+
+	// 이름을 보내지 않거나 비워서 보내도 요청 검증을 통과하고, 이름 없이 저장하는지 확인한다.
+	@ParameterizedTest
+	@NullSource
+	@ValueSource(strings = {"", " "})
+	void savesDesignWithoutName(String name) {
+		DesignRegistrationRequest unnamed = new DesignRegistrationRequest(name, IMAGE_KEY, 1080, 1350);
+		when(classifier.classify(IMAGE_KEY, name)).thenReturn(classification);
+
+		try (ValidatorFactory factory = Validation.buildDefaultValidatorFactory()) {
+			assertTrue(factory.getValidator().validate(unnamed).isEmpty());
+		}
+		assertNull(service.register(OWNER_ID, SHOP_ID, unnamed).name());
 	}
 
 	// 타인 소유 샵에는 분류를 요청하지 않고 거부하는지 확인한다.
