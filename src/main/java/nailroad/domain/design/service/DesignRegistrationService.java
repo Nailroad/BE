@@ -4,6 +4,7 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
@@ -35,7 +36,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.util.StringUtils;
 
 /**
- * 사장님이 올린 디자인 이미지를 AI 분류 서버로 분류해 필터와 함께 저장한다.
+ * 사장님이나 관리자가 올린 디자인 이미지를 AI 분류 서버로 분류해 필터와 함께 저장한다.
  * 분류는 몇 초 걸리므로 트랜잭션 밖에서 기다리고, 결과가 오면 디자인과 필터를 한 트랜잭션으로 저장한다.
  * 분류에 실패하면 디자인을 저장하지 않아 필터가 하나도 없는 디자인이 생기지 않게 한다.
  */
@@ -55,21 +56,37 @@ public class DesignRegistrationService {
 	private final TransactionTemplate transactionTemplate;
 
 	public DesignRegistrationResponse register(Long userId, Long shopId, DesignRegistrationRequest request) {
-		transactionTemplate.executeWithoutResult(status -> validateRegistrable(shopRepository.findById(shopId), userId));
+		return register(shopId, request, shop -> {
+			if (!shop.getUser().getId().equals(userId)) {
+				throw new CustomException(DesignErrorCode.NOT_SHOP_OWNER);
+			}
+		});
+	}
+
+	/** 관리자가 샵 대신 등록한다. 샵 소유자인지만 확인하지 않는다. */
+	public DesignRegistrationResponse registerByAdmin(Long shopId, DesignRegistrationRequest request) {
+		return register(shopId, request, shop -> { });
+	}
+
+	private DesignRegistrationResponse register(
+		Long shopId, DesignRegistrationRequest request, Consumer<Shop> ownerCheck
+	) {
+		transactionTemplate.executeWithoutResult(
+			status -> validateRegistrable(shopRepository.findById(shopId), ownerCheck));
 		if (!isDesignImageKeyOf(shopId, request.imageKey())) {
 			throw new CustomException(DesignErrorCode.INVALID_IMAGE_KEY);
 		}
 
 		DesignClassification classification = classifierClient.classify(request.imageKey(), request.name());
 
-		return transactionTemplate.execute(status -> save(userId, shopId, request, classification));
+		return transactionTemplate.execute(status -> save(shopId, request, classification, ownerCheck));
 	}
 
 	private DesignRegistrationResponse save(
-		Long userId, Long shopId, DesignRegistrationRequest request, DesignClassification classification
+		Long shopId, DesignRegistrationRequest request, DesignClassification classification, Consumer<Shop> ownerCheck
 	) {
 		// 순서 변경과 같은 샵 잠금을 잡아, 새 디자인이 항상 맨 뒤 순서를 받게 한다.
-		Shop shop = validateRegistrable(shopRepository.findByIdForUpdate(shopId), userId);
+		Shop shop = validateRegistrable(shopRepository.findByIdForUpdate(shopId), ownerCheck);
 		Map<FilterType, List<FilterOption>> selected = resolve(classification);
 
 		Design design = designRepository.save(Design.builder()
@@ -103,11 +120,9 @@ public class DesignRegistrationService {
 		);
 	}
 
-	private static Shop validateRegistrable(Optional<Shop> found, Long userId) {
+	private static Shop validateRegistrable(Optional<Shop> found, Consumer<Shop> ownerCheck) {
 		Shop shop = found.orElseThrow(() -> new CustomException(ShopErrorCode.NOT_FOUND));
-		if (!shop.getUser().getId().equals(userId)) {
-			throw new CustomException(DesignErrorCode.NOT_SHOP_OWNER);
-		}
+		ownerCheck.accept(shop);
 		if (shop.getApprovalStatus() != ShopApprovalStatus.APPROVED) {
 			throw new CustomException(DesignErrorCode.SHOP_NOT_APPROVED);
 		}
