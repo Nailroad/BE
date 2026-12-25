@@ -32,6 +32,7 @@ import nailroad.domain.estimate.enums.CustomerEstimateFilter;
 import nailroad.domain.estimate.enums.CustomerEstimateStatus;
 import nailroad.domain.estimate.enums.EstimateRequestType;
 import nailroad.domain.estimate.enums.EstimateResponseStatus;
+import nailroad.domain.estimate.enums.RemovalItem;
 import nailroad.domain.estimate.enums.RemovalType;
 import nailroad.domain.estimate.repository.EstimateRepository;
 import nailroad.domain.estimate.repository.EstimateResponseRepository;
@@ -157,7 +158,7 @@ class AdminEstimateServiceTest {
 		Detail detail = service.getDetail(101L);
 
 		assertEquals(new Detail(101L, CustomerEstimateStatus.REQUESTED, "https://cdn.example.com/estimates/7/a.jpg",
-			"김민지", CREATED_AT, "서대문구", true, RemovalType.SAME_SALON, List.of(THU, THU.plusDays(1)), List.of(
+			"김민지", CREATED_AT, "서대문구", true, 3, RemovalType.SAME_SALON, List.of(RemovalItem.GEL), List.of(THU, THU.plusDays(1)), List.of(
 				new ShopAnswer("네일로드", AnswerStatus.ANSWERED, 68000, 90),
 				new ShopAnswer("손끝", AnswerStatus.DECLINED, null, null),
 				new ShopAnswer("오늘네일", AnswerStatus.PENDING, null, null),
@@ -191,7 +192,8 @@ class AdminEstimateServiceTest {
 		Estimate estimate = Estimate.builder().user(customer).estimateImageUrl("estimates/7/a.jpg").requestType(type)
 			.preferredSlots(List.of(PreferredSlot.anyTime(THU.plusDays(1)), PreferredSlot.anyTime(THU),
 				PreferredSlot.anyTime(THU.plusDays(1))))
-			.expiresAt(NOW.plusHours(20)).extensionRequired(true).removalType(RemovalType.SAME_SALON)
+			.expiresAt(NOW.plusHours(20)).extensionRequired(true).extensionCount(3).removalType(RemovalType.SAME_SALON)
+			.removalItems(List.of(RemovalItem.GEL))
 			.selectedLocation(location).build();
 		ReflectionTestUtils.setField(estimate, "id", id);
 		ReflectionTestUtils.setField(estimate, "createdAt", CREATED_AT);

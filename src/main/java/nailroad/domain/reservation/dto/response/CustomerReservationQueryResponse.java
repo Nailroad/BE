@@ -3,6 +3,7 @@ package nailroad.domain.reservation.dto.response;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.LocalDateTime;
 import java.util.List;
+import nailroad.domain.estimate.enums.RemovalItem;
 import nailroad.domain.estimate.enums.RemovalType;
 import nailroad.domain.reservation.enums.CancelledBy;
 import nailroad.domain.reservation.enums.ReservationStatus;
@@ -63,8 +64,10 @@ public final class CustomerReservationQueryResponse {
 		String shopName,
 		@Schema(description = "견적을 요청한 이미지") String imageUrl,
 		@Schema(description = "연장 여부") Boolean extensionRequired,
+		@Schema(description = "연장 개수. 연장이 필요 없으면 null") Integer extensionCount,
 		@Schema(description = "제거 여부 (NONE: 제거 없음, SAME_SALON: 자샵 제거, DIFFERENT_SALON: 타샵 제거)")
 		RemovalType removalType,
+		@Schema(description = "제거 항목. GEL(젤 제거), EXTENSION(연장 제거). 제거가 필요 없으면 빈 목록") List<RemovalItem> removalItems,
 		@Schema(description = "시술 참고사항") String customerRequest,
 		@Schema(description = "시술 시작 시각") LocalDateTime startsAt,
 		@Schema(description = "예상 소요 시간(분)") Integer durationMinutes,

@@ -78,7 +78,7 @@ public class CustomerReservationService {
 		Estimate estimate = response.getEstimate();
 		return new DetailResponse(reservation.getId(), reservation.getStatus(),
 			response.getShop().getShopName(), imageUrl(estimate), estimate.getExtensionRequired(),
-			estimate.getRemovalType(), estimate.getCustomerRequest(), reservation.getStartsAt(),
+			estimate.getExtensionCount(), estimate.getRemovalType(), estimate.getRemovalItems(), estimate.getCustomerRequest(), reservation.getStartsAt(),
 			response.getDurationTimes(), deposit(reservation),
 			reservation.getCancelledBy(), reservation.getCancelReason(),
 			reservation.isRefundable(LocalDateTime.now(clock)));

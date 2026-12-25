@@ -5,6 +5,7 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
 import nailroad.domain.estimate.enums.CustomerEstimateStatus;
+import nailroad.domain.estimate.enums.RemovalItem;
 import nailroad.domain.estimate.enums.RemovalType;
 
 public final class AdminEstimateQueryResponse {
@@ -36,7 +37,9 @@ public final class AdminEstimateQueryResponse {
 		@Schema(description = "요청일") LocalDateTime createdAt,
 		@Schema(description = "희망 지역. 지정샵 요청이면 그 샵 이름") String region,
 		Boolean extensionRequired,
+		@Schema(description = "연장 개수. 연장이 필요 없으면 null") Integer extensionCount,
 		RemovalType removalType,
+		@Schema(description = "제거 항목. GEL(젤 제거), EXTENSION(연장 제거). 제거가 필요 없으면 빈 목록") List<RemovalItem> removalItems,
 		List<LocalDate> preferredDates,
 		@Schema(description = "샵별 견적 요청 현황") List<ShopAnswer> shops
 	) {
