@@ -6,6 +6,7 @@ import nailroad.domain.user.dto.MyLikeResponse.LikePage;
 import nailroad.domain.user.dto.MyLikeResponse.ShopItem;
 import nailroad.domain.user.entity.User;
 import nailroad.domain.user.service.MyLikeService;
+import nailroad.domain.user.service.UserPreferenceService;
 import nailroad.domain.user.service.UserWithdrawalService;
 import nailroad.global.code.GlobalErrorCode;
 import nailroad.global.exception.CustomException;
@@ -17,6 +18,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -32,6 +34,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -39,8 +42,9 @@ class UserControllerTest {
 
 	private final UserWithdrawalService withdrawalService = mock(UserWithdrawalService.class);
 	private final MyLikeService myLikeService = mock(MyLikeService.class);
+	private final UserPreferenceService preferenceService = mock(UserPreferenceService.class);
 	private final UserController controller = new UserController(withdrawalService, myLikeService,
-		new AuthCookieUtil(false, "Lax"));
+		preferenceService, new AuthCookieUtil(false, "Lax"));
 	private final MockMvc mockMvc = MockMvcBuilders.standaloneSetup(controller)
 		.setCustomArgumentResolvers(new AuthenticationPrincipalArgumentResolver())
 		.setControllerAdvice(new GlobalExceptionHandler())
@@ -137,5 +141,39 @@ class UserControllerTest {
 			.andExpect(status().isUnauthorized())
 			.andExpect(jsonPath("$.code").value("COMMON401"));
 		verifyNoInteractions(myLikeService);
+	}
+
+	// PATCH /api/v1/users/me/preferred-tags가 로그인한 사용자의 취향 해시태그를 보낸 순서대로 저장하는지 확인한다.
+	@Test
+	void savesPreferredTags() throws Exception {
+		authenticate();
+
+		mockMvc.perform(patch("/api/v1/users/me/preferred-tags").contentType(MediaType.APPLICATION_JSON)
+				.content("{\"tagNames\":[\"KNIT_NAIL\",\"SOFT_NAIL\"]}"))
+			.andExpect(status().isOk());
+
+		verify(preferenceService).changePreferredTags(7L, List.of("KNIT_NAIL", "SOFT_NAIL"));
+	}
+
+	// 해시태그 목록이 없거나 비어 있거나 빈 값이 있으면 저장하지 않고 잘못된 요청으로 응답하는지 확인한다.
+	@ParameterizedTest
+	@ValueSource(strings = {"{}", "{\"tagNames\":[]}", "{\"tagNames\":[null]}", "{\"tagNames\":[\" \"]}"})
+	void rejectsInvalidPreferredTags(String body) throws Exception {
+		authenticate();
+
+		mockMvc.perform(patch("/api/v1/users/me/preferred-tags").contentType(MediaType.APPLICATION_JSON).content(body))
+			.andExpect(status().isBadRequest());
+
+		verifyNoInteractions(preferenceService);
+	}
+
+	// 인증된 사용자가 없으면 취향을 저장하지 않고 인증 오류를 반환하는지 확인한다.
+	@Test
+	void rejectsPreferredTagsWithoutAuthentication() throws Exception {
+		mockMvc.perform(patch("/api/v1/users/me/preferred-tags").contentType(MediaType.APPLICATION_JSON)
+				.content("{\"tagNames\":[\"SOFT_NAIL\"]}"))
+			.andExpect(status().isUnauthorized());
+
+		verifyNoInteractions(preferenceService);
 	}
 }
