@@ -9,6 +9,7 @@ import java.util.UUID;
 import nailroad.domain.design.entity.Design;
 import nailroad.domain.design.repository.DesignRepository;
 import nailroad.domain.estimate.entity.Estimate;
+import nailroad.domain.image.service.CloudFrontImageUrlService;
 import nailroad.domain.reservation.entity.Reservation;
 import nailroad.domain.shop.dto.response.DesignerResponse;
 import nailroad.domain.shop.dto.response.OwnerShopResponse;
@@ -51,7 +52,8 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 	"spring.datasource.username=${DB_USERNAME}",
 	"spring.datasource.password=${DB_PASSWORD}",
 	"spring.jpa.hibernate.ddl-auto=create-drop",
-	"spring.jpa.properties.jakarta.persistence.create-database-schemas=true"
+	"spring.jpa.properties.jakarta.persistence.create-database-schemas=true",
+	"app.cloudfront.base-url=https://images.example.com"
 })
 class OwnerShopPersistenceTest {
 
@@ -96,8 +98,21 @@ class OwnerShopPersistenceTest {
 
 		assertEquals(new OwnerShopResponse(shop.getId(), "오늘네일", ShopApprovalStatus.PENDING, null,
 			"02-123-4567", "010-0000-1001", "서울특별시 관악구 남부순환로 1800", "2층 201호", "국민은행",
-			"12345678901234", "김사장", 0, List.of()),
+			"12345678901234", "김사장", 0, List.of(), List.of()),
 			service.getMyShop(owner.getId()));
+	}
+
+	// 샵 사진을 저장된 순서대로, 수정할 때 다시 보낼 키와 조회 URL을 함께 내려주는지 확인한다.
+	@Test
+	void returnsImagesInSavedOrder() {
+		Shop shop = shop(owner, ShopApprovalStatus.APPROVED);
+		transactionTemplate.executeWithoutResult(status -> entityManager.find(Shop.class, shop.getId())
+			.updateBasicInfo(null, null, null, null, List.of("shops/1/b.jpg", "shops/1/a.jpg"), null, null));
+
+		assertEquals(List.of(
+				new OwnerShopResponse.Image("shops/1/b.jpg", "https://images.example.com/shops/1/b.jpg"),
+				new OwnerShopResponse.Image("shops/1/a.jpg", "https://images.example.com/shops/1/a.jpg")),
+			service.getMyShop(owner.getId()).images());
 	}
 
 	// 내 샵의 디자이너만 등록순으로 보여주는지 확인한다.
@@ -202,7 +217,7 @@ class OwnerShopPersistenceTest {
 	@EnableAutoConfiguration
 	@EntityScan(basePackageClasses = {Shop.class, User.class, Reservation.class, Estimate.class, Design.class})
 	@EnableJpaRepositories(basePackageClasses = {ShopRepository.class, DesignRepository.class, UserRepository.class})
-	@Import({OwnerShopService.class, JpaAuditingConfig.class})
+	@Import({OwnerShopService.class, CloudFrontImageUrlService.class, JpaAuditingConfig.class})
 	static class PersistenceConfig {
 	}
 }
