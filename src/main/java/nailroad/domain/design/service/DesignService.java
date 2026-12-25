@@ -122,16 +122,22 @@ public class DesignService {
                 searchCursor, pageSize + 1, search, optionIdGroups);
         boolean hasNext = matchingIds.size() > pageSize;
         List<Long> pageIds = matchingIds.subList(0, Math.min(pageSize, matchingIds.size()));
-        Map<Long, Design> designsById = new HashMap<>();
-        Map<Long, Map<FilterType, List<FilterItem>>> filters = Map.of();
-        Set<Long> likedIds = Set.of();
-        if (!pageIds.isEmpty()) {
-            designRepository.findByIdIn(pageIds).forEach(design -> designsById.put(design.getId(), design));
-            filters = filtersByDesign(pageIds);
-            likedIds = likedDesignIds(userId, pageIds);
+        Long nextCursor = hasNext ? pageIds.getLast() : null;
+        long totalCount = designSearchRepository.countMatching(search, optionIdGroups);
+        return new DesignSearchResponse(getItems(userId, pageIds), pageSize, hasNext, nextCursor, totalCount);
+    }
+
+    /** 디자인 목록에 보여줄 항목을 받은 ID 순서대로 만든다. 검색과 맞춤형 네일 추천이 함께 쓴다. */
+    private List<DesignSearchResponse.Item> getItems(Long userId, List<Long> designIds) {
+        if (designIds.isEmpty()) {
+            return List.of();
         }
+        Map<Long, Design> designsById = new HashMap<>();
+        designRepository.findByIdIn(designIds).forEach(design -> designsById.put(design.getId(), design));
+        Map<Long, Map<FilterType, List<FilterItem>>> filters = filtersByDesign(designIds);
+        Set<Long> likedIds = likedDesignIds(userId, designIds);
         List<DesignSearchResponse.Item> items = new ArrayList<>();
-        for (Long id : pageIds) {
+        for (Long id : designIds) {
             Design design = designsById.get(id);
             Map<FilterType, List<FilterItem>> designFilters = filters.getOrDefault(id, Map.of());
             items.add(new DesignSearchResponse.Item(
@@ -143,9 +149,7 @@ public class DesignService {
                     designFilters.getOrDefault(FilterType.COLOR, List.of()),
                     likedIds.contains(id)));
         }
-        Long nextCursor = hasNext ? pageIds.getLast() : null;
-        long totalCount = designSearchRepository.countMatching(search, optionIdGroups);
-        return new DesignSearchResponse(items, pageSize, hasNext, nextCursor, totalCount);
+        return items;
     }
 
     /** 로그인한 회원이 좋아요한 디자인 ID. 로그인하지 않았으면 비어 있다. */
