@@ -32,6 +32,7 @@ import nailroad.domain.shop.repository.ShopRepository;
 import nailroad.global.exception.CustomException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.util.StringUtils;
 
 /**
  * 사장님이 올린 디자인 이미지를 AI 분류 서버로 분류해 필터와 함께 저장한다.
@@ -73,7 +74,7 @@ public class DesignRegistrationService {
 
 		Design design = designRepository.save(Design.builder()
 			.shop(shop)
-			.name(request.name())
+			.name(StringUtils.hasText(request.name()) ? request.name() : null)
 			.designImageUrl(request.imageKey())
 			.imageWidth(request.imageWidth())
 			.imageHeight(request.imageHeight())
