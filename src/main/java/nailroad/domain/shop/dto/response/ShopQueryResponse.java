@@ -24,6 +24,7 @@ public final class ShopQueryResponse {
 		@Schema(description = "다음 페이지 요청의 cursor에 전달할 마지막 샵 ID") Long nextCursor
 	) {
 
+		@Schema(name = "ShopListItem")
 		public record Item(
 			Long shopId,
 			String shopName,
