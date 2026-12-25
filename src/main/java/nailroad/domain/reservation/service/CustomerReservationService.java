@@ -4,6 +4,7 @@ import java.time.Clock;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Objects;
+import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import nailroad.domain.estimate.entity.Estimate;
 import nailroad.domain.estimate.entity.EstimateResponse;
@@ -17,6 +18,7 @@ import nailroad.domain.reservation.entity.Reservation;
 import nailroad.domain.reservation.enums.ReservationStatus;
 import nailroad.domain.reservation.repository.ReservationPaymentRepository;
 import nailroad.domain.reservation.repository.ReservationRepository;
+import nailroad.domain.shop.repository.ShopReviewRepository;
 import nailroad.global.code.GlobalErrorCode;
 import nailroad.global.exception.CustomException;
 import org.springframework.beans.factory.annotation.Value;
@@ -36,6 +38,7 @@ public class CustomerReservationService {
 
 	private final ReservationRepository reservationRepository;
 	private final ReservationPaymentRepository reservationPaymentRepository;
+	private final ShopReviewRepository shopReviewRepository;
 	private final CloudFrontImageUrlService imageUrlService;
 	private final Clock clock;
 
@@ -66,7 +69,10 @@ public class CustomerReservationService {
 		Slice<Reservation> page = reservationRepository.findPastPageByUserId(userId, ReservationStatus.CLOSED_STATUSES,
 			Objects.requireNonNullElse(cursor, Long.MAX_VALUE), PageRequest.ofSize(pageSize));
 
-		List<PastListResponse.Item> items = page.stream().map(this::toItem).toList();
+		Set<Long> reviewedIds = shopReviewRepository.findReviewedReservationIds(
+			page.stream().map(Reservation::getId).toList());
+		List<PastListResponse.Item> items = page.stream()
+			.map(reservation -> toItem(reservation, reviewedIds.contains(reservation.getId()))).toList();
 		Long nextCursor = page.hasNext() ? items.getLast().reservationId() : null;
 		return new PastListResponse(items, pageSize, page.hasNext(), nextCursor);
 	}
@@ -79,16 +85,16 @@ public class CustomerReservationService {
 		return new DetailResponse(reservation.getId(), reservation.getStatus(),
 			response.getShop().getShopName(), imageUrl(estimate), estimate.getExtensionRequired(),
 			estimate.getExtensionCount(), estimate.getRemovalType(), estimate.getRemovalItems(), estimate.getCustomerRequest(), reservation.getStartsAt(),
-			response.getDurationTimes(), deposit(reservation),
+			response.getPrice(), response.getDurationTimes(), deposit(reservation),
 			reservation.getCancelledBy(), reservation.getCancelReason(),
 			reservation.isRefundable(LocalDateTime.now(clock)));
 	}
 
-	private PastListResponse.Item toItem(Reservation reservation) {
+	private PastListResponse.Item toItem(Reservation reservation, boolean isReviewed) {
 		EstimateResponse response = reservation.getEstimateSchedule().getEstimateResponse();
 		return new PastListResponse.Item(reservation.getId(), reservation.getStatus(),
 			response.getShop().getShopName(), response.getShop().getShopAddress(),
-			imageUrl(response.getEstimate()), reservation.getStartsAt(), response.getPrice());
+			imageUrl(response.getEstimate()), reservation.getStartsAt(), response.getPrice(), isReviewed);
 	}
 
 	/** 입금 대기일 때만 예약금과 입금할 운영 계좌를 보여준다. */
