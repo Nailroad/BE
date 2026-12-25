@@ -1,6 +1,7 @@
 package nailroad.domain.admin.service;
 
 import jakarta.persistence.EntityManager;
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
@@ -8,6 +9,7 @@ import nailroad.domain.admin.dto.response.AdminShopQueryResponse.Detail;
 import nailroad.domain.admin.dto.response.AdminShopQueryResponse.Item;
 import nailroad.domain.admin.dto.response.AdminShopQueryResponse.ListResponse;
 import nailroad.domain.design.entity.Design;
+import nailroad.domain.design.repository.DesignRepository;
 import nailroad.domain.estimate.entity.Estimate;
 import nailroad.domain.notification.entity.Notification;
 import nailroad.domain.notification.enums.NotificationType;
@@ -74,7 +76,7 @@ class AdminShopPersistenceTest {
 
 	@AfterEach
 	void cleanUp() {
-		transactionTemplate.executeWithoutResult(status -> List.of("Notification", "Shop", "User")
+		transactionTemplate.executeWithoutResult(status -> List.of("Notification", "Design", "Shop", "User")
 			.forEach(entity -> entityManager.createQuery("delete from " + entity).executeUpdate()));
 	}
 
@@ -91,7 +93,27 @@ class AdminShopPersistenceTest {
 		assertEquals(List.of(rejected.getId(), approved.getId(), pending.getId()),
 			response.shops().stream().map(Item::shopId).toList());
 		assertEquals(new Item(pending.getId(), "오늘네일", "02-123-4567", "서울특별시 관악구 남부순환로 1800", "2층 201호",
-			ShopApprovalStatus.PENDING), response.shops().getLast());
+			ShopApprovalStatus.PENDING, 0), response.shops().getLast());
+	}
+
+	// 샵마다 등록된 디자인 수를 세고, 숨긴 디자인은 포함하고 삭제한 디자인은 빼는지 확인한다.
+	@Test
+	void countsDesignsPerShop() {
+		Shop withDesigns = shop("오늘네일", ShopApprovalStatus.APPROVED);
+		shop("봄네일", ShopApprovalStatus.APPROVED);
+		transactionTemplate.executeWithoutResult(status -> {
+			entityManager.persist(Design.builder().shop(withDesigns).build());
+			Design hidden = Design.builder().shop(withDesigns).build();
+			hidden.changeVisibility(false);
+			entityManager.persist(hidden);
+			Design deleted = Design.builder().shop(withDesigns).build();
+			deleted.delete(LocalDateTime.now());
+			entityManager.persist(deleted);
+		});
+
+		ListResponse response = service.getList(ShopApprovalStatus.APPROVED);
+
+		assertEquals(List.of(0L, 2L), response.shops().stream().map(Item::designCount).toList());
 	}
 
 	// 승인 상태로 거르면 그 상태의 신청만 보여주는지 확인한다.
@@ -221,7 +243,8 @@ class AdminShopPersistenceTest {
 	@EnableAutoConfiguration
 	@EntityScan(basePackageClasses = {Notification.class, Shop.class, User.class, Reservation.class, Estimate.class,
 		Design.class})
-	@EnableJpaRepositories(basePackageClasses = {NotificationRepository.class, ShopRepository.class, UserRepository.class})
+	@EnableJpaRepositories(basePackageClasses = {DesignRepository.class, NotificationRepository.class,
+		ShopRepository.class, UserRepository.class})
 	@Import({AdminShopService.class, NotificationService.class, JpaAuditingConfig.class})
 	static class PersistenceConfig {
 	}

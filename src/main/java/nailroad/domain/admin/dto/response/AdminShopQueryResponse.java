@@ -24,7 +24,8 @@ public final class AdminShopQueryResponse {
 		@Schema(description = "매장 전화번호") String shopPhone,
 		String shopAddress,
 		String detailAddress,
-		ShopApprovalStatus approvalStatus
+		ShopApprovalStatus approvalStatus,
+		@Schema(description = "등록된 디자인 수. 숨긴 디자인도 포함합니다.") long designCount
 	) {
 	}
 

@@ -38,7 +38,8 @@ class AdminShopControllerTest {
 	@Test
 	void getsApplicationList() throws Exception {
 		when(adminShopService.getList(ShopApprovalStatus.PENDING)).thenReturn(new ListResponse(1, List.of(
-			new Item(3L, "오늘네일", "02-123-4567", "서울특별시 관악구 남부순환로 1800", "2층 201호", ShopApprovalStatus.PENDING))));
+			new Item(3L, "오늘네일", "02-123-4567", "서울특별시 관악구 남부순환로 1800", "2층 201호", ShopApprovalStatus.PENDING,
+				12))));
 
 		mockMvc.perform(get("/api/v1/admin/shops").param("approvalStatus", "PENDING"))
 			.andExpect(status().isOk())
@@ -48,7 +49,8 @@ class AdminShopControllerTest {
 			.andExpect(jsonPath("$.result.shops[0].shopPhone").value("02-123-4567"))
 			.andExpect(jsonPath("$.result.shops[0].shopAddress").value("서울특별시 관악구 남부순환로 1800"))
 			.andExpect(jsonPath("$.result.shops[0].detailAddress").value("2층 201호"))
-			.andExpect(jsonPath("$.result.shops[0].approvalStatus").value("PENDING"));
+			.andExpect(jsonPath("$.result.shops[0].approvalStatus").value("PENDING"))
+			.andExpect(jsonPath("$.result.shops[0].designCount").value(12));
 	}
 
 	// 승인 상태를 보내지 않으면 전체를 조회하는지 확인한다.
