@@ -117,7 +117,7 @@ class DesignRecommendationPersistenceTest {
 		assertNull(response.nextCursor());
 	}
 
-	// 노출이 꺼진 해시태그는 겹쳐도 세지 않고, 공개되지 않은 샵의 디자인과 사장님이 삭제한 디자인은 빼는지 확인한다.
+	// 노출이 꺼진 해시태그는 겹쳐도 세지 않고, 공개되지 않은 샵의 디자인과 삭제하거나 숨긴 디자인은 빼는지 확인한다.
 	@Test
 	void ignoresHiddenHashtagsNonPublicShopsAndDeletedDesigns() {
 		User me = user(soft, knit, christmas);
@@ -126,7 +126,11 @@ class DesignRecommendationPersistenceTest {
 		design(publicShop, christmas);
 		design(shop(ShopApprovalStatus.PENDING), soft, knit);
 		Long deletedId = design(publicShop, soft, knit).getId();
-		transactionTemplate.executeWithoutResult(status -> entityManager.find(Design.class, deletedId).delete(LocalDateTime.now()));
+		Long hiddenId = design(publicShop, soft, knit).getId();
+		transactionTemplate.executeWithoutResult(status -> {
+			entityManager.find(Design.class, deletedId).delete(LocalDateTime.now());
+			entityManager.find(Design.class, hiddenId).changeVisibility(false);
+		});
 
 		DesignRecommendationResponse response = service.getRecommendations(me.getId(), null, "20");
 
