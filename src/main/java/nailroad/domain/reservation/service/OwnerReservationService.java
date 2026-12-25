@@ -2,6 +2,7 @@ package nailroad.domain.reservation.service;
 
 import java.util.List;
 import java.util.Objects;
+import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import nailroad.domain.estimate.entity.Estimate;
 import nailroad.domain.estimate.entity.EstimateResponse;
@@ -11,6 +12,8 @@ import nailroad.domain.reservation.code.ReservationErrorCode;
 import nailroad.domain.reservation.dto.response.OwnerReservationQueryResponse.DetailResponse;
 import nailroad.domain.reservation.dto.response.OwnerReservationQueryResponse.ListResponse;
 import nailroad.domain.reservation.entity.Reservation;
+import nailroad.domain.reservation.enums.OwnerReservationFilter;
+import nailroad.domain.reservation.enums.ReservationStatus;
 import nailroad.domain.reservation.repository.ReservationRepository;
 import nailroad.global.code.GlobalErrorCode;
 import nailroad.global.exception.CustomException;
@@ -31,18 +34,20 @@ public class OwnerReservationService {
 	private final ReservationRepository reservationRepository;
 	private final CloudFrontImageUrlService imageUrlService;
 
-	public ListResponse getList(Long ownerId, Long cursor, Integer size) {
+	public ListResponse getList(Long ownerId, OwnerReservationFilter filter, Long cursor, Integer size) {
 		int pageSize = Objects.requireNonNullElse(size, DEFAULT_PAGE_SIZE);
 		if (pageSize < 1 || pageSize > MAX_PAGE_SIZE || (cursor != null && cursor < 1)) {
 			throw new CustomException(GlobalErrorCode.BAD_REQUEST);
 		}
+		Set<ReservationStatus> statuses = Objects.requireNonNullElse(filter, OwnerReservationFilter.ALL).statuses();
 		long maxExclusiveId = Objects.requireNonNullElse(cursor, Long.MAX_VALUE);
-		Slice<Reservation> page = reservationRepository.findOwnerPage(ownerId, maxExclusiveId,
+		Slice<Reservation> page = reservationRepository.findOwnerPage(ownerId, statuses, maxExclusiveId,
 			PageRequest.ofSize(pageSize));
 
 		List<ListResponse.Item> items = page.stream().map(this::toItem).toList();
 		Long nextCursor = page.hasNext() ? items.getLast().reservationId() : null;
-		return new ListResponse(items, pageSize, page.hasNext(), nextCursor);
+		return new ListResponse(items, pageSize, page.hasNext(), nextCursor,
+			reservationRepository.countOwnerReservations(ownerId, statuses));
 	}
 
 	public DetailResponse getDetail(Long ownerId, Long reservationId) {
