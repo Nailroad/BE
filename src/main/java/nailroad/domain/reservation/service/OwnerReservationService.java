@@ -53,7 +53,7 @@ public class OwnerReservationService {
 		Estimate estimate = response.getEstimate();
 		return new DetailResponse(reservation.getId(), reservation.getStatus(), reservation.getUser().getName(),
 			imageUrlService.readUrl(estimate.getEstimateImageUrl()), estimate.getExtensionRequired(),
-			estimate.getRemovalType(), reservation.getStartsAt(), schedule.getDesigner().getName(),
+			estimate.getExtensionCount(), estimate.getRemovalType(), estimate.getRemovalItems(), reservation.getStartsAt(), schedule.getDesigner().getName(),
 			response.getPrice(), response.getDurationTimes(), estimate.getCustomerRequest(),
 			reservation.getCancelledBy(), reservation.getCancelReason());
 	}

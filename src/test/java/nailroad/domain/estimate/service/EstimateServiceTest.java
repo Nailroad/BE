@@ -42,6 +42,7 @@ import nailroad.domain.estimate.entity.EstimateResponse;
 import nailroad.domain.estimate.entity.PreferredSlot;
 import nailroad.domain.estimate.enums.EstimateRequestType;
 import nailroad.domain.estimate.enums.EstimateResponseStatus;
+import nailroad.domain.estimate.enums.RemovalItem;
 import nailroad.domain.estimate.enums.RemovalType;
 import nailroad.domain.estimate.repository.EstimateRepository;
 import nailroad.domain.estimate.repository.EstimateResponseRepository;
@@ -117,6 +118,8 @@ class EstimateServiceTest {
 		assertEquals(EstimateRequestType.SINGLE, estimate.getRequestType());
 		assertEquals(CUSTOMER_ID, estimate.getUser().getId());
 		assertEquals("손톱이 짧아요", estimate.getCustomerRequest());
+		assertNull(estimate.getExtensionCount());
+		assertEquals(List.of(RemovalItem.GEL, RemovalItem.EXTENSION), estimate.getRemovalItems());
 
 		List<EstimateResponse> responses = savedResponses();
 		assertEquals(1, responses.size());
@@ -175,7 +178,7 @@ class EstimateServiceTest {
 		Shop other = regionShop(otherShopId, everyDay(10, 20));
 		when(shopRepository.findPublicShop(otherShopId)).thenReturn(Optional.of(other));
 		EstimateCreateRequest toOtherShop = new EstimateCreateRequest(DESIGN_ID, null, EstimateRequestType.SINGLE,
-			otherShopId, null, null, null, null, null, List.of(PreferredSlot.anyTime(TOMORROW)), false, RemovalType.NONE,
+			otherShopId, null, null, null, null, null, List.of(PreferredSlot.anyTime(TOMORROW)), false, null, RemovalType.NONE, null,
 			null);
 
 		assertError(EstimateErrorCode.DESIGN_SHOP_ONLY, toOtherShop);
@@ -186,8 +189,8 @@ class EstimateServiceTest {
 	@Test
 	void rejectsDesignEstimateToRegion() {
 		EstimateCreateRequest designToRegion = new EstimateCreateRequest(DESIGN_ID, null, EstimateRequestType.REGION,
-			null, List.of(SHOP_ID), LAT, LNG, "강남역", 3, List.of(PreferredSlot.anyTime(TOMORROW)), false,
-			RemovalType.NONE, null);
+			null, List.of(SHOP_ID), LAT, LNG, "강남역", 3, List.of(PreferredSlot.anyTime(TOMORROW)), false, null,
+			RemovalType.NONE, null, null);
 
 		assertError(EstimateErrorCode.DESIGN_SHOP_ONLY, designToRegion);
 		verify(shopRepository, never()).findEstimateCandidatesInRadius(any(), any(), any(), anyInt());
@@ -202,8 +205,8 @@ class EstimateServiceTest {
 		when(shopRepository.findPublicShop(otherShopId)).thenReturn(Optional.of(other));
 
 		service.create(CUSTOMER_ID, new EstimateCreateRequest(null, UPLOADED_KEY, EstimateRequestType.SINGLE,
-			otherShopId, null, null, null, null, null, List.of(PreferredSlot.anyTime(TOMORROW)), false,
-			RemovalType.NONE, null));
+			otherShopId, null, null, null, null, null, List.of(PreferredSlot.anyTime(TOMORROW)), false, null,
+			RemovalType.NONE, null, null));
 
 		assertSame(other, savedResponses().getFirst().getShop());
 	}
@@ -293,7 +296,7 @@ class EstimateServiceTest {
 	@Test
 	void requiresShopForSingleRequest() {
 		EstimateCreateRequest withoutShop = new EstimateCreateRequest(DESIGN_ID, null, EstimateRequestType.SINGLE,
-			null, null, null, null, null, null, List.of(PreferredSlot.anyTime(TOMORROW)), false, RemovalType.NONE, null);
+			null, null, null, null, null, null, List.of(PreferredSlot.anyTime(TOMORROW)), false, null, RemovalType.NONE, null, null);
 
 		assertError(EstimateErrorCode.TARGET_REQUIRED, withoutShop);
 	}
@@ -414,7 +417,7 @@ class EstimateServiceTest {
 	private EstimateCreateRequest regionRequest(List<Long> shopIds, BigDecimal lat, BigDecimal lng,
 			Integer radiusKm, List<PreferredSlot> slots) {
 		return new EstimateCreateRequest(null, UPLOADED_KEY, EstimateRequestType.REGION, null,
-			shopIds, lat, lng, "강남역", radiusKm, slots, false, RemovalType.NONE, null);
+			shopIds, lat, lng, "강남역", radiusKm, slots, false, null, RemovalType.NONE, null, null);
 	}
 
 	private void givenCandidates(Shop... shops) {
@@ -450,7 +453,8 @@ class EstimateServiceTest {
 
 	private EstimateCreateRequest request(Long designId, String imageKey, List<PreferredSlot> slots) {
 		return new EstimateCreateRequest(designId, imageKey, EstimateRequestType.SINGLE, SHOP_ID, null,
-			null, null, null, null, slots, false, RemovalType.SAME_SALON, " 손톱이 짧아요 ");
+			null, null, null, null, slots, false, 5, RemovalType.SAME_SALON,
+			List.of(RemovalItem.EXTENSION, RemovalItem.GEL, RemovalItem.GEL), " 손톱이 짧아요 ");
 	}
 
 	// 회원 잠금을 기다리는 사이 자정이 지나면, 잠금 이후 시각 기준으로 당일이 된 일정을 거절하는지 확인합니다.

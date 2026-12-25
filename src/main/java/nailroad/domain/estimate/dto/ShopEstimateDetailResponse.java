@@ -9,6 +9,7 @@ import java.util.List;
 import nailroad.domain.estimate.entity.PreferredSlot;
 import nailroad.domain.estimate.enums.EstimateRequestType;
 import nailroad.domain.estimate.enums.EstimateResponseStatus;
+import nailroad.domain.estimate.enums.RemovalItem;
 import nailroad.domain.estimate.enums.RemovalType;
 import nailroad.domain.estimate.enums.SlotTimeType;
 
@@ -22,8 +23,10 @@ public record ShopEstimateDetailResponse(
 	@Schema(description = "견적 이미지 URL") String imageUrl,
 	@Schema(description = "요청 유형. SINGLE(지정샵), REGION(여러 샵)") EstimateRequestType requestType,
 	@Schema(description = "연장 여부") Boolean extensionRequired,
+	@Schema(description = "연장 개수. 연장이 필요 없으면 null") Integer extensionCount,
 	@Schema(description = "제거 여부. NONE(없음), SAME_SALON(자샵 제거), DIFFERENT_SALON(타샵 제거)")
 	RemovalType removalType,
+	@Schema(description = "제거 항목. GEL(젤 제거), EXTENSION(연장 제거). 제거가 필요 없으면 빈 목록") List<RemovalItem> removalItems,
 	@Schema(description = "시술 참고사항") String customerRequest,
 	@Schema(description = "고객 희망 일정 (날짜 오름차순). ANY면 시간 무관, RANGE면 시작·종료 시간이 있습니다.")
 	List<PreferredSlot> preferredSlots,

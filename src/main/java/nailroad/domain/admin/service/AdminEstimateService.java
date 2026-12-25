@@ -100,7 +100,9 @@ public class AdminEstimateService {
 			estimate.getCreatedAt(),
 			region(estimate, responses),
 			estimate.getExtensionRequired(),
+			estimate.getExtensionCount(),
 			estimate.getRemovalType(),
+			estimate.getRemovalItems(),
 			estimate.getPreferredSlots().stream().map(PreferredSlot::date).distinct().sorted().toList(),
 			responses.stream()
 				.map(response -> new ShopAnswer(response.getShop().getShopName(), answerStatus(response, now),

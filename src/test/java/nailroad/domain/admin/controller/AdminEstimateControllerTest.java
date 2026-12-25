@@ -18,6 +18,7 @@ import nailroad.domain.admin.dto.response.AdminEstimateQueryResponse.ShopAnswer;
 import nailroad.domain.admin.service.AdminEstimateService;
 import nailroad.domain.estimate.enums.CustomerEstimateFilter;
 import nailroad.domain.estimate.enums.CustomerEstimateStatus;
+import nailroad.domain.estimate.enums.RemovalItem;
 import nailroad.domain.estimate.enums.RemovalType;
 import nailroad.global.handler.GlobalExceptionHandler;
 import org.junit.jupiter.api.Test;
@@ -65,7 +66,8 @@ class AdminEstimateControllerTest {
 	@Test
 	void getsDetail() throws Exception {
 		when(adminEstimateService.getDetail(21L)).thenReturn(new Detail(21L, CustomerEstimateStatus.REQUESTED,
-			"https://cdn.example.com/estimates/21.jpg", "김민지", CREATED_AT, "서대문구", true, RemovalType.SAME_SALON,
+			"https://cdn.example.com/estimates/21.jpg", "김민지", CREATED_AT, "서대문구", true, 3, RemovalType.SAME_SALON,
+			List.of(RemovalItem.GEL),
 			List.of(LocalDate.of(2026, 12, 3)), List.of(new ShopAnswer("네일로드", AnswerStatus.ANSWERED, 68000, 90))));
 
 		mockMvc.perform(get("/api/v1/admin/estimates/21"))
@@ -73,7 +75,9 @@ class AdminEstimateControllerTest {
 			.andExpect(jsonPath("$.result.estimateId").value(21))
 			.andExpect(jsonPath("$.result.region").value("서대문구"))
 			.andExpect(jsonPath("$.result.extensionRequired").value(true))
+			.andExpect(jsonPath("$.result.extensionCount").value(3))
 			.andExpect(jsonPath("$.result.removalType").value("SAME_SALON"))
+			.andExpect(jsonPath("$.result.removalItems[0]").value("GEL"))
 			.andExpect(jsonPath("$.result.preferredDates[0]").value("2026-12-03"))
 			.andExpect(jsonPath("$.result.shops[0].shopName").value("네일로드"))
 			.andExpect(jsonPath("$.result.shops[0].status").value("ANSWERED"))

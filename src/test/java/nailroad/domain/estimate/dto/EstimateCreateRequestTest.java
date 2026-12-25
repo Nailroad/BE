@@ -13,6 +13,7 @@ import java.util.List;
 import java.util.Set;
 import nailroad.domain.estimate.entity.PreferredSlot;
 import nailroad.domain.estimate.enums.EstimateRequestType;
+import nailroad.domain.estimate.enums.RemovalItem;
 import nailroad.domain.estimate.enums.RemovalType;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.Test;
@@ -49,13 +50,53 @@ class EstimateCreateRequestTest {
 		assertTrue(VALIDATOR.validate(region(null, UPLOADED_KEY)).isEmpty());
 	}
 
+	// 연장이 필요한데 연장 개수가 없으면 거절하는지 확인합니다.
+	@Test
+	void rejectsExtensionWithoutCount() {
+		Set<ConstraintViolation<EstimateCreateRequest>> violations = VALIDATOR.validate(
+			treatment(true, null, RemovalType.NONE, null));
+
+		assertEquals(1, violations.size());
+		assertEquals("extensionCountPresent", violations.iterator().next().getPropertyPath().toString());
+	}
+
+	// 자샵·타샵 제거인데 제거 항목을 고르지 않으면 거절하는지 확인합니다.
+	@Test
+	void rejectsRemovalWithoutItems() {
+		Set<ConstraintViolation<EstimateCreateRequest>> violations = VALIDATOR.validate(
+			treatment(false, null, RemovalType.DIFFERENT_SALON, List.of()));
+
+		assertEquals(1, violations.size());
+		assertEquals("removalItemsPresent", violations.iterator().next().getPropertyPath().toString());
+	}
+
+	// 연장 개수는 1~10만 받는지 확인합니다.
+	@Test
+	void rejectsExtensionCountOutOfRange() {
+		assertEquals(1, VALIDATOR.validate(treatment(true, 0, RemovalType.NONE, null)).size());
+		assertEquals(1, VALIDATOR.validate(treatment(true, 11, RemovalType.NONE, null)).size());
+	}
+
+	// 연장 개수와 제거 항목(중복 선택)을 함께 보내면 통과하는지 확인합니다.
+	@Test
+	void acceptsExtensionCountAndRemovalItems() {
+		assertTrue(VALIDATOR.validate(treatment(true, 10, RemovalType.SAME_SALON,
+			List.of(RemovalItem.GEL, RemovalItem.EXTENSION))).isEmpty());
+	}
+
+	private static EstimateCreateRequest treatment(boolean extension, Integer count, RemovalType removal,
+			List<RemovalItem> items) {
+		return new EstimateCreateRequest(null, UPLOADED_KEY, EstimateRequestType.SINGLE, 3L, null,
+			null, null, null, null, SLOTS, extension, count, removal, items, null);
+	}
+
 	private static EstimateCreateRequest single(Long designId, String imageKey) {
 		return new EstimateCreateRequest(designId, imageKey, EstimateRequestType.SINGLE, 3L, null,
-			null, null, null, null, SLOTS, false, RemovalType.NONE, null);
+			null, null, null, null, SLOTS, false, null, RemovalType.NONE, null, null);
 	}
 
 	private static EstimateCreateRequest region(Long designId, String imageKey) {
 		return new EstimateCreateRequest(designId, imageKey, EstimateRequestType.REGION, null,
-			List.of(21L), LAT, LNG, "강남역", 3, SLOTS, false, RemovalType.NONE, null);
+			List.of(21L), LAT, LNG, "강남역", 3, SLOTS, false, null, RemovalType.NONE, null, null);
 	}
 }
