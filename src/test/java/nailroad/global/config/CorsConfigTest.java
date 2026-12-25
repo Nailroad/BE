@@ -7,8 +7,8 @@ import nailroad.domain.design.service.DesignService;
 import nailroad.domain.user.repository.UserRepository;
 import nailroad.global.security.handler.CustomAccessDenied;
 import nailroad.global.security.handler.CustomEntryPoint;
-import nailroad.global.security.handler.KakaoLoginFailureHandler;
-import nailroad.global.security.handler.KakaoLoginSuccessHandler;
+import nailroad.global.security.handler.SocialLoginFailureHandler;
+import nailroad.global.security.handler.SocialLoginSuccessHandler;
 import nailroad.global.security.util.AuthCookieUtil;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -49,9 +49,9 @@ class CorsConfigTest {
     @MockitoBean
     private UserRepository userRepository;
     @MockitoBean
-    private KakaoLoginSuccessHandler kakaoLoginSuccessHandler;
+    private SocialLoginSuccessHandler socialLoginSuccessHandler;
     @MockitoBean
-    private KakaoLoginFailureHandler kakaoLoginFailureHandler;
+    private SocialLoginFailureHandler socialLoginFailureHandler;
     @MockitoBean
     private CustomEntryPoint customEntryPoint;
     @MockitoBean

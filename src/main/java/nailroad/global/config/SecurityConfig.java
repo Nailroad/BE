@@ -6,8 +6,8 @@ import nailroad.domain.user.repository.UserRepository;
 import nailroad.global.security.filter.JwtAuthFilter;
 import nailroad.global.security.handler.CustomAccessDenied;
 import nailroad.global.security.handler.CustomEntryPoint;
-import nailroad.global.security.handler.KakaoLoginFailureHandler;
-import nailroad.global.security.handler.KakaoLoginSuccessHandler;
+import nailroad.global.security.handler.SocialLoginFailureHandler;
+import nailroad.global.security.handler.SocialLoginSuccessHandler;
 import nailroad.global.security.util.AuthCookieUtil;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -37,8 +37,11 @@ public class SecurityConfig {
 		PathPatternRequestMatcher.withDefaults().matcher(HttpMethod.POST, "/api/v1/auth/reissue"),
 		PathPatternRequestMatcher.withDefaults().matcher(HttpMethod.POST, "/api/v1/auth/logout"));
 
-	private final KakaoLoginSuccessHandler kakaoLoginSuccessHandler;
-	private final KakaoLoginFailureHandler kakaoLoginFailureHandler;
+	/** 소셜 로그인 콜백 주소. *는 등록 ID(kakao, google)이며 각 콘솔에 등록한 Redirect URI와 같아야 한다. */
+	static final String LOGIN_CALLBACK = "/auth/*/callback";
+
+	private final SocialLoginSuccessHandler socialLoginSuccessHandler;
+	private final SocialLoginFailureHandler socialLoginFailureHandler;
 	private final CustomEntryPoint customEntryPoint;
 	private final CustomAccessDenied customAccessDenied;
 	private final JwtService jwtService;
@@ -67,7 +70,7 @@ public class SecurityConfig {
 			// 가입 미완료(ROLE_ONBOARDING) 회원도 써야 하는 경로라 /api/v1/** 규칙보다 먼저 둔다.
 			// 회원 정보가 필요한 경로라 관리자 토큰은 들어올 수 없다.
 			.requestMatchers("/api/v1/auth/me", "/api/v1/onboarding/**").hasAnyRole("USER", "ONBOARDING")
-			// 온보딩 도중 그만둔 회원도 카카오 로그인 때 저장된 정보를 지울 수 있게 탈퇴만 연다.
+			// 온보딩 도중 그만둔 회원도 소셜 로그인 때 저장된 정보를 지울 수 있게 탈퇴만 연다.
 			.requestMatchers(HttpMethod.DELETE, "/api/v1/users/me").hasAnyRole("USER", "ONBOARDING")
 			.requestMatchers("/api/v1/auth/**").permitAll()
 			.requestMatchers(HttpMethod.GET, "/api/v1/designs/**", "/api/v1/events/**", "/api/v1/magazines/**")
@@ -93,9 +96,9 @@ public class SecurityConfig {
 				.accessDeniedHandler(customAccessDenied))
 			.csrf(csrf -> configureCsrf(csrf, authCookieUtil))
 			.oauth2Login(oauth2 -> oauth2
-				.redirectionEndpoint(redirection -> redirection.baseUri("/auth/kakao/callback"))
-				.successHandler(kakaoLoginSuccessHandler)
-				.failureHandler(kakaoLoginFailureHandler))
+				.redirectionEndpoint(redirection -> redirection.baseUri(LOGIN_CALLBACK))
+				.successHandler(socialLoginSuccessHandler)
+				.failureHandler(socialLoginFailureHandler))
 			// 빈으로 등록하지 않아야 서블릿 필터로 중복 등록되지 않고, @WebMvcTest 슬라이스에도 끌려가지 않는다.
 			.addFilterBefore(new JwtAuthFilter(jwtService, userRepository), UsernamePasswordAuthenticationFilter.class);
 		return http.build();

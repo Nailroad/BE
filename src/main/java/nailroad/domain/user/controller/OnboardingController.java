@@ -8,6 +8,7 @@ import lombok.RequiredArgsConstructor;
 import nailroad.domain.auth.dto.LoginResponse;
 import nailroad.domain.terms.dto.TermsResponse;
 import nailroad.domain.user.dto.CompleteOnboardingRequest;
+import nailroad.domain.user.dto.PhoneVerificationResponse;
 import nailroad.domain.user.dto.SendPhoneCodeRequest;
 import nailroad.domain.user.dto.VerifyPhoneCodeRequest;
 import nailroad.domain.user.entity.User;
@@ -44,11 +45,13 @@ public class OnboardingController {
 	}
 
 	@PostMapping("/phone/verify")
-	@Operation(summary = "휴대전화 인증번호 확인")
-	public ApiResponse<Void> verifyPhoneCode(@Parameter(hidden = true) @AuthenticationPrincipal User user,
+	@Operation(summary = "휴대전화 인증번호 확인",
+		description = "이미 가입한 회원의 번호면 지금 로그인한 소셜 계정을 그 회원에 연결하고 linkedToExistingAccount=true를 돌려줍니다. 이때는 가입을 이어가지 않고 /api/v1/auth/reissue를 호출합니다.")
+	public ApiResponse<PhoneVerificationResponse> verifyPhoneCode(@Parameter(hidden = true) @AuthenticationPrincipal User user,
 			@Valid @RequestBody VerifyPhoneCodeRequest request) {
-		phoneVerificationService.verify(user.getId(), request.phone(), request.code());
-		return ApiResponse.onSuccess("휴대전화 인증이 완료되었습니다.");
+		boolean linked = phoneVerificationService.verify(user.getId(), request.phone(), request.code());
+		return ApiResponse.onSuccess(linked ? "기존 회원 계정에 연결되었습니다." : "휴대전화 인증이 완료되었습니다.",
+			new PhoneVerificationResponse(linked));
 	}
 
 	@PostMapping
