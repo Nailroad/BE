@@ -166,21 +166,19 @@ public interface ReservationRepository extends JpaRepository<Reservation, Long> 
 	Optional<Reservation> findCustomerDetail(@Param("userId") Long userId,
 		@Param("reservationId") Long reservationId);
 
-	/** 해당 상태로 기준 시각 이전에 신청한 예약을 잠그고 조회한다. (승인 기한이 지난 신청) */
-	@Lock(LockModeType.PESSIMISTIC_WRITE)
+	/** 해당 상태로 기준 시각 이전에 신청한 예약의 ID를 조회한다. (승인 기한이 지난 신청) */
 	@Query("""
-		SELECT reservation
+		SELECT reservation.id
 		FROM Reservation reservation
 		WHERE reservation.status = :status
 		  AND reservation.createdAt <= :requestedBefore
 		""")
-	List<Reservation> findRequestedBeforeForUpdate(@Param("status") ReservationStatus status,
+	List<Long> findIdsRequestedBefore(@Param("status") ReservationStatus status,
 		@Param("requestedBefore") LocalDateTime requestedBefore);
 
-	/** 해당 상태이면서 입금 기한이 지난 예약을 잠그고 조회한다. */
-	@Lock(LockModeType.PESSIMISTIC_WRITE)
+	/** 해당 상태이면서 입금 기한이 지난 예약의 ID를 조회한다. */
 	@Query("""
-		SELECT reservation
+		SELECT reservation.id
 		FROM Reservation reservation
 		WHERE reservation.status = :status
 		  AND EXISTS (
@@ -189,29 +187,27 @@ public interface ReservationRepository extends JpaRepository<Reservation, Long> 
 		    WHERE payment.reservation = reservation
 		      AND payment.depositDueAt <= :now)
 		""")
-	List<Reservation> findDepositOverdueForUpdate(@Param("status") ReservationStatus status,
+	List<Long> findIdsDepositOverdue(@Param("status") ReservationStatus status,
 		@Param("now") LocalDateTime now);
 
-	/** 해당 상태이면서 시술 시작 시각이 지난 예약을 잠그고 조회한다. */
-	@Lock(LockModeType.PESSIMISTIC_WRITE)
+	/** 해당 상태이면서 시술 시작 시각이 지난 예약의 ID를 조회한다. */
 	@Query("""
-		SELECT reservation
+		SELECT reservation.id
 		FROM Reservation reservation
 		WHERE reservation.status IN :statuses
 		  AND reservation.startsAt <= :now
 		""")
-	List<Reservation> findStartedForUpdate(@Param("statuses") Collection<ReservationStatus> statuses,
+	List<Long> findIdsStarted(@Param("statuses") Collection<ReservationStatus> statuses,
 		@Param("now") LocalDateTime now);
 
-	/** 해당 상태이면서 시술 종료 시각이 지난 예약을 잠그고 조회한다. */
-	@Lock(LockModeType.PESSIMISTIC_WRITE)
+	/** 해당 상태이면서 시술 종료 시각이 지난 예약의 ID를 조회한다. */
 	@Query("""
-		SELECT reservation
+		SELECT reservation.id
 		FROM Reservation reservation
 		WHERE reservation.status IN :statuses
 		  AND reservation.endsAt <= :now
 		""")
-	List<Reservation> findEndedForUpdate(@Param("statuses") Collection<ReservationStatus> statuses,
+	List<Long> findIdsEnded(@Param("statuses") Collection<ReservationStatus> statuses,
 		@Param("now") LocalDateTime now);
 
 	/** 해당 상태이면서 시술이 from부터 until 전까지 시작하는 예약을 알림에 쓸 샵과 함께 조회한다. */
