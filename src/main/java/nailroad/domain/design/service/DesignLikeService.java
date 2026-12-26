@@ -30,7 +30,7 @@ public class DesignLikeService {
 
 	/** 승인된 샵의 디자인에 좋아요한다. 이미 좋아요한 디자인이면 그대로 성공한다. */
 	public void like(Long userId, Long designId) {
-		designRepository.findByIdAndDeletedAtIsNull(designId)
+		designRepository.findByIdAndVisibleTrueAndDeletedAtIsNull(designId)
 			.filter(design -> design.getShop().getApprovalStatus() == ShopApprovalStatus.APPROVED)
 			.orElseThrow(() -> new CustomException(DesignErrorCode.DESIGN_NOT_FOUND));
 		if (designLikeRepository.existsByUser_IdAndDesign_Id(userId, designId)) {

@@ -90,7 +90,7 @@ public class DesignService {
             throw new CustomException(DesignErrorCode.INVALID_DESIGN_ID);
         }
 
-        Design design = designRepository.findByIdAndDeletedAtIsNull(designId)
+        Design design = designRepository.findByIdAndVisibleTrueAndDeletedAtIsNull(designId)
                 .orElseThrow(() -> new CustomException(DesignErrorCode.DESIGN_NOT_FOUND));
         Map<FilterType, List<FilterItem>> filters = filtersByDesign(List.of(designId))
                 .getOrDefault(designId, Map.of());

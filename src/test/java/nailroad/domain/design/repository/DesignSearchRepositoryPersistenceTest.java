@@ -28,7 +28,8 @@ class DesignSearchRepositoryPersistenceTest {
 		JdbcTemplate jdbc = new JdbcTemplate(dataSource);
 		jdbc.execute("CREATE SCHEMA " + SCHEMA);
 		jdbc.execute("SET search_path TO " + SCHEMA);
-		jdbc.execute("CREATE TABLE design (design_id BIGINT PRIMARY KEY, name VARCHAR(255), deleted_at TIMESTAMP)");
+		jdbc.execute("CREATE TABLE design (design_id BIGINT PRIMARY KEY, name VARCHAR(255), deleted_at TIMESTAMP,"
+			+ " visible BOOLEAN NOT NULL DEFAULT TRUE)");
 		jdbc.execute("CREATE TABLE filter_option (filter_option_id BIGINT PRIMARY KEY, label VARCHAR(50) NOT NULL,"
 			+ " is_exposed BOOLEAN NOT NULL)");
 		jdbc.execute("CREATE TABLE design_filter (design_id BIGINT NOT NULL, filter_option_id BIGINT NOT NULL)");
@@ -36,11 +37,11 @@ class DesignSearchRepositoryPersistenceTest {
 			+ " (4, '핑크', TRUE), (5, '#니트네일', TRUE), (6, '#벚꽃네일', FALSE)");
 		jdbc.update("INSERT INTO design VALUES (10, 'Pink one tone'), (20, '프렌치 오벌'), (30, '니트 원톤'),"
 			+ " (40, '벚꽃 아트')");
-		// 삭제한 디자인은 어떤 검색에도 나오지 않아야 한다.
-		jdbc.update("INSERT INTO design VALUES (50, '니트 프렌치', now())");
+		// 삭제하거나 숨긴 디자인은 어떤 검색에도 나오지 않아야 한다.
+		jdbc.update("INSERT INTO design VALUES (50, '니트 프렌치', now(), TRUE), (60, '니트 원톤', NULL, FALSE)");
 		jdbc.update("INSERT INTO design_filter VALUES (10, 1), (10, 3), (10, 4),"
 			+ " (20, 2), (20, 3), (20, 5),"
-			+ " (30, 1), (30, 4), (40, 2), (40, 6), (50, 2)");
+			+ " (30, 1), (30, 4), (40, 2), (40, 6), (50, 2), (60, 1)");
 		repository = new DesignSearchRepository(jdbc);
 	}
 

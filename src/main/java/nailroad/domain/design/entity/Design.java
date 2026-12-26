@@ -43,7 +43,12 @@ public class Design {
 	@ColumnDefault("0")
 	private int sortOrder;
 
-	/** 사장님이 삭제한 시각. 기존 견적이 디자인 정보를 계속 보여줄 수 있게 행은 남긴다. */
+	/** 고객에게 공개하는지 여부. 숨겨도 기존 견적에는 계속 보여준다. */
+	@Column(name = "visible", nullable = false)
+	@ColumnDefault("true")
+	private boolean visible = true;
+
+	/** 사장님이나 관리자가 삭제한 시각. 기존 견적이 디자인 정보를 계속 보여줄 수 있게 행은 남긴다. */
 	@Column(name = "deleted_at")
 	private LocalDateTime deletedAt;
 
@@ -66,6 +71,10 @@ public class Design {
 
 	public void changeSortOrder(int sortOrder) {
 		this.sortOrder = sortOrder;
+	}
+
+	public void changeVisibility(boolean visible) {
+		this.visible = visible;
 	}
 
 	public void delete(LocalDateTime deletedAt) {

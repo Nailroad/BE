@@ -3,6 +3,8 @@ package nailroad.domain.design.service;
 import jakarta.persistence.EntityManager;
 import java.util.List;
 import java.util.UUID;
+import nailroad.domain.admin.dto.response.AdminDesignQueryResponse.Item;
+import nailroad.domain.admin.service.AdminDesignService;
 import nailroad.domain.design.code.DesignErrorCode;
 import nailroad.domain.design.dto.response.ShopDesignResponse;
 import nailroad.domain.design.entity.Design;
@@ -65,6 +67,8 @@ class ShopDesignPersistenceTest {
 
 	@Autowired
 	private ShopDesignService service;
+	@Autowired
+	private AdminDesignService adminDesignService;
 	@Autowired
 	private DesignService designService;
 	@Autowired
@@ -166,6 +170,47 @@ class ShopDesignPersistenceTest {
 		assertEquals(List.of(), listedIds());
 	}
 
+	// 관리자가 숨긴 디자인은 관리자와 사장님 목록에는 남고 상세·좋아요·찜에서 빠지며, 다시 공개하면 돌아오는지 확인한다.
+	@Test
+	void hidesDesignFromCustomersUntilShownAgain() {
+		User customer = user();
+		persist(DesignLike.builder().user(customer).design(first).build());
+
+		adminDesignService.changeVisibility(shop.getId(), first.getId(), false);
+
+		assertEquals(List.of(false, true, true),
+			adminDesignService.getList(shop.getId()).designs().stream().map(Item::visible).toList());
+		assertEquals(List.of(first.getId(), second.getId(), third.getId()), listedIds());
+		assertError(DesignErrorCode.DESIGN_NOT_FOUND, () -> designService.getDetail(null, first.getId()));
+		assertError(DesignErrorCode.DESIGN_NOT_FOUND,
+			() -> designLikeService.like(customer.getId(), first.getId()));
+		assertTrue(designLikes.findMyLikes(customer.getId(), Long.MAX_VALUE, PageRequest.ofSize(10)).isEmpty());
+		assertEquals(0, designLikes.countMyLikes(customer.getId()));
+
+		adminDesignService.changeVisibility(shop.getId(), first.getId(), true);
+		assertEquals(1, designLikes.countMyLikes(customer.getId()));
+	}
+
+	// 관리자가 삭제한 디자인은 관리자와 사장님 목록에서 모두 빠지고, 다시 삭제할 수 없는지 확인한다.
+	@Test
+	void deletesDesignByAdmin() {
+		adminDesignService.delete(shop.getId(), first.getId());
+
+		assertEquals(2, adminDesignService.getList(shop.getId()).totalCount());
+		assertEquals(List.of(second.getId(), third.getId()), listedIds());
+		assertError(DesignErrorCode.DESIGN_NOT_FOUND, () -> adminDesignService.delete(shop.getId(), first.getId()));
+	}
+
+	// 샵이 없거나 다른 샵의 디자인이면 관리자 요청도 거부하는지 확인한다.
+	@Test
+	void rejectsAdminRequestsForMissingShopOrOtherShopsDesign() {
+		Design others = design(shop(user()), 0);
+
+		assertError(ShopErrorCode.NOT_FOUND, () -> adminDesignService.getList(Long.MAX_VALUE));
+		assertError(ShopErrorCode.NOT_FOUND, () -> adminDesignService.delete(Long.MAX_VALUE, first.getId()));
+		assertError(DesignErrorCode.DESIGN_NOT_FOUND, () -> adminDesignService.delete(shop.getId(), others.getId()));
+	}
+
 	// 이미 삭제했거나 다른 샵에 있는 디자인은 찾지 못한 것으로 처리하는지 확인한다.
 	@Test
 	void rejectsDeletingMissingDesign() {
@@ -227,8 +272,8 @@ class ShopDesignPersistenceTest {
 	@EntityScan(basePackageClasses = {Shop.class, User.class, Reservation.class, Estimate.class, Design.class})
 	@EnableJpaRepositories(basePackages = {"nailroad.domain.shop.repository", "nailroad.domain.design.repository",
 		"nailroad.domain.user.repository"})
-	@Import({ShopDesignService.class, DesignService.class, DesignLikeService.class, DesignSearchRepository.class,
-		JpaAuditingConfig.class})
+	@Import({ShopDesignService.class, AdminDesignService.class, DesignService.class, DesignLikeService.class,
+		DesignSearchRepository.class, JpaAuditingConfig.class})
 	static class PersistenceConfig {
 	}
 }

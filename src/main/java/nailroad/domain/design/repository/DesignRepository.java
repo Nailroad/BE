@@ -13,9 +13,9 @@ import java.util.List;
 import java.util.Optional;
 
 public interface DesignRepository extends JpaRepository<Design, Long> {
-    /** 고객에게 보여줄 수 있는 디자인. 사장님이 삭제한 디자인은 찾지 않는다. */
+    /** 고객에게 보여줄 수 있는 디자인. 삭제하거나 숨긴 디자인은 찾지 않는다. */
     @EntityGraph(attributePaths = "shop")
-    Optional<Design> findByIdAndDeletedAtIsNull(Long id);
+    Optional<Design> findByIdAndVisibleTrueAndDeletedAtIsNull(Long id);
 
     @EntityGraph(attributePaths = "shop")
     List<Design> findByIdIn(Collection<Long> ids);
@@ -26,20 +26,34 @@ public interface DesignRepository extends JpaRepository<Design, Long> {
 
     Optional<Design> findByIdAndShop_IdAndDeletedAtIsNull(Long id, Long shopId);
 
+    /** 디자인이 있는 샵마다 삭제하지 않은 디자인 수를 센다. 숨긴 디자인도 포함한다. */
+    @Query("""
+        SELECT design.shop.id AS shopId, COUNT(design) AS designCount FROM Design design
+        WHERE design.deletedAt IS NULL
+        GROUP BY design.shop.id
+        """)
+    List<ShopDesignCount> countByShop();
+
+    interface ShopDesignCount {
+        Long getShopId();
+
+        long getDesignCount();
+    }
+
     /** 이 샵에서 가장 뒤에 있는 디자인의 순서. 디자인이 없으면 0이다. */
     @Query("SELECT COALESCE(MAX(design.sortOrder), 0) FROM Design design WHERE design.shop.id = :shopId")
     int findMaxSortOrder(@Param("shopId") Long shopId);
 
     /**
      * 공개된 샵의 디자인마다 취향 해시태그와 겹치는 해시태그 수를 세어, 많은 순, 같으면 최신 디자인 순으로 조회한다.
-     * 삭제된 디자인은 빼고, 노출이 꺼진 해시태그는 세지 않는다. (겹친 개수, 디자인 ID)가 커서보다 뒤인 디자인부터 가져오며, 첫 페이지는 커서에 최댓값을 넣는다.
+     * 삭제하거나 숨긴 디자인은 빼고, 노출이 꺼진 해시태그는 세지 않는다. (겹친 개수, 디자인 ID)가 커서보다 뒤인 디자인부터 가져오며, 첫 페이지는 커서에 최댓값을 넣는다.
      */
     @Query(value = """
         SELECT d.design_id AS "designId", COUNT(*) AS "matchCount"
         FROM design d
         JOIN design_filter df ON df.design_id = d.design_id
         JOIN filter_option fo ON fo.filter_option_id = df.filter_option_id
-        WHERE d.deleted_at IS NULL AND fo.filter_type = 'HASHTAG' AND fo.is_exposed AND fo.code IN (:hashtagCodes)
+        WHERE d.visible AND d.deleted_at IS NULL AND fo.filter_type = 'HASHTAG' AND fo.is_exposed AND fo.code IN (:hashtagCodes)
           AND d.shop_id IN (SELECT s.shop_id
         """ + ShopRepository.PUBLIC_SHOPS + """
         )

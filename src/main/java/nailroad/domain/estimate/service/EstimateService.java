@@ -257,7 +257,7 @@ public class EstimateService {
 		if (!hasDesign) {
 			return null;
 		}
-		return designRepository.findByIdAndDeletedAtIsNull(request.designId())
+		return designRepository.findByIdAndVisibleTrueAndDeletedAtIsNull(request.designId())
 			.orElseThrow(() -> new CustomException(DesignErrorCode.DESIGN_NOT_FOUND));
 	}
 

@@ -21,7 +21,7 @@ public class DesignSearchRepository {
      * @param optionIdGroups 필터 종류별로 고른 항목 ID. 종류 안에서는 하나라도 붙어 있으면 되고, 종류끼리는 모두 맞아야 한다.
      */
     public List<Long> findMatchingIds(long cursor, int limit, String keyword, List<Set<Long>> optionIdGroups) {
-        StringBuilder sql = new StringBuilder("SELECT d.design_id FROM design d WHERE d.deleted_at IS NULL AND d.design_id < ?");
+        StringBuilder sql = new StringBuilder("SELECT d.design_id FROM design d WHERE d.visible AND d.deleted_at IS NULL AND d.design_id < ?");
         List<Object> parameters = new ArrayList<>();
         parameters.add(cursor);
         appendFilters(sql, parameters, keyword, optionIdGroups);
@@ -32,7 +32,7 @@ public class DesignSearchRepository {
     }
 
     public long countMatching(String keyword, List<Set<Long>> optionIdGroups) {
-        StringBuilder sql = new StringBuilder("SELECT COUNT(*) FROM design d WHERE d.deleted_at IS NULL");
+        StringBuilder sql = new StringBuilder("SELECT COUNT(*) FROM design d WHERE d.visible AND d.deleted_at IS NULL");
         List<Object> parameters = new ArrayList<>();
         appendFilters(sql, parameters, keyword, optionIdGroups);
         return jdbcTemplate.query(connection -> prepare(connection, sql.toString(), parameters), result -> {
