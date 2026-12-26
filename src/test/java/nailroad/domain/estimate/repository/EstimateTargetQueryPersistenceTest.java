@@ -102,17 +102,17 @@ class EstimateTargetQueryPersistenceTest {
 		});
 	}
 
-	// 반경 경계 안팎(2.9km / 3.1km)을 남북·동서로 가르고, 본인 샵·영업 중지·미승인 샵은 빼는지 확인합니다.
+	// 반경 경계 안팎(1.4km / 1.6km)을 남북·동서로 가르고, 본인 샵·영업 중지·미승인 샵은 빼는지 확인합니다.
 	@Test
 	void findsOperatingPublicShopsInsideTheRadiusOnly() {
 		Map<String, Long> ids = transactionTemplate.execute(status -> {
 			User customer = persist(user("customer"));
 			User owner = persist(user("owner"));
 			Map<String, Long> saved = new HashMap<>();
-			saved.put("north2.9", shop(owner, LAT.add(latKm(2.9)), LNG, ShopStatus.OPERATING, ShopApprovalStatus.APPROVED));
-			saved.put("north3.1", shop(owner, LAT.add(latKm(3.1)), LNG, ShopStatus.OPERATING, ShopApprovalStatus.APPROVED));
-			saved.put("east2.9", shop(owner, LAT, LNG.add(lngKm(2.9)), ShopStatus.OPERATING, ShopApprovalStatus.APPROVED));
-			saved.put("east3.1", shop(owner, LAT, LNG.add(lngKm(3.1)), ShopStatus.OPERATING, ShopApprovalStatus.APPROVED));
+			saved.put("north1.4", shop(owner, LAT.add(latKm(1.4)), LNG, ShopStatus.OPERATING, ShopApprovalStatus.APPROVED));
+			saved.put("north1.6", shop(owner, LAT.add(latKm(1.6)), LNG, ShopStatus.OPERATING, ShopApprovalStatus.APPROVED));
+			saved.put("east1.4", shop(owner, LAT, LNG.add(lngKm(1.4)), ShopStatus.OPERATING, ShopApprovalStatus.APPROVED));
+			saved.put("east1.6", shop(owner, LAT, LNG.add(lngKm(1.6)), ShopStatus.OPERATING, ShopApprovalStatus.APPROVED));
 			saved.put("own", shop(customer, LAT, LNG, ShopStatus.OPERATING, ShopApprovalStatus.APPROVED));
 			saved.put("paused", shop(owner, LAT, LNG, ShopStatus.PAUSED, ShopApprovalStatus.APPROVED));
 			saved.put("pending", shop(owner, LAT, LNG, ShopStatus.OPERATING, ShopApprovalStatus.PENDING));
@@ -120,10 +120,10 @@ class EstimateTargetQueryPersistenceTest {
 			return saved;
 		});
 
-		List<Long> found = transactionTemplate.execute(status -> candidates(ids.get("customer"), 3).stream()
+		List<Long> found = transactionTemplate.execute(status -> candidates(ids.get("customer"), 1.5).stream()
 			.map(Shop::getId).sorted().toList());
 
-		assertEquals(Stream.of(ids.get("north2.9"), ids.get("east2.9")).sorted().toList(), found);
+		assertEquals(Stream.of(ids.get("north1.4"), ids.get("east1.4")).sorted().toList(), found);
 	}
 
 	// 활성 요청(만료 전 PENDING / PROPOSED)이 2건인 샵만 돌려주고,
@@ -305,7 +305,7 @@ class EstimateTargetQueryPersistenceTest {
 	}
 
 	/** 서비스가 쓰는 것과 같은 사각형 계산(default 메서드)으로 후보를 조회한다. */
-	private List<Shop> candidates(Long userId, int radiusKm) {
+	private List<Shop> candidates(Long userId, double radiusKm) {
 		return shopRepository.findEstimateCandidatesInRadius(userId, LAT, LNG, radiusKm);
 	}
 

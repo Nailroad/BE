@@ -97,6 +97,6 @@ class EstimateCreateRequestTest {
 
 	private static EstimateCreateRequest region(Long designId, String imageKey) {
 		return new EstimateCreateRequest(designId, imageKey, EstimateRequestType.REGION, null,
-			List.of(21L), LAT, LNG, "강남역", 3, SLOTS, false, null, RemovalType.NONE, null, null);
+			List.of(21L), LAT, LNG, "강남역", 1.5, SLOTS, false, null, RemovalType.NONE, null, null);
 	}
 }

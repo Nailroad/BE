@@ -23,7 +23,7 @@ public record CustomerEstimateDetailResponse(
 	@Schema(description = "견적 이미지 URL") String imageUrl,
 	@Schema(description = "요청 유형. SINGLE(지정샵), REGION(여러 샵)") EstimateRequestType requestType,
 	@Schema(description = "여러 샵 요청에서 고객이 고른 위치", example = "홍대입구역") String location,
-	@Schema(description = "여러 샵 요청의 검색 반경(km). 지정샵 요청이면 null", example = "2") Integer radiusKm,
+	@Schema(description = "여러 샵 요청의 검색 반경(km). 지정샵 요청이면 null", example = "1.5") Double radiusKm,
 	@Schema(description = "지정샵 요청이면 요청한 샵 이름. 여러 샵 요청이면 null", example = "손샘물") String shopName,
 	@Schema(description = "연장 여부") Boolean extensionRequired,
 	@Schema(description = "연장 개수. 연장이 필요 없으면 null") Integer extensionCount,

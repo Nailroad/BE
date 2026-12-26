@@ -39,7 +39,7 @@ public enum EstimateErrorCode implements BaseErrorCode {
 	OWN_SHOP(HttpStatus.BAD_REQUEST, "ESTIMATE_OWN_SHOP400", "내 샵에는 견적을 요청할 수 없습니다."),
 	OUTSIDE_BUSINESS_HOURS(HttpStatus.BAD_REQUEST, "ESTIMATE_OUTSIDE_BUSINESS_HOURS400",
 		"샵의 휴무일이나 영업시간 밖의 일정이 있습니다. 영업시간 안에서 선택해 주세요."),
-	INVALID_RADIUS(HttpStatus.BAD_REQUEST, "ESTIMATE_INVALID_RADIUS400", "검색 반경은 1km, 3km, 5km 중에서 선택해 주세요."),
+	INVALID_RADIUS(HttpStatus.BAD_REQUEST, "ESTIMATE_INVALID_RADIUS400", "검색 반경은 0.5km, 1km, 1.5km 중에서 선택해 주세요."),
 	SELECTED_SHOP_NOT_AVAILABLE(HttpStatus.CONFLICT, "ESTIMATE_SELECTED_SHOP_NOT_AVAILABLE409",
 		"선택한 샵 중 반경 밖이거나 지금 견적을 받을 수 없는 샵이 있습니다. 샵 목록을 새로 불러와 주세요."),
 	SELECTED_SHOP_CLOSED(HttpStatus.BAD_REQUEST, "ESTIMATE_SELECTED_SHOP_CLOSED400",
