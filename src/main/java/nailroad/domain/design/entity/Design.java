@@ -8,8 +8,11 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 import nailroad.domain.shop.entity.Shop;
 import org.hibernate.annotations.ColumnDefault;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 
 import java.time.LocalDateTime;
+import java.util.List;
 
 @Getter
 @Entity
@@ -48,6 +51,15 @@ public class Design {
 	@ColumnDefault("true")
 	private boolean visible = true;
 
+	/** 관리자가 AI 분류를 마지막으로 검수한 시각. null이면 검수 대기다. */
+	@Column(name = "reviewed_at")
+	private LocalDateTime reviewedAt;
+
+	/** 첫 검수 직전에 AI가 붙여 둔 태그("STYLE:SYRUP" 형식). 관리자가 고친 결과와 비교해 AI 분류의 반례로 쓴다. */
+	@JdbcTypeCode(SqlTypes.ARRAY)
+	@Column(name = "ai_filters")
+	private List<String> aiFilters;
+
 	/** 사장님이나 관리자가 삭제한 시각. 기존 견적이 디자인 정보를 계속 보여줄 수 있게 행은 남긴다. */
 	@Column(name = "deleted_at")
 	private LocalDateTime deletedAt;
@@ -75,6 +87,14 @@ public class Design {
 
 	public void changeVisibility(boolean visible) {
 		this.visible = visible;
+	}
+
+	/** 검수 완료로 처리한다. AI 원래 결과는 첫 검수 때만 저장하고 다시 고칠 때는 바꾸지 않는다. */
+	public void completeReview(LocalDateTime reviewedAt, List<String> aiFilters) {
+		if (this.reviewedAt == null) {
+			this.aiFilters = aiFilters;
+		}
+		this.reviewedAt = reviewedAt;
 	}
 
 	public void delete(LocalDateTime deletedAt) {

@@ -17,7 +17,8 @@ public class SwaggerConfig {
     private static final String BEARER = "bearerAuth";
     // 관리자 태그는 관리자 페이지 탭 순서대로 맨 뒤에 둔다.
     private static final List<String> ADMIN_TAG_ORDER = List.of(
-            "Admin Auth", "Admin Shop Approval", "Admin Portfolio", "Admin Deposit", "Admin Content", "Admin Management");
+            "Admin Auth", "Admin Shop Approval", "Admin Portfolio", "Admin Design Review",
+            "Admin Deposit", "Admin Content", "Admin Management");
 
     @Bean
     public OpenAPI nailroadAPI() {
