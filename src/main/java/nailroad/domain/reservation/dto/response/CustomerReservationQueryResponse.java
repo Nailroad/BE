@@ -46,13 +46,15 @@ public final class CustomerReservationQueryResponse {
 		@Schema(name = "CustomerReservationPastItem")
 		public record Item(
 			Long reservationId,
-			@Schema(description = "시술이 끝난 예약은 COMPLETED. 리뷰 쓰기 버튼은 COMPLETED일 때 보여줍니다.")
+			@Schema(description = "시술이 끝난 예약은 COMPLETED. 리뷰 버튼은 COMPLETED일 때 보여줍니다.")
 			ReservationStatus status,
 			String shopName,
 			String shopAddress,
 			@Schema(description = "견적을 요청한 이미지") String imageUrl,
 			@Schema(description = "시술 시작 시각") LocalDateTime startsAt,
-			@Schema(description = "가격(원)") Integer price
+			@Schema(description = "가격(원)") Integer price,
+			@Schema(description = "리뷰를 썼으면 true. COMPLETED일 때 true면 작성 완료, false면 리뷰 쓰기 버튼을 보여줍니다.")
+			boolean isReviewed
 		) {
 		}
 	}
@@ -70,6 +72,7 @@ public final class CustomerReservationQueryResponse {
 		@Schema(description = "제거 항목. GEL(젤 제거), EXTENSION(연장 제거). 제거가 필요 없으면 빈 목록") List<RemovalItem> removalItems,
 		@Schema(description = "시술 참고사항") String customerRequest,
 		@Schema(description = "시술 시작 시각") LocalDateTime startsAt,
+		@Schema(description = "견적 금액(원). 예약금은 deposit.price") Integer price,
 		@Schema(description = "예상 소요 시간(분)") Integer durationMinutes,
 		@Schema(description = "입금 대기가 아니면 null") Deposit deposit,
 		@Schema(description = "취소한 주체 (CUSTOMER: 고객, OWNER: 사장님, ADMIN: 운영팀, SYSTEM: 자동 취소). 취소된 예약이 아니면 null")

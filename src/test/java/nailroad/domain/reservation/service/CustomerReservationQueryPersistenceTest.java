@@ -31,7 +31,9 @@ import nailroad.domain.reservation.enums.ReservationStatus;
 import nailroad.domain.reservation.repository.ReservationRepository;
 import nailroad.domain.shop.entity.Designer;
 import nailroad.domain.shop.entity.Shop;
+import nailroad.domain.shop.entity.ShopReview;
 import nailroad.domain.shop.enums.ShopApprovalStatus;
+import nailroad.domain.shop.repository.ShopReviewRepository;
 import nailroad.domain.user.entity.User;
 import nailroad.domain.user.enums.AccountType;
 import nailroad.domain.user.enums.AuthProvider;
@@ -123,7 +125,7 @@ class CustomerReservationQueryPersistenceTest {
 
 	@AfterEach
 	void cleanUp() {
-		transactionTemplate.executeWithoutResult(status -> List.of("ReservationPayment", "Reservation",
+		transactionTemplate.executeWithoutResult(status -> List.of("ShopReview", "ReservationPayment", "Reservation",
 				"EstimateSchedule", "EstimateResponse", "Estimate", "Designer", "Shop", "User")
 			.forEach(entity -> entityManager.createQuery("delete from " + entity).executeUpdate()));
 	}
@@ -221,6 +223,17 @@ class CustomerReservationQueryPersistenceTest {
 		assertNull(past.nextCursor());
 	}
 
+	// 지난 예약마다 리뷰를 썼는지 알려주는지 확인한다.
+	@Test
+	void marksReviewedReservations() {
+		Reservation reviewed = reservation(customer, ReservationStatus.COMPLETED, ENDED);
+		reservation(customer, ReservationStatus.COMPLETED, ENDED);
+		persist(ShopReview.builder().shop(shop).user(customer).reservation(reviewed).rating(5f).build());
+
+		assertEquals(List.of(false, true), service.getPast(customer.getId(), null, null).items().stream()
+			.map(PastListResponse.Item::isReviewed).toList());
+	}
+
 	// 커서(마지막 예약 ID)를 넘겨 다음 페이지를 이어 받으면, 예약이 빠지거나 겹치지 않는지 확인한다.
 	@Test
 	void pagesWithCursorWithoutGapsOrDuplicates() {
@@ -278,6 +291,7 @@ class CustomerReservationQueryPersistenceTest {
 		assertEquals(RemovalType.DIFFERENT_SALON, detail.removalType());
 		assertEquals("투명한 핑크 시럽네일로 부탁드려요.", detail.customerRequest());
 		assertEquals(ENDED, detail.startsAt());
+		assertEquals(PRICE, detail.price());
 		assertEquals(DURATION_MINUTES, detail.durationMinutes());
 		assertNull(detail.deposit());
 		assertNull(detail.cancelledBy());
@@ -378,7 +392,7 @@ class CustomerReservationQueryPersistenceTest {
 	@TestConfiguration(proxyBeanMethods = false)
 	@EnableAutoConfiguration
 	@EntityScan(basePackageClasses = {Reservation.class, Estimate.class, Shop.class, User.class, Design.class})
-	@EnableJpaRepositories(basePackageClasses = ReservationRepository.class)
+	@EnableJpaRepositories(basePackageClasses = {ReservationRepository.class, ShopReviewRepository.class})
 	@Import({CustomerReservationService.class, JpaAuditingConfig.class})
 	static class PersistenceConfig {
 
