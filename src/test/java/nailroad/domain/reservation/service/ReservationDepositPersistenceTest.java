@@ -19,6 +19,7 @@ import nailroad.domain.estimate.enums.EstimateRequestType;
 import nailroad.domain.estimate.enums.EstimateResponseStatus;
 import nailroad.domain.estimate.enums.RemovalType;
 import nailroad.domain.estimate.repository.EstimateScheduleRepository;
+import nailroad.domain.image.service.CloudFrontImageUrlService;
 import nailroad.domain.notification.entity.Notification;
 import nailroad.domain.notification.enums.NotificationType;
 import nailroad.domain.notification.repository.NotificationRepository;
@@ -259,10 +260,11 @@ class ReservationDepositPersistenceTest {
 		assertEquals(Stream.of(bySystem, byAdmin, byCustomer, unverified, unpaid, refundedLast, refundedFirst)
 			.map(ReservationPayment::getId).toList(), items.stream().map(RefundItem::reservationId).toList());
 		assertEquals(new RefundItem(byCustomer.getId(), "김민지", "010-1234-5678", "손샘물", true, STARTS_AT,
-			NOW.minusHours(1), "고객 개인 사정", "시술 2일 전까지 취소", true, 20_000, "국민은행", "12345678901234",
-			"김민지", null), items.get(2));
+			NOW.minusHours(1), "고객 개인 사정", "시술 2일 전까지 취소", true, 20_000, 20_000, "국민은행",
+			"12345678901234", "김민지", null), items.get(2));
 		assertEquals(new RefundItem(byAdmin.getId(), "김민지", "010-1234-5678", "손샘물", true, STARTS_AT,
-			NOW.minusHours(3), "샵 사정으로 시술이 어렵습니다.", "전액 환불", true, 20_000, null, null, null, null), items.get(1));
+			NOW.minusHours(3), "샵 사정으로 시술이 어렵습니다.", "전액 환불", true, 20_000, 20_000, null, null, null, null),
+			items.get(1));
 		assertEquals("입금 확인 전 취소", items.get(3).refundBasis());
 		assertEquals(false, items.get(3).depositVerified());
 		assertEquals(NOW.minusDays(1), items.get(5).refundedAt());
@@ -514,6 +516,11 @@ class ReservationDepositPersistenceTest {
 		@Bean
 		Clock clock() {
 			return Clock.fixed(NOW.atZone(ZoneId.of("Asia/Seoul")).toInstant(), ZoneId.of("Asia/Seoul"));
+		}
+
+		@Bean
+		CloudFrontImageUrlService cloudFrontImageUrlService() {
+			return new CloudFrontImageUrlService("https://cdn.example.com");
 		}
 	}
 }

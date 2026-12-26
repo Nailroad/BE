@@ -43,7 +43,7 @@ public class AdminReservationController {
 	}
 
 	@GetMapping("/{reservationId}")
-	@Operation(summary = "예약 내역 상세 조회", description = "예약의 고객, 샵, 시술 정보와 입금, 송금, 취소 기록을 조회합니다.")
+	@Operation(summary = "예약 내역 상세 조회", description = "예약의 고객, 샵, 시술 정보, 견적 요청 내용과 입금, 송금, 취소 기록을 조회합니다.")
 	public ApiResponse<ReservationDetail> getDetail(@PathVariable Long reservationId) {
 		return ApiResponse.onSuccess("예약 내역 상세를 조회했습니다.", adminReservationService.getDetail(reservationId));
 	}

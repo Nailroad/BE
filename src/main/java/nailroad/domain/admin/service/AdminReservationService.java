@@ -14,8 +14,10 @@ import nailroad.domain.admin.dto.response.AdminReservationQueryResponse.RefundIt
 import nailroad.domain.admin.dto.response.AdminReservationQueryResponse.ReservationDetail;
 import nailroad.domain.admin.dto.response.AdminReservationQueryResponse.ReservationItem;
 import nailroad.domain.admin.enums.AdminReservationTab;
+import nailroad.domain.estimate.entity.Estimate;
 import nailroad.domain.estimate.entity.EstimateResponse;
 import nailroad.domain.estimate.entity.EstimateSchedule;
+import nailroad.domain.image.service.CloudFrontImageUrlService;
 import nailroad.domain.reservation.code.ReservationErrorCode;
 import nailroad.domain.reservation.entity.Reservation;
 import nailroad.domain.reservation.entity.ReservationPayment;
@@ -44,6 +46,7 @@ public class AdminReservationService {
 
 	private final ReservationRepository reservationRepository;
 	private final ReservationPaymentRepository reservationPaymentRepository;
+	private final CloudFrontImageUrlService imageUrlService;
 	private final Clock clock;
 
 	/** 입금 대기를 입금 기한이 가까운 순으로 먼저, 그 뒤에 확인 완료를 최근 송금순으로 보여준다. */
@@ -74,8 +77,8 @@ public class AdminReservationService {
 			reservation.getEstimateSchedule().getEstimateResponse().getShop().getShopName(),
 			reservation.getConfirmedAt() != null, reservation.getStartsAt(), reservation.getCancelledAt(),
 			byCustomer ? "고객 개인 사정" : reservation.getCancelReason(), refundBasis(depositVerified, byCustomer),
-			depositVerified, payment.getDepositPrice(), payment.getRefundBankName(), payment.getRefundAccountNumber(),
-			payment.getRefundAccountHolder(), payment.getRefundedAt());
+			depositVerified, payment.getDepositPrice(), payment.getDepositPrice(), payment.getRefundBankName(),
+			payment.getRefundAccountNumber(), payment.getRefundAccountHolder(), payment.getRefundedAt());
 	}
 
 	private String refundBasis(boolean depositVerified, boolean byCustomer) {
@@ -122,6 +125,7 @@ public class AdminReservationService {
 			.orElseThrow(() -> new CustomException(ReservationErrorCode.RESERVATION_NOT_FOUND));
 		EstimateSchedule schedule = reservation.getEstimateSchedule();
 		EstimateResponse response = schedule.getEstimateResponse();
+		Estimate estimate = response.getEstimate();
 		Shop shop = response.getShop();
 		Payment payment = reservationPaymentRepository.findById(reservationId)
 			.map(found -> new Payment(found.getDepositVerifiedAt(), found.getFeePrice(), found.getPaymentPrice(),
@@ -130,6 +134,9 @@ public class AdminReservationService {
 		return new ReservationDetail(reservation.getId(), reservation.getStatus(), reservation.getUser().getName(),
 			reservation.getUser().getPhone(), shop.getShopName(), shop.getShopPhone(),
 			schedule.getDesigner().getName(), reservation.getStartsAt(), response.getPrice(),
-			response.getDurationTimes(), response.getEstimate().getId(), payment, reservation.getCancelledBy(), reservation.getCancelReason(), reservation.getRejectReason());
+			response.getDurationTimes(), estimate.getId(), imageUrlService.readUrl(estimate.getEstimateImageUrl()),
+			estimate.getExtensionRequired(), estimate.getExtensionCount(), estimate.getRemovalType(),
+			estimate.getRemovalItems(), estimate.getCustomerRequest(), payment, reservation.getCancelledBy(),
+			reservation.getCancelReason(), reservation.getRejectReason());
 	}
 }

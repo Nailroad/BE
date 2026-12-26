@@ -8,6 +8,7 @@ import nailroad.domain.admin.dto.response.AdminReservationQueryResponse.Reservat
 import nailroad.domain.admin.dto.response.AdminReservationQueryResponse.ReservationItem;
 import nailroad.domain.admin.enums.AdminReservationTab;
 import nailroad.domain.admin.service.AdminReservationService;
+import nailroad.domain.estimate.enums.RemovalType;
 import nailroad.domain.reservation.enums.CancelledBy;
 import nailroad.domain.reservation.enums.ReservationStatus;
 import nailroad.domain.reservation.service.ReservationService;
@@ -105,7 +106,8 @@ class AdminReservationControllerTest {
 	void getsReservationDetail() throws Exception {
 		when(adminReservationService.getDetail(21L)).thenReturn(new ReservationDetail(21L, ReservationStatus.CANCELLED,
 			"김민지", "01012345678", "손샘물", "02-123-4567", "수연", LocalDateTime.of(2026, 12, 12, 12, 0), 68_000, 90,
-			7L, new Payment(LocalDateTime.of(2026, 12, 10, 15, 0), 100, 19_900, LocalDateTime.of(2026, 12, 10, 15, 0)),
+			7L, "https://cdn.example.com/estimates/nail.jpg", false, null, RemovalType.NONE, List.of(), "광택감은 살려주세요",
+			new Payment(LocalDateTime.of(2026, 12, 10, 15, 0), 100, 19_900, LocalDateTime.of(2026, 12, 10, 15, 0)),
 			CancelledBy.ADMIN, "운영 사정", null));
 
 		mockMvc.perform(get("/api/v1/admin/reservations/21"))
@@ -115,6 +117,7 @@ class AdminReservationControllerTest {
 			.andExpect(jsonPath("$.result.shopPhone").value("02-123-4567"))
 			.andExpect(jsonPath("$.result.designerName").value("수연"))
 			.andExpect(jsonPath("$.result.estimateId").value(7))
+			.andExpect(jsonPath("$.result.customerRequest").value("광택감은 살려주세요"))
 			.andExpect(jsonPath("$.result.payment.paymentPrice").value(19_900))
 			.andExpect(jsonPath("$.result.cancelledBy").value("ADMIN"))
 			.andExpect(jsonPath("$.result.cancelReason").value("운영 사정"));

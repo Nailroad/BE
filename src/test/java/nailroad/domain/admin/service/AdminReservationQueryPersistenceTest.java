@@ -29,7 +29,9 @@ import nailroad.domain.estimate.entity.EstimateResponse;
 import nailroad.domain.estimate.entity.EstimateSchedule;
 import nailroad.domain.estimate.enums.EstimateRequestType;
 import nailroad.domain.estimate.enums.EstimateResponseStatus;
+import nailroad.domain.estimate.enums.RemovalItem;
 import nailroad.domain.estimate.enums.RemovalType;
+import nailroad.domain.image.service.CloudFrontImageUrlService;
 import nailroad.domain.reservation.code.ReservationErrorCode;
 import nailroad.domain.reservation.entity.Reservation;
 import nailroad.domain.reservation.entity.ReservationPayment;
@@ -81,6 +83,7 @@ class AdminReservationQueryPersistenceTest {
 	private static final int DURATION_MINUTES = 90;
 	private static final int PRICE = 68_000;
 	private static final LocalDateTime VERIFIED_AT = LocalDateTime.of(2026, 12, 10, 15, 0);
+	private static final String CDN = "https://cdn.example.com";
 	private static final AtomicInteger PHONES = new AtomicInteger();
 
 	@DynamicPropertySource
@@ -177,7 +180,7 @@ class AdminReservationQueryPersistenceTest {
 			assertThrows(CustomException.class, () -> service.getList(null, cursor, size)).getErrorCode());
 	}
 
-	// 상세에 고객과 샵 연락처, 디자이너, 시술 정보, 견적 ID, 입금 확인과 송금 기록, 취소 주체와 사유를 담는지 확인한다.
+	// 상세에 고객과 샵 연락처, 디자이너, 시술 정보, 견적 요청 내용, 입금 확인과 송금 기록, 취소 주체와 사유를 담는지 확인한다.
 	@Test
 	void showsDetailWithPaymentAndCancel() {
 		Reservation reservation = reservation("김민지", "손샘물", ReservationStatus.DEPOSIT_CONFIRMED);
@@ -194,6 +197,7 @@ class AdminReservationQueryPersistenceTest {
 		assertEquals(new ReservationDetail(reservation.getId(), ReservationStatus.CANCELLED, "김민지",
 			reservation.getUser().getPhone(), "손샘물", "02-123-4567", "수연", STARTS_AT, PRICE, DURATION_MINUTES,
 			reservation.getEstimateSchedule().getEstimateResponse().getEstimate().getId(),
+			CDN + "/estimates/nail.jpg", true, 2, RemovalType.DIFFERENT_SALON, List.of(RemovalItem.GEL), "광택감은 살려주세요",
 			new Payment(VERIFIED_AT, 100, 19_900, VERIFIED_AT), CancelledBy.ADMIN, "운영 사정", null), service.getDetail(reservation.getId()));
 	}
 
@@ -212,7 +216,7 @@ class AdminReservationQueryPersistenceTest {
 		assertNull(detail.cancelledBy());
 	}
 
-	// 상세 쿼리가 고객, 디자이너, 견적 응답, 샵을 함께 가져오는지 확인한다.
+	// 상세 쿼리가 고객, 디자이너, 견적, 견적 응답, 샵을 함께 가져오는지 확인한다.
 	@Test
 	void fetchesDetailDataWithTheReservation() {
 		Reservation saved = reservation("김민지", "손샘물", ReservationStatus.REQUESTED);
@@ -220,6 +224,7 @@ class AdminReservationQueryPersistenceTest {
 		Boolean loaded = transactionTemplate.execute(status -> reservationRepository.findAdminDetail(saved.getId())
 			.map(reservation -> Hibernate.isInitialized(reservation.getUser())
 				&& Hibernate.isInitialized(reservation.getEstimateSchedule().getDesigner())
+				&& Hibernate.isInitialized(reservation.getEstimateSchedule().getEstimateResponse().getEstimate())
 				&& Hibernate.isInitialized(reservation.getEstimateSchedule().getEstimateResponse().getShop()))
 			.orElse(false));
 
@@ -251,7 +256,8 @@ class AdminReservationQueryPersistenceTest {
 		Designer designer = persist(Designer.builder().shop(shop).name("수연").build());
 		Estimate estimate = persist(Estimate.builder().user(customer).estimateImageUrl("estimates/nail.jpg")
 			.requestType(EstimateRequestType.SINGLE).preferredSlots(List.of()).expiresAt(STARTS_AT)
-			.extensionRequired(false).removalType(RemovalType.NONE).build());
+			.extensionRequired(true).extensionCount(2).removalType(RemovalType.DIFFERENT_SALON)
+			.removalItems(List.of(RemovalItem.GEL)).customerRequest("광택감은 살려주세요").build());
 		EstimateResponse response = persist(EstimateResponse.builder().estimate(estimate).shop(shop)
 			.status(EstimateResponseStatus.PENDING).build());
 		transactionTemplate.executeWithoutResult(tx -> entityManager.createQuery("""
@@ -288,6 +294,11 @@ class AdminReservationQueryPersistenceTest {
 		@Bean
 		Clock clock() {
 			return Clock.system(ZoneId.of("Asia/Seoul"));
+		}
+
+		@Bean
+		CloudFrontImageUrlService cloudFrontImageUrlService() {
+			return new CloudFrontImageUrlService(CDN);
 		}
 	}
 }
