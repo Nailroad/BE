@@ -4,6 +4,7 @@ import jakarta.persistence.EntityManager;
 import java.time.Clock;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
+import java.util.EnumSet;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
@@ -49,11 +50,17 @@ import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.TestPropertySource;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.context.junit.jupiter.SpringJUnitConfig;
+import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doThrow;
 
 @SpringJUnitConfig(ReservationAutoProcessPersistenceTest.PersistenceConfig.class)
 @DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
@@ -84,6 +91,8 @@ class ReservationAutoProcessPersistenceTest {
 	private EntityManager entityManager;
 	@Autowired
 	private TransactionTemplate transactionTemplate;
+	@MockitoSpyBean
+	private NotificationService notificationService;
 
 	private User customer;
 	private User owner;
@@ -183,6 +192,46 @@ class ReservationAutoProcessPersistenceTest {
 		service.processOverdue();
 
 		assertUnchanged(reservation, status);
+	}
+
+	// 한 예약이 실패하면 그 예약만 되돌리고, 같은 기한과 다른 기한의 나머지 예약은 처리하는지 확인한다.
+	@Test
+	void processesOthersWhenOneFails() {
+		Reservation broken = reservation(ReservationStatus.REQUESTED, NOW.minusHours(24), UPCOMING);
+		Reservation expired = reservation(ReservationStatus.REQUESTED, NOW.minusHours(24), UPCOMING);
+		Reservation ended = reservation(ReservationStatus.CONFIRMED, NOW.minusDays(3), NOW.minusDays(1));
+		doThrow(new IllegalStateException("알림 저장 실패")).when(notificationService)
+			.notify(any(), any(), any(), any(), eq(broken.getId()));
+
+		service.processOverdue();
+
+		assertUnchanged(broken, ReservationStatus.REQUESTED);
+		assertCancelled(expired, ReservationStatus.CANCELLED, ReservationService.DECISION_EXPIRED_REASON, "12월 13일(일)");
+		assertUnchanged(ended, ReservationStatus.COMPLETED);
+	}
+
+	// 다른 예약을 처리하는 사이 사장님이 승인한 예약은 취소하지 않는지 확인한다.
+	@Test
+	void skipsReservationDecidedMeanwhile() {
+		Reservation first = reservation(ReservationStatus.REQUESTED, NOW.minusHours(24), UPCOMING);
+		Reservation second = reservation(ReservationStatus.REQUESTED, NOW.minusHours(24), UPCOMING);
+		TransactionTemplate ownerTransaction = new TransactionTemplate(transactionTemplate.getTransactionManager());
+		ownerTransaction.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+		doAnswer(invocation -> {
+			Long otherId = first.getId().equals(invocation.getArgument(4)) ? second.getId() : first.getId();
+			ownerTransaction.executeWithoutResult(status -> {
+				Reservation other = entityManager.find(Reservation.class, otherId);
+				if (other.getStatus() == ReservationStatus.REQUESTED) {
+					other.approve();
+				}
+			});
+			return invocation.callRealMethod();
+		}).when(notificationService).notify(any(), any(), any(), any(), any());
+
+		service.processOverdue();
+
+		assertEquals(EnumSet.of(ReservationStatus.CANCELLED, ReservationStatus.DEPOSIT_PENDING),
+			EnumSet.of(reload(first).getStatus(), reload(second).getStatus()));
 	}
 
 	// 내일(00:00부터 24시간) 시작하는 확정 예약의 고객에게만 시술 전날 알림을 보내는지 확인한다.

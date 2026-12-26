@@ -3,6 +3,8 @@ package nailroad.domain.admin.dto.response;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.LocalDateTime;
 import java.util.List;
+import nailroad.domain.estimate.enums.RemovalItem;
+import nailroad.domain.estimate.enums.RemovalType;
 import nailroad.domain.reservation.enums.CancelledBy;
 import nailroad.domain.reservation.enums.ReservationStatus;
 
@@ -44,6 +46,7 @@ public final class AdminReservationQueryResponse {
 		String refundBasis,
 		@Schema(description = "운영팀이 입금을 확인한 예약이면 true. false면 실제로 입금됐는지 통장에서 확인한 뒤 환불합니다.")
 		boolean depositVerified,
+		@Schema(description = "예약금(원)") int depositPrice,
 		@Schema(description = "환불 금액(원)") int refundPrice,
 		@Schema(description = "환불 계좌 은행명. 환불 대기 중인 고객 취소만 있고, 나머지는 null입니다.") String bankName,
 		@Schema(description = "환불 계좌번호 (숫자만)") String accountNumber,
@@ -80,6 +83,13 @@ public final class AdminReservationQueryResponse {
 		@Schema(description = "견적 금액(원)") Integer price,
 		@Schema(description = "소요 시간(분)") Integer durationTimes,
 		Long estimateId,
+		@Schema(description = "고객이 견적을 요청한 이미지") String imageUrl,
+		@Schema(description = "연장 여부") Boolean extensionRequired,
+		@Schema(description = "연장 개수. 연장이 필요 없으면 null") Integer extensionCount,
+		@Schema(description = "제거 여부 (NONE: 제거 없음, SAME_SALON: 자샵 제거, DIFFERENT_SALON: 타샵 제거)")
+		RemovalType removalType,
+		@Schema(description = "제거 항목. GEL(젤 제거), EXTENSION(연장 제거). 제거가 필요 없으면 빈 목록") List<RemovalItem> removalItems,
+		@Schema(description = "시술 참고사항") String customerRequest,
 		@Schema(description = "예약금 입금, 송금 기록. 사장님이 승인하기 전에 끝난 예약은 null입니다.") Payment payment,
 		@Schema(description = "취소 주체. 취소되지 않았으면 null입니다.") CancelledBy cancelledBy,
 		@Schema(description = "취소 사유") String cancelReason,
