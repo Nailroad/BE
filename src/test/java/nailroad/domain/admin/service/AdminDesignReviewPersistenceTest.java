@@ -3,10 +3,15 @@ package nailroad.domain.admin.service;
 import jakarta.persistence.EntityManager;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import java.util.function.Consumer;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
+import nailroad.domain.admin.dto.request.DesignReviewRequest;
 import nailroad.domain.admin.dto.response.AdminDesignQueryResponse.ReviewItem;
 import nailroad.domain.admin.dto.response.AdminDesignQueryResponse.ReviewListResponse;
+import nailroad.domain.design.code.DesignErrorCode;
 import nailroad.domain.design.dto.response.FilterItem;
 import nailroad.domain.design.entity.Design;
 import nailroad.domain.design.entity.DesignFilter;
@@ -70,6 +75,8 @@ class AdminDesignReviewPersistenceTest {
 	@Autowired
 	private AdminDesignService service;
 	@Autowired
+	private DesignFilterRepository designFilters;
+	@Autowired
 	private EntityManager entityManager;
 	@Autowired
 	private TransactionTemplate transactionTemplate;
@@ -77,15 +84,17 @@ class AdminDesignReviewPersistenceTest {
 	private CloudFrontImageUrlService imageUrlService;
 
 	private final FilterOption syrup = option(FilterType.STYLE, "SYRUP", true);
+	private final FilterOption french = option(FilterType.STYLE, "FRENCH", true);
 	private final FilterOption oval = option(FilterType.SHAPE, "OVAL", true);
 	private final FilterOption pink = option(FilterType.COLOR, "PINK", true);
 	private final FilterOption knit = option(FilterType.HASHTAG, "KNIT_NAIL", true);
+	private final FilterOption heart = option(FilterType.HASHTAG, "HEART_NAIL", true);
 	private final FilterOption christmas = option(FilterType.HASHTAG, "CHRISTMAS_NAIL", false);
 	private Shop shop;
 
 	@BeforeEach
 	void setUp() {
-		List.of(syrup, oval, pink, knit, christmas).forEach(this::persist);
+		List.of(syrup, french, oval, pink, knit, heart, christmas).forEach(this::persist);
 		User owner = persist(User.builder().authProvider(AuthProvider.KAKAO)
 			.providerUserId(UUID.randomUUID().toString()).build());
 		shop = persist(Shop.builder().user(owner).shopName("오늘네일").shopAddress("서울특별시 관악구 남부순환로 1800")
@@ -136,6 +145,48 @@ class AdminDesignReviewPersistenceTest {
 		assertEquals(List.of("KNIT_NAIL", "CHRISTMAS_NAIL"), codes(item.hashtags()));
 	}
 
+	// 보낸 태그로 바꾸고 검수 완료로 처리하며, 그대로 둔 태그는 AI, 새로 붙인 태그는 ADMIN으로 남는지 확인한다.
+	@Test
+	void replacesTagsAndCompletesReview() {
+		Design design = design(syrup, oval, pink, knit, christmas);
+
+		service.review(design.getId(), new DesignReviewRequest(List.of("FRENCH"), List.of("OVAL"), List.of("PINK"),
+			List.of("HEART_NAIL", "CHRISTMAS_NAIL", "HEART_NAIL")));
+
+		assertEquals(Map.of("FRENCH", FilterSource.ADMIN, "OVAL", FilterSource.AI, "PINK", FilterSource.AI,
+			"HEART_NAIL", FilterSource.ADMIN, "CHRISTMAS_NAIL", FilterSource.AI), sources(design));
+		assertEquals(List.of(design.getId()), ids(service.getReviewList(true, null, null)));
+	}
+
+	// 없는 코드, 다른 종류의 코드, 붙어 있지 않던 노출 꺼진 코드는 거부하고 태그와 검수 상태를 그대로 두는지 확인한다.
+	@Test
+	void refusesUnavailableTags() {
+		Design design = design(syrup, oval, pink, knit);
+		Map<String, FilterSource> before = sources(design);
+
+		Stream.of(
+			new DesignReviewRequest(List.of("NOPE"), List.of("OVAL"), List.of("PINK"), List.of("KNIT_NAIL")),
+			new DesignReviewRequest(List.of("OVAL"), List.of("OVAL"), List.of("PINK"), List.of("KNIT_NAIL")),
+			new DesignReviewRequest(List.of("FRENCH"), List.of("OVAL"), List.of("PINK"), List.of("CHRISTMAS_NAIL"))
+		).forEach(request ->
+			assertError(DesignErrorCode.INVALID_FILTER, () -> service.review(design.getId(), request)));
+
+		assertEquals(before, sources(design));
+		assertEquals(List.of(design.getId()), ids(service.getReviewList(false, null, null)));
+	}
+
+	// 없거나 삭제한 디자인은 검수할 수 없는지 확인한다.
+	@Test
+	void refusesMissingDesign() {
+		Design deleted = design(syrup, oval, pink, knit);
+		change(deleted, found -> found.delete(LocalDateTime.now()));
+		DesignReviewRequest request =
+			new DesignReviewRequest(List.of("SYRUP"), List.of("OVAL"), List.of("PINK"), List.of("KNIT_NAIL"));
+
+		assertError(DesignErrorCode.DESIGN_NOT_FOUND, () -> service.review(deleted.getId(), request));
+		assertError(DesignErrorCode.DESIGN_NOT_FOUND, () -> service.review(Long.MAX_VALUE, request));
+	}
+
 	// 잘못된 페이지 값은 거부하는지 확인한다.
 	@Test
 	void refusesInvalidPaging() {
@@ -149,6 +200,11 @@ class AdminDesignReviewPersistenceTest {
 
 	private static List<String> codes(List<FilterItem> items) {
 		return items.stream().map(FilterItem::code).toList();
+	}
+
+	private Map<String, FilterSource> sources(Design design) {
+		return designFilters.findByDesign_IdIn(List.of(design.getId())).stream()
+			.collect(Collectors.toMap(filter -> filter.getFilterOption().getCode(), DesignFilter::getSource));
 	}
 
 	private static void assertError(BaseErrorCode expected, Executable call) {

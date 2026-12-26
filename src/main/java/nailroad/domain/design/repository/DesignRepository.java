@@ -26,6 +26,9 @@ public interface DesignRepository extends JpaRepository<Design, Long> {
 
     Optional<Design> findByIdAndShop_IdAndDeletedAtIsNull(Long id, Long shopId);
 
+    @Query("SELECT design.shop.id FROM Design design WHERE design.id = :id")
+    Optional<Long> findShopIdById(@Param("id") Long id);
+
     /** 관리자 AI 검수 목록. 검수 대기 또는 완료 디자인을 커서보다 작은 ID부터 최신순으로 조회한다. */
     @EntityGraph(attributePaths = "shop")
     @Query("""

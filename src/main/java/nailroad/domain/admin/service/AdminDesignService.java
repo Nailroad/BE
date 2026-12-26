@@ -2,11 +2,14 @@ package nailroad.domain.admin.service;
 
 import java.time.LocalDateTime;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
+import nailroad.domain.admin.dto.request.DesignReviewRequest;
 import nailroad.domain.admin.dto.response.AdminDesignQueryResponse.Item;
 import nailroad.domain.admin.dto.response.AdminDesignQueryResponse.ListResponse;
 import nailroad.domain.admin.dto.response.AdminDesignQueryResponse.ReviewItem;
@@ -16,9 +19,11 @@ import nailroad.domain.design.dto.response.FilterItem;
 import nailroad.domain.design.entity.Design;
 import nailroad.domain.design.entity.DesignFilter;
 import nailroad.domain.design.entity.FilterOption;
+import nailroad.domain.design.enums.FilterSource;
 import nailroad.domain.design.enums.FilterType;
 import nailroad.domain.design.repository.DesignFilterRepository;
 import nailroad.domain.design.repository.DesignRepository;
+import nailroad.domain.design.repository.FilterOptionRepository;
 import nailroad.domain.image.service.CloudFrontImageUrlService;
 import nailroad.domain.shop.code.ShopErrorCode;
 import nailroad.domain.shop.repository.ShopRepository;
@@ -40,6 +45,7 @@ public class AdminDesignService {
 	private final ShopRepository shopRepository;
 	private final DesignRepository designRepository;
 	private final DesignFilterRepository designFilterRepository;
+	private final FilterOptionRepository filterOptionRepository;
 	private final CloudFrontImageUrlService imageUrlService;
 
 	public ListResponse getList(Long shopId) {
@@ -81,6 +87,40 @@ public class AdminDesignService {
 		return new ReviewListResponse(designRepository.countByReviewedAtIsNullAndDeletedAtIsNull(),
 			designRepository.countByReviewedAtIsNotNullAndDeletedAtIsNull(), items, pageSize, page.hasNext(),
 			page.hasNext() ? items.getLast().designId() : null);
+	}
+
+	/** 보낸 태그로 바꾸고 검수 완료로 처리한다. 그대로 둔 태그는 붙인 주체(AI, ADMIN)를 유지한다. */
+	@Transactional
+	public void review(Long designId, DesignReviewRequest request) {
+		Long shopId = designRepository.findShopIdById(designId)
+			.orElseThrow(() -> new CustomException(DesignErrorCode.DESIGN_NOT_FOUND));
+		Design design = findForUpdate(shopId, designId);
+		List<DesignFilter> current = designFilterRepository.findByDesign_IdIn(List.of(designId));
+		Set<FilterOption> attached = current.stream().map(DesignFilter::getFilterOption).collect(Collectors.toSet());
+		Set<FilterOption> selected = findOptions(request, attached);
+
+		designFilterRepository.deleteAll(current.stream()
+			.filter(filter -> !selected.contains(filter.getFilterOption()))
+			.toList());
+		designFilterRepository.saveAll(selected.stream()
+			.filter(option -> !attached.contains(option))
+			.map(option -> DesignFilter.builder().design(design).filterOption(option).source(FilterSource.ADMIN).build())
+			.toList());
+		design.completeReview(LocalDateTime.now());
+	}
+
+	/** 요청한 코드를 필터 항목으로 바꾼다. 노출 중이거나 이미 붙어 있는 항목만 고를 수 있다. */
+	private Set<FilterOption> findOptions(DesignReviewRequest request, Set<FilterOption> attached) {
+		Set<FilterOption> selectable = new HashSet<>(attached);
+		selectable.addAll(filterOptionRepository.findByExposedTrueOrderByFilterTypeAscSortOrderAsc());
+		Set<FilterOption> selected = new HashSet<>();
+		Map.of(FilterType.STYLE, request.styles(), FilterType.SHAPE, request.shapes(),
+			FilterType.COLOR, request.colors(), FilterType.HASHTAG, request.hashtags()
+		).forEach((type, codes) -> codes.forEach(code -> selected.add(selectable.stream()
+			.filter(option -> option.getFilterType() == type && option.getCode().equals(code))
+			.findFirst()
+			.orElseThrow(() -> new CustomException(DesignErrorCode.INVALID_FILTER)))));
+		return selected;
 	}
 
 	private ReviewItem toReviewItem(Design design, List<DesignFilter> filters) {
