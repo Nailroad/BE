@@ -26,6 +26,21 @@ public interface DesignRepository extends JpaRepository<Design, Long> {
 
     Optional<Design> findByIdAndShop_IdAndDeletedAtIsNull(Long id, Long shopId);
 
+    /** 관리자 AI 검수 목록. 검수 대기 또는 완료 디자인을 커서보다 작은 ID부터 최신순으로 조회한다. */
+    @EntityGraph(attributePaths = "shop")
+    @Query("""
+        SELECT design FROM Design design
+        WHERE design.deletedAt IS NULL AND design.id < :cursor
+          AND ((:reviewed = TRUE AND design.reviewedAt IS NOT NULL)
+            OR (:reviewed = FALSE AND design.reviewedAt IS NULL))
+        ORDER BY design.id DESC
+        """)
+    Slice<Design> findReviewPage(@Param("reviewed") boolean reviewed, @Param("cursor") long cursor, Pageable pageable);
+
+    long countByReviewedAtIsNullAndDeletedAtIsNull();
+
+    long countByReviewedAtIsNotNullAndDeletedAtIsNull();
+
     /** 디자인이 있는 샵마다 삭제하지 않은 디자인 수를 센다. 숨긴 디자인도 포함한다. */
     @Query("""
         SELECT design.shop.id AS shopId, COUNT(design) AS designCount FROM Design design

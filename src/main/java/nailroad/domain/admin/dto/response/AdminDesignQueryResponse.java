@@ -2,6 +2,7 @@ package nailroad.domain.admin.dto.response;
 
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.util.List;
+import nailroad.domain.design.dto.response.FilterItem;
 
 public final class AdminDesignQueryResponse {
 
@@ -23,6 +24,31 @@ public final class AdminDesignQueryResponse {
 		Integer imageWidth,
 		Integer imageHeight,
 		@Schema(description = "공개 여부") boolean visible
+	) {
+	}
+
+	@Schema(name = "AdminDesignReviewList")
+	public record ReviewListResponse(
+		@Schema(description = "검수 대기 디자인 수") long pendingCount,
+		@Schema(description = "검수 완료 디자인 수") long reviewedCount,
+		List<ReviewItem> items,
+		int size,
+		boolean hasNext,
+		Long nextCursor
+	) {
+	}
+
+	@Schema(name = "AdminDesignReviewItem", description = "노출이 꺼진 태그도 포함합니다.")
+	public record ReviewItem(
+		Long designId,
+		String shopName,
+		String designImageUrl,
+		Integer imageWidth,
+		Integer imageHeight,
+		List<FilterItem> styles,
+		List<FilterItem> shapes,
+		List<FilterItem> colors,
+		List<FilterItem> hashtags
 	) {
 	}
 }
