@@ -48,6 +48,10 @@ public class Design {
 	@ColumnDefault("true")
 	private boolean visible = true;
 
+	/** 관리자가 AI 분류를 마지막으로 검수한 시각. null이면 검수 대기다. */
+	@Column(name = "reviewed_at")
+	private LocalDateTime reviewedAt;
+
 	/** 사장님이나 관리자가 삭제한 시각. 기존 견적이 디자인 정보를 계속 보여줄 수 있게 행은 남긴다. */
 	@Column(name = "deleted_at")
 	private LocalDateTime deletedAt;
@@ -75,6 +79,10 @@ public class Design {
 
 	public void changeVisibility(boolean visible) {
 		this.visible = visible;
+	}
+
+	public void completeReview(LocalDateTime reviewedAt) {
+		this.reviewedAt = reviewedAt;
 	}
 
 	public void delete(LocalDateTime deletedAt) {
