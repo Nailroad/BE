@@ -82,13 +82,14 @@ class AdminDepositControllerTest {
 	void getsRefundList() throws Exception {
 		when(adminReservationService.getRefundList()).thenReturn(List.of(new RefundItem(11L, "김민지", "010-1234-5678",
 			"손샘물", true, LocalDateTime.of(2026, 12, 20, 13, 0), LocalDateTime.of(2026, 12, 12, 14, 0), "고객 개인 사정",
-			"시술 2일 전까지 취소", true, 20_000, "국민은행", "12345678901234", "김민지", null)));
+			"시술 2일 전까지 취소", true, 20_000, 20_000, "국민은행", "12345678901234", "김민지", null)));
 
 		mockMvc.perform(get("/api/v1/admin/reservations/refunds"))
 			.andExpect(status().isOk())
 			.andExpect(jsonPath("$.result[0].reservationId").value(11))
 			.andExpect(jsonPath("$.result[0].customerPhone").value("010-1234-5678"))
 			.andExpect(jsonPath("$.result[0].depositVerified").value(true))
+			.andExpect(jsonPath("$.result[0].depositPrice").value(20000))
 			.andExpect(jsonPath("$.result[0].refundPrice").value(20000))
 			.andExpect(jsonPath("$.result[0].accountNumber").value("12345678901234"))
 			.andExpect(jsonPath("$.result[0].refundedAt").value(nullValue()));

@@ -243,7 +243,7 @@ public interface ReservationRepository extends JpaRepository<Reservation, Long> 
 	Slice<Reservation> findAdminPage(@Param("statuses") Collection<ReservationStatus> statuses,
 		@Param("cursor") long cursor, Pageable pageable);
 
-	/** 관리자 예약 내역 상세. 고객, 디자이너, 견적 응답, 샵과 함께 조회한다. */
+	/** 관리자 예약 내역 상세. 고객, 디자이너, 견적, 견적 응답, 샵과 함께 조회한다. */
 	@Query("""
 		SELECT reservation
 		FROM Reservation reservation
@@ -251,6 +251,7 @@ public interface ReservationRepository extends JpaRepository<Reservation, Long> 
 		JOIN FETCH reservation.estimateSchedule schedule
 		JOIN FETCH schedule.designer
 		JOIN FETCH schedule.estimateResponse response
+		JOIN FETCH response.estimate
 		JOIN FETCH response.shop
 		WHERE reservation.id = :reservationId
 		""")
