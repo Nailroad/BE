@@ -52,7 +52,6 @@ import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.context.junit.jupiter.SpringJUnitConfig;
-import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -92,8 +91,6 @@ class ReservationAutoProcessPersistenceTest {
 	private EntityManager entityManager;
 	@Autowired
 	private TransactionTemplate transactionTemplate;
-	@Autowired
-	private PlatformTransactionManager transactionManager;
 	@MockitoSpyBean
 	private NotificationService notificationService;
 
@@ -218,7 +215,7 @@ class ReservationAutoProcessPersistenceTest {
 	void skipsReservationDecidedMeanwhile() {
 		Reservation first = reservation(ReservationStatus.REQUESTED, NOW.minusHours(24), UPCOMING);
 		Reservation second = reservation(ReservationStatus.REQUESTED, NOW.minusHours(24), UPCOMING);
-		TransactionTemplate ownerTransaction = new TransactionTemplate(transactionManager);
+		TransactionTemplate ownerTransaction = new TransactionTemplate(transactionTemplate.getTransactionManager());
 		ownerTransaction.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
 		doAnswer(invocation -> {
 			Long otherId = first.getId().equals(invocation.getArgument(4)) ? second.getId() : first.getId();
