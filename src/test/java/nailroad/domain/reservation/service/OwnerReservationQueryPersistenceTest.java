@@ -242,6 +242,18 @@ class OwnerReservationQueryPersistenceTest {
 		assertNull(detail.cancelReason());
 	}
 
+	// 고객 전화번호는 예약 확정 상태에서만 보여주는지 확인한다.
+	@ParameterizedTest
+	@EnumSource(ReservationStatus.class)
+	void showsCustomerPhoneOnlyWhenConfirmed(ReservationStatus status) {
+		User customer = persist(User.builder().authProvider(AuthProvider.KAKAO).providerUserId("customer")
+			.name("김민지").phone("01012345678").accountType(AccountType.CUSTOMER).build());
+		Reservation reservation = reservation(customer, status, CHANGED_AT);
+
+		assertEquals(status == ReservationStatus.CONFIRMED ? "01012345678" : null,
+			service.getDetail(owner.getId(), reservation.getId()).customerPhone());
+	}
+
 	// 취소된 예약이면 누가 왜 취소했는지 함께 보여주는지 확인한다.
 	@Test
 	void returnsCancelInfoOfCancelledReservation() {
