@@ -53,6 +53,8 @@ public record CustomerEstimateDetailResponse(
 	@Schema(name = "CustomerEstimateProposal")
 	public record Proposal(
 		@Schema(description = "제안 가격(원)", example = "68000") Integer price,
+		@Schema(description = "샵의 첫 방문 할인을 적용한 예상가(원). 첫 방문 할인이 없으면 null", example = "61200")
+		Integer firstVisitPrice,
 		@Schema(description = "예상 소요 시간(분)", example = "90") Integer durationMinutes,
 		@Schema(description = "사장님 메모") String shopNote,
 		@Schema(description = "견적서를 보낸 시각") LocalDateTime respondedAt,

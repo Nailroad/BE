@@ -12,6 +12,7 @@ import jakarta.validation.constraints.Size;
 import java.math.BigDecimal;
 import java.time.DayOfWeek;
 import java.time.LocalTime;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import lombok.AccessLevel;
@@ -39,6 +40,8 @@ public class Shop extends BaseEntity {
 
 	/** 예약금을 사장님께 송금할 때 받는 수수료(원). 초기 입점샵은 받지 않는다. */
 	private static final int PAYOUT_FEE = 100;
+	/** 이벤트 이름에 있으면 첫 방문 할인으로 보는 단어. 띄어쓰기는 무시하고 비교한다. */
+	private static final List<String> FIRST_VISIT_KEYWORDS = List.of("첫방문", "신규고객", "첫예약");
 
 	@Id
 	@GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -213,6 +216,17 @@ public class Shop extends BaseEntity {
 
 	public List<ShopEvent> getEvents() {
 		return events == null ? List.of() : List.copyOf(events);
+	}
+
+	/** 첫 방문 할인을 적용한 가격. 할인이 여러 개면 가장 저렴한 가격이고, 없으면 null이다. */
+	public Integer firstVisitPrice(int price) {
+		return getEvents().stream()
+			.filter(event -> FIRST_VISIT_KEYWORDS.stream().anyMatch(event.name().replace(" ", "")::contains))
+			.map(event -> event.discountType() == ShopEventDiscountType.PERCENT
+				? price * (100 - event.discountValue()) / 100
+				: Math.max(price - event.discountValue(), 0))
+			.min(Comparator.naturalOrder())
+			.orElse(null);
 	}
 
 	public record DayHours(
