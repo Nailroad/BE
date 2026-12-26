@@ -1,9 +1,10 @@
 package nailroad.domain.user.dto;
 
 import io.swagger.v3.oas.annotations.media.Schema;
+import nailroad.domain.user.enums.AuthProvider;
 
 public record PhoneVerificationResponse(
-		@Schema(description = "이미 가입한 회원의 번호라서 지금 로그인한 소셜 계정을 그 회원에 연결했는지 여부. "
-			+ "true면 가입 절차를 멈추고 /api/v1/auth/reissue를 호출해 기존 회원의 토큰을 받습니다.")
-		boolean linkedToExistingAccount) {
+		@Schema(description = "이 번호로 이미 가입한 회원의 소셜. 없으면 null이고 가입을 이어갑니다. "
+			+ "값이 있으면 가입을 멈추고 이 소셜로 로그인하도록 안내합니다.", example = "KAKAO")
+		AuthProvider existingProvider) {
 }

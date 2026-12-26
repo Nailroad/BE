@@ -36,8 +36,7 @@ class PhoneVerificationServiceTest {
 	private final PhoneCodeSender sender = mock(PhoneCodeSender.class);
 	private final PhoneNumberLock phoneNumberLock = mock(PhoneNumberLock.class);
 	private final PhoneVerificationService service =
-		new PhoneVerificationService(repository, sendLogRepository, userRepository, phoneNumberLock, sender,
-			mock(SocialAccountLinkService.class));
+		new PhoneVerificationService(repository, sendLogRepository, userRepository, phoneNumberLock, sender);
 
 	@BeforeEach
 	void setUp() {

@@ -18,6 +18,7 @@ import nailroad.domain.user.code.PhoneErrorCode;
 import nailroad.domain.user.entity.PhoneSendLog;
 import nailroad.domain.user.entity.PhoneVerification;
 import nailroad.domain.user.entity.User;
+import nailroad.domain.user.enums.AuthProvider;
 import nailroad.domain.user.exception.PhoneException;
 import nailroad.domain.user.repository.PhoneSendLogRepository;
 import nailroad.domain.user.repository.PhoneVerificationRepository;
@@ -40,7 +41,6 @@ public class PhoneVerificationService {
 	private final UserRepository userRepository;
 	private final PhoneNumberLock phoneNumberLock;
 	private final PhoneCodeSender sender;
-	private final SocialAccountLinkService socialAccountLinkService;
 
 	@Value("${app.jwt.secret}")
 	private String secret;
@@ -92,14 +92,10 @@ public class PhoneVerificationService {
 		}
 	}
 
-	/** 인증한 번호로 이미 가입한 회원이 있으면 그 회원에 소셜 계정을 연결하고 true를 돌려준다. */
+	/** 인증번호를 확인한다. 이 번호로 이미 가입한 다른 회원이 있으면 그 회원이 처음 가입한 소셜을, 없으면 null을 돌려준다. */
 	@Transactional(noRollbackFor = PhoneException.class)
-	public boolean verify(Long userId, String rawPhone, String code) {
+	public AuthProvider verify(Long userId, String rawPhone, String code) {
 		String phone = normalize(rawPhone);
-		// 발송·가입 완료와 같은 순서(회원 → 인증 기록 → 번호)로 잠가 교착을 막는다.
-		User user = userRepository.findByIdForUpdate(userId)
-			.filter(found -> found.getDeletedAt() == null)
-			.orElseThrow(() -> new AuthException(AuthErrorCode.USER_NOT_FOUND));
 		PhoneVerification verification = repository.findByUserIdForUpdate(userId)
 			.orElseThrow(() -> new PhoneException(PhoneErrorCode.CODE_INVALID));
 		Instant now = Instant.now();
@@ -121,8 +117,7 @@ public class PhoneVerificationService {
 				? PhoneErrorCode.CODE_INVALID : PhoneErrorCode.TOO_MANY_ATTEMPTS);
 		}
 		verification.markVerified(now);
-		phoneNumberLock.lock(phone);
-		return socialAccountLinkService.linkToPhoneOwner(user, phone);
+		return userRepository.findByPhoneAndIdNot(phone, userId).map(User::getAuthProvider).orElse(null);
 	}
 
 	@Transactional

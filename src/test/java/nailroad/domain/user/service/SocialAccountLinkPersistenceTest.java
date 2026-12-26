@@ -3,6 +3,7 @@ package nailroad.domain.user.service;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -12,6 +13,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import nailroad.domain.auth.entity.RefreshToken;
+import nailroad.domain.auth.exception.AuthException;
 import nailroad.domain.auth.repository.RefreshTokenRepository;
 import nailroad.domain.auth.service.GoogleUserService;
 import nailroad.domain.auth.service.KakaoUserService;
@@ -28,6 +30,7 @@ import nailroad.domain.shop.repository.ShopRepository;
 import nailroad.domain.user.code.PhoneErrorCode;
 import nailroad.domain.user.entity.User;
 import nailroad.domain.user.enums.AccountType;
+import nailroad.domain.user.enums.AuthProvider;
 import nailroad.domain.user.exception.PhoneException;
 import nailroad.domain.user.repository.UserRepository;
 import nailroad.global.config.JpaAuditingConfig;
@@ -67,6 +70,8 @@ class SocialAccountLinkPersistenceTest {
 	@Autowired
 	private PhoneVerificationService phoneVerificationService;
 	@Autowired
+	private SocialAccountLinkService linkService;
+	@Autowired
 	private UserWithdrawalService withdrawalService;
 	@Autowired
 	private RefreshTokenService refreshTokenService;
@@ -81,62 +86,81 @@ class SocialAccountLinkPersistenceTest {
 	@Autowired
 	private CapturingSender sender;
 
-	// 카카오 회원이 구글로 로그인해 같은 번호를 인증하면 같은 회원이 되고, 로그인 쿠키도 그 회원으로 이어지는지 확인한다.
+	// 번호만 인증해서는 연결하지 않고 기존 소셜을 알려주며, 기존 회원으로 로그인하면 연결되고 임시 회원은 로그인 쿠키와 함께 지워지는지 확인한다.
 	@Test
-	void linksGoogleToKakaoMemberWithSamePhone() {
+	void linksGoogleAfterKakaoMemberLogsIn() {
 		User member = join(kakao(1L), "01011110001");
 		User signingUp = google("g-1");
 		String refreshToken = refreshTokenService.issue(signingUp);
 
-		assertTrue(verifyPhone(signingUp, "010-1111-0001"));
+		assertEquals(AuthProvider.KAKAO, verifyPhone(signingUp, "010-1111-0001"));
+		assertEquals(signingUp.getId(), google("g-1").getId());
 
+		assertTrue(linkService.link(signingUp.getId(), kakao(1L).getId()));
 		assertEquals(member.getId(), google("g-1").getId());
 		assertEquals(member.getId(), kakao(1L).getId());
-		assertEquals(member.getId(), refreshTokenService.currentUser(refreshToken).getId());
+		assertThrows(AuthException.class, () -> refreshTokenService.currentUser(refreshToken));
 		assertTrue(users.findById(signingUp.getId()).isEmpty());
 	}
 
-	// 구글로 먼저 가입한 회원이 카카오로 로그인해도 똑같이 연결되는지 확인한다.
+	// 구글로 먼저 가입한 회원에도 카카오가 똑같이 연결되는지 확인한다.
 	@Test
-	void linksKakaoToGoogleMemberWithSamePhone() {
+	void linksKakaoAfterGoogleMemberLogsIn() {
 		User member = join(google("g-2"), "01011110002");
+		User signingUp = kakao(2L);
 
-		assertTrue(verifyPhone(kakao(2L), "01011110002"));
+		assertEquals(AuthProvider.GOOGLE, verifyPhone(signingUp, "01011110002"));
+		assertTrue(linkService.link(signingUp.getId(), member.getId()));
 
 		assertEquals(member.getId(), kakao(2L).getId());
 	}
 
-	// 처음 쓰는 번호면 연결하지 않고 가입을 이어가는지 확인한다.
+	// 처음 쓰는 번호면 기존 소셜 없이 가입을 이어가는지 확인한다.
 	@Test
 	void keepsSigningUpWithNewPhone() {
 		User signingUp = google("g-3");
 
-		assertFalse(verifyPhone(signingUp, "01011110003"));
+		assertNull(verifyPhone(signingUp, "01011110003"));
 
 		assertEquals(signingUp.getId(), google("g-3").getId());
 	}
 
-	// 같은 소셜의 다른 계정은 번호 주인이 바뀐 경우일 수 있어 기존 회원에 연결하지 않는지 확인한다.
+	// 인증한 번호와 다른 번호의 회원으로 로그인하면 연결하지 않는지 확인한다.
 	@Test
-	void doesNotLinkAnotherAccountOfSameProvider() {
-		User member = join(kakao(4L), "01011110004");
-		User another = kakao(5L);
+	void doesNotLinkToMemberWithAnotherPhone() {
+		join(kakao(4L), "01011110004");
+		User another = join(kakao(5L), "01011110005");
+		User signingUp = google("g-4");
+		verifyPhone(signingUp, "01011110004");
 
-		assertFalse(verifyPhone(another, "01011110004"));
+		assertThrows(PhoneException.class, () -> linkService.link(signingUp.getId(), another.getId()));
 
-		assertNotEquals(member.getId(), kakao(5L).getId());
+		assertEquals(signingUp.getId(), google("g-4").getId());
+	}
+
+	// 번호를 인증하지 않았으면 기존 회원으로 로그인해도 연결하지 않는지 확인한다.
+	@Test
+	void doesNotLinkWithoutVerifiedPhone() {
+		User member = join(kakao(10L), "01011110010");
+		User signingUp = google("g-10");
+
+		assertThrows(PhoneException.class, () -> linkService.link(signingUp.getId(), member.getId()));
+
+		assertEquals(signingUp.getId(), google("g-10").getId());
 	}
 
 	// 이미 연결된 구글 계정이 있으면 다른 구글 계정은 연결하지 않는지 확인한다.
 	@Test
 	void doesNotReplaceLinkedAccount() {
 		User member = join(kakao(6L), "01011110006");
-		assertTrue(verifyPhone(google("g-6"), "01011110006"));
+		linkGoogle("g-6", member, "01011110006");
+		User another = google("g-7");
+		verifyPhone(another, "01011110006");
 
-		assertFalse(verifyPhone(google("g-7"), "01011110006"));
+		assertFalse(linkService.link(another.getId(), member.getId()));
 
 		assertEquals(member.getId(), google("g-6").getId());
-		assertNotEquals(member.getId(), google("g-7").getId());
+		assertEquals(another.getId(), google("g-7").getId());
 	}
 
 	// 인증번호가 틀리면 연결하지 않는지 확인한다.
@@ -158,7 +182,7 @@ class SocialAccountLinkPersistenceTest {
 	@Test
 	void withdrawalRemovesLinkedAccount() {
 		User member = join(kakao(9L), "01011110009");
-		assertTrue(verifyPhone(google("g-9"), "01011110009"));
+		linkGoogle("g-9", member, "01011110009");
 
 		withdrawalService.withdraw(member.getId());
 
@@ -182,7 +206,13 @@ class SocialAccountLinkPersistenceTest {
 		});
 	}
 
-	private boolean verifyPhone(User user, String phone) {
+	private void linkGoogle(String sub, User member, String phone) {
+		User signingUp = google(sub);
+		verifyPhone(signingUp, phone);
+		assertTrue(linkService.link(signingUp.getId(), member.getId()));
+	}
+
+	private AuthProvider verifyPhone(User user, String phone) {
 		phoneVerificationService.send(user.getId(), phone);
 		return phoneVerificationService.verify(user.getId(), phone, sender.codes.get(phone.replace("-", "")));
 	}
