@@ -106,7 +106,11 @@ public class AdminDesignService {
 			.filter(option -> !attached.contains(option))
 			.map(option -> DesignFilter.builder().design(design).filterOption(option).source(FilterSource.ADMIN).build())
 			.toList());
-		design.completeReview(LocalDateTime.now());
+		design.completeReview(LocalDateTime.now(), current.stream()
+			.filter(filter -> filter.getSource() == FilterSource.AI)
+			.map(DesignFilter::getFilterOption)
+			.map(option -> option.getFilterType() + ":" + option.getCode())
+			.toList());
 	}
 
 	/** 요청한 코드를 필터 항목으로 바꾼다. 노출 중이거나 이미 붙어 있는 항목만 고를 수 있다. */

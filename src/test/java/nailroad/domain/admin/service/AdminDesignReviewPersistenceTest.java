@@ -4,6 +4,7 @@ import jakarta.persistence.EntityManager;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.function.Consumer;
 import java.util.stream.Collectors;
@@ -115,7 +116,7 @@ class AdminDesignReviewPersistenceTest {
 		Design hidden = design();
 		change(hidden, found -> found.changeVisibility(false));
 		Design reviewed = design();
-		change(reviewed, found -> found.completeReview(LocalDateTime.now()));
+		change(reviewed, found -> found.completeReview(LocalDateTime.now(), List.of()));
 		change(design(), found -> found.delete(LocalDateTime.now()));
 
 		ReviewListResponse first = service.getReviewList(false, null, 1);
@@ -156,6 +157,21 @@ class AdminDesignReviewPersistenceTest {
 		assertEquals(Map.of("FRENCH", FilterSource.ADMIN, "OVAL", FilterSource.AI, "PINK", FilterSource.AI,
 			"HEART_NAIL", FilterSource.ADMIN, "CHRISTMAS_NAIL", FilterSource.AI), sources(design));
 		assertEquals(List.of(design.getId()), ids(service.getReviewList(true, null, null)));
+	}
+
+	// 첫 검수 때 AI가 붙인 태그만 원래 결과로 저장하고, 다시 고쳐도 처음 값을 유지하는지 확인한다.
+	@Test
+	void keepsOriginalAiTagsFromFirstReview() {
+		Design design = design(syrup, oval, pink);
+		persist(DesignFilter.builder().design(design).filterOption(knit).source(FilterSource.ADMIN).build());
+
+		service.review(design.getId(),
+			new DesignReviewRequest(List.of("FRENCH"), List.of("OVAL"), List.of("PINK"), List.of("KNIT_NAIL")));
+		service.review(design.getId(),
+			new DesignReviewRequest(List.of("FRENCH"), List.of("OVAL"), List.of("PINK"), List.of("HEART_NAIL")));
+
+		change(design, found -> assertEquals(Set.of("STYLE:SYRUP", "SHAPE:OVAL", "COLOR:PINK"),
+			Set.copyOf(found.getAiFilters())));
 	}
 
 	// 없는 코드, 다른 종류의 코드, 붙어 있지 않던 노출 꺼진 코드는 거부하고 태그와 검수 상태를 그대로 두는지 확인한다.
