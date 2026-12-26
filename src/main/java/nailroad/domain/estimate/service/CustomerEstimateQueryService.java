@@ -179,7 +179,8 @@ public class CustomerEstimateQueryService {
 		int duration = response.getDurationTimes();
 		boolean reservable = EstimateQueryService.displayStatus(response.getStatus(), response.getExpiresAt(), now)
 			== EstimateResponseStatus.PROPOSED;
-		return new Proposal(response.getPrice(), duration, response.getShopNote(), response.getRespondedAt(),
+		return new Proposal(response.getPrice(), response.getShop().firstVisitPrice(response.getPrice()), duration,
+			response.getShopNote(), response.getRespondedAt(),
 			schedules.stream()
 				.map(schedule -> new Schedule(
 					schedule.getId(),

@@ -42,6 +42,8 @@ import nailroad.domain.estimate.repository.EstimateScheduleRepository;
 import nailroad.domain.image.service.CloudFrontImageUrlService;
 import nailroad.domain.shop.entity.Designer;
 import nailroad.domain.shop.entity.Shop;
+import nailroad.domain.shop.entity.Shop.ShopEvent;
+import nailroad.domain.shop.enums.ShopEventDiscountType;
 import nailroad.domain.user.entity.User;
 import nailroad.domain.user.enums.AuthProvider;
 import nailroad.global.code.GlobalErrorCode;
@@ -181,6 +183,38 @@ class CustomerEstimateQueryServiceTest {
 		Clock fixed = Clock.fixed(at.atZone(ZoneId.of("Asia/Seoul")).toInstant(), ZoneId.of("Asia/Seoul"));
 		return new CustomerEstimateQueryService(estimateRepository, responseRepository, scheduleRepository,
 			new CloudFrontImageUrlService("https://cdn.example.com"), fixed);
+	}
+
+	// 이름으로 첫 방문 할인을 찾아 적용한 금액을 주고, 첫 방문 할인이 아니면 null을 주는지 확인합니다.
+	@ParameterizedTest
+	@CsvSource(value = {
+		"첫방문 할인, PERCENT, 7, 63286",
+		"첫 방문 할인, AMOUNT, 5000, 63050",
+		"신규 고객 10%, PERCENT, 10, 61245",
+		"첫 예약 할인, AMOUNT, 70000, 0",
+		"수험생 할인, PERCENT, 10, null"
+	}, nullValues = "null")
+	void showsFirstVisitPrice(String name, ShopEventDiscountType type, int value, Integer expected) {
+		assertEquals(expected, firstVisitPriceWith(new ShopEvent(name, type, value, null)));
+	}
+
+	// 첫 방문 할인이 여러 개면 가장 저렴한 금액을 주는지 확인합니다.
+	@Test
+	void showsCheapestFirstVisitPrice() {
+		assertEquals(61245, firstVisitPriceWith(
+			new ShopEvent("첫방문 할인", ShopEventDiscountType.AMOUNT, 5000, null),
+			new ShopEvent("신규 고객 할인", ShopEventDiscountType.PERCENT, 10, null),
+			new ShopEvent("수험생 할인", ShopEventDiscountType.PERCENT, 50, null)));
+	}
+
+	/** 이벤트가 있는 샵이 68,050원을 제안했을 때의 첫 방문 예상가 */
+	private Integer firstVisitPriceWith(ShopEvent... events) {
+		Shop shop = shop(21L, "네일로드");
+		ReflectionTestUtils.setField(shop, "events", List.of(events));
+		EstimateResponse proposed = response(11L, shop);
+		proposed.propose(68050, 90, null, NOW);
+		when(responseRepository.findAllWithShopByEstimateId(ESTIMATE_ID)).thenReturn(List.of(proposed));
+		return service.getMyEstimate(CUSTOMER_ID, ESTIMATE_ID).answers().getFirst().proposal().firstVisitPrice();
 	}
 
 	// 시작 가능 시각이 다른 시간처럼 "HH:mm" 문자열 목록으로 나가는지 확인합니다.
