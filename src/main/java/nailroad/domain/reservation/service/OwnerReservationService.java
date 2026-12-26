@@ -57,6 +57,7 @@ public class OwnerReservationService {
 		EstimateResponse response = schedule.getEstimateResponse();
 		Estimate estimate = response.getEstimate();
 		return new DetailResponse(reservation.getId(), reservation.getStatus(), reservation.getUser().getName(),
+			reservation.getStatus() == ReservationStatus.CONFIRMED ? reservation.getUser().getPhone() : null,
 			imageUrlService.readUrl(estimate.getEstimateImageUrl()), estimate.getExtensionRequired(),
 			estimate.getExtensionCount(), estimate.getRemovalType(), estimate.getRemovalItems(), reservation.getStartsAt(), schedule.getDesigner().getName(),
 			response.getPrice(), response.getDurationTimes(), estimate.getCustomerRequest(),

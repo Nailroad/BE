@@ -84,7 +84,7 @@ class OwnerReservationControllerTest {
 	@Test
 	void getsReservationDetail() throws Exception {
 		when(ownerReservationService.getDetail(5L, 11L)).thenReturn(new DetailResponse(11L,
-			ReservationStatus.CANCELLED, "김민지", "https://cdn.nailroad.test/estimates/nail.jpg", false, null,
+			ReservationStatus.CANCELLED, "김민지", null, "https://cdn.nailroad.test/estimates/nail.jpg", false, null,
 			RemovalType.DIFFERENT_SALON, List.of(RemovalItem.EXTENSION), LocalDateTime.of(2026, 12, 12, 12, 0), "수연", 68_000, 90, "참고사항",
 			CancelledBy.ADMIN, "샵 사정으로 시술이 어렵습니다."));
 

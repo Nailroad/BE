@@ -40,6 +40,7 @@ public final class OwnerReservationQueryResponse {
 		Long reservationId,
 		ReservationStatus status,
 		String customerName,
+		@Schema(description = "고객 전화번호. 예약 확정(CONFIRMED) 상태가 아니면 null") String customerPhone,
 		@Schema(description = "고객이 견적을 요청한 이미지") String imageUrl,
 		@Schema(description = "연장 여부") Boolean extensionRequired,
 		@Schema(description = "연장 개수. 연장이 필요 없으면 null") Integer extensionCount,
