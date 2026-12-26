@@ -26,12 +26,15 @@
 | `CLOUDFRONT_BASE_URL` | 이미지 CloudFront 주소 |
 | `KAKAO_REST_API_KEY` | 카카오 로그인 REST API 키 |
 | `KAKAO_CLIENT_SECRET` | 카카오 로그인 Client Secret |
+| `GOOGLE_CLIENT_ID` | 구글 로그인 OAuth 클라이언트 ID |
+| `GOOGLE_CLIENT_SECRET` | 구글 로그인 OAuth 클라이언트 보안 비밀번호 |
 | `JWT_SECRET` | JWT 서명 키 (32바이트 이상) |
 | `FIREBASE_CREDENTIALS_BASE64` | Firebase 서비스 계정 키 JSON을 base64 한 줄로 인코딩한 값 |
 
 | 선택 환경변수 | 기본값 |
 | --- | --- |
 | `KAKAO_REDIRECT_URI` | `http://localhost:8080/auth/kakao/callback` |
+| `GOOGLE_REDIRECT_URI` | `http://localhost:8080/auth/google/callback` |
 | `JUSO_SEARCH_API_KEY`, `JUSO_COORDINATE_API_KEY` | 없음 (도로명주소 검색·좌표 API 키) |
 | `DISCORD_OPS_WEBHOOK_URL` | 없음 (운영팀 디스코드 웹훅 주소, 비우면 보내지 않음) |
 | `AI_SERVER_URL` | 로컬은 없음, 운영은 `http://ai:8000` (디자인 분류 서버 주소, 연결되지 않으면 디자인 등록이 503으로 실패) |
@@ -51,10 +54,12 @@ GitHub Actions의 CI/CD 테스트에는 repository variable `AWS_REGION`, `S3_BU
 
 ## 운영 배포 필수 환경변수
 
-아래 값이 서버의 `.env`에 없으면 `compose-prod.yaml` 검증 단계에서 배포가 중단됩니다. 기존 컨테이너는 계속 실행되므로, 값을 추가한 뒤 다시 배포합니다. 로컬에서는 비워도 실행되지만, 관리자 로그인이 항상 실패하고 예약금 계좌는 빈 값으로 내려갑니다.
+아래 값이 서버의 `.env`에 없으면 `compose-prod.yaml` 검증 단계에서 배포가 중단됩니다. 기존 컨테이너는 계속 실행되므로, 값을 추가한 뒤 다시 배포합니다. 로컬에서는 `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`만 필수입니다. 나머지는 비워도 실행되지만, 관리자 로그인이 항상 실패하고 예약금 계좌는 빈 값으로 내려갑니다.
 
 | 변수 | 설명 |
 | --- | --- |
+| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | 구글 로그인 OAuth 클라이언트 정보 |
+| `GOOGLE_REDIRECT_URI` | `https://api.nailroad.site/auth/google/callback` (Google Cloud Console의 승인된 리디렉션 URI와 같아야 함) |
 | `ADMIN_LOGIN_ID` | 관리자 페이지 로그인 아이디 |
 | `ADMIN_PASSWORD_HASH` | 관리자 비밀번호의 BCrypt 해시. `$`가 들어 있으므로 작은따옴표로 감쌉니다. |
 | `DEPOSIT_ACCOUNT_BANK_NAME` | 예약금 입금 계좌 은행명 |

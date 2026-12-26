@@ -12,6 +12,7 @@ import org.springframework.data.repository.query.Param;
 public interface UserRepository extends JpaRepository<User, Long> {
 	Optional<User> findByAuthProviderAndProviderUserId(AuthProvider authProvider, String providerUserId);
 	boolean existsByPhoneAndIdNot(String phone, Long id);
+	Optional<User> findByPhoneAndIdNot(String phone, Long id);
 
 	@Lock(LockModeType.PESSIMISTIC_WRITE)
 	@Query("select user from User user where user.id = :id")

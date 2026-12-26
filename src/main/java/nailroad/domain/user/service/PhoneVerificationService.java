@@ -18,6 +18,7 @@ import nailroad.domain.user.code.PhoneErrorCode;
 import nailroad.domain.user.entity.PhoneSendLog;
 import nailroad.domain.user.entity.PhoneVerification;
 import nailroad.domain.user.entity.User;
+import nailroad.domain.user.enums.AuthProvider;
 import nailroad.domain.user.exception.PhoneException;
 import nailroad.domain.user.repository.PhoneSendLogRepository;
 import nailroad.domain.user.repository.PhoneVerificationRepository;
@@ -91,8 +92,9 @@ public class PhoneVerificationService {
 		}
 	}
 
+	/** 인증번호를 확인한다. 이 번호로 이미 가입한 다른 회원이 있으면 그 회원이 처음 가입한 소셜을, 없으면 null을 돌려준다. */
 	@Transactional(noRollbackFor = PhoneException.class)
-	public void verify(Long userId, String rawPhone, String code) {
+	public AuthProvider verify(Long userId, String rawPhone, String code) {
 		String phone = normalize(rawPhone);
 		PhoneVerification verification = repository.findByUserIdForUpdate(userId)
 			.orElseThrow(() -> new PhoneException(PhoneErrorCode.CODE_INVALID));
@@ -115,6 +117,7 @@ public class PhoneVerificationService {
 				? PhoneErrorCode.CODE_INVALID : PhoneErrorCode.TOO_MANY_ATTEMPTS);
 		}
 		verification.markVerified(now);
+		return userRepository.findByPhoneAndIdNot(phone, userId).map(User::getAuthProvider).orElse(null);
 	}
 
 	@Transactional

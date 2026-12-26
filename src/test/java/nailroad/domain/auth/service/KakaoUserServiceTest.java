@@ -12,6 +12,7 @@ import java.util.Optional;
 import nailroad.domain.user.entity.User;
 import nailroad.domain.user.enums.AccountType;
 import nailroad.domain.user.enums.AuthProvider;
+import nailroad.domain.user.repository.LinkedSocialAccountRepository;
 import nailroad.domain.user.repository.UserRepository;
 import org.junit.jupiter.api.Test;
 import org.springframework.security.oauth2.core.user.DefaultOAuth2User;
@@ -19,7 +20,8 @@ import org.springframework.security.oauth2.core.user.DefaultOAuth2User;
 class KakaoUserServiceTest {
 
 	private final UserRepository repository = mock(UserRepository.class);
-	private final KakaoUserService service = new KakaoUserService(repository);
+	private final LinkedSocialAccountRepository linkedRepository = mock(LinkedSocialAccountRepository.class);
+	private final KakaoUserService service = new KakaoUserService(repository, linkedRepository);
 	private final DefaultOAuth2User kakaoUser = new DefaultOAuth2User(List.of(), Map.of("id", 123L), "id");
 
 	@Test

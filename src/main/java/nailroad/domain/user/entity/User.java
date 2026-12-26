@@ -105,7 +105,7 @@ public class User extends BaseEntity {
 		this.preferredTagNames = List.copyOf(tagNames);
 	}
 
-	/** 사장님에게 보여줄 고객 이름. 카카오 닉네임이 없어 이름이 비어 있으면 "고객"으로 표시한다. */
+	/** 사장님에게 보여줄 고객 이름. 소셜 계정에 이름이 없어 이름이 비어 있으면 "고객"으로 표시한다. */
 	public String getCustomerDisplayName() {
 		return StringUtils.hasText(name) ? name : "고객";
 	}
@@ -116,7 +116,7 @@ public class User extends BaseEntity {
 		return onboardingCompletedAt != null && accountType != null;
 	}
 
-	/** 개인정보를 지우고 카카오 식별값을 바꿔, 같은 카카오 계정으로 다시 로그인하면 새 계정으로 가입되게 한다. */
+	/** 개인정보를 지우고 소셜 식별값을 바꿔, 같은 소셜 계정으로 다시 로그인하면 새 계정으로 가입되게 한다. */
 	public void withdraw(LocalDateTime withdrawnAt) {
 		if (deletedAt != null) {
 			throw new IllegalStateException("User already withdrawn");
@@ -132,7 +132,7 @@ public class User extends BaseEntity {
 		this.pushEnabled = false;
 	}
 
-	/** 가입을 완료한다. 카카오 닉네임으로 저장된 이름을 회원이 입력한 이름으로 바꾼다. */
+	/** 가입을 완료한다. 소셜 계정에서 가져온 이름을 회원이 입력한 이름으로 바꾼다. */
 	public void completeOnboarding(AccountType accountType, String name, String phone, LocalDateTime completedAt) {
 		if (accountType == null || onboardingCompletedAt != null) {
 			throw new IllegalStateException("Onboarding cannot be completed");
