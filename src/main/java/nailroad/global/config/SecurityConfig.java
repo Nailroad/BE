@@ -9,14 +9,22 @@ import nailroad.global.security.handler.CustomEntryPoint;
 import nailroad.global.security.handler.SocialLoginFailureHandler;
 import nailroad.global.security.handler.SocialLoginSuccessHandler;
 import nailroad.global.security.util.AuthCookieUtil;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.core.annotation.Order;
 import org.springframework.http.HttpMethod;
+import org.springframework.security.authentication.ProviderManager;
+import org.springframework.security.authentication.dao.DaoAuthenticationProvider;
 import org.springframework.security.config.Customizer;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
 import org.springframework.security.config.annotation.web.configurers.AuthorizeHttpRequestsConfigurer;
 import org.springframework.security.config.annotation.web.configurers.CsrfConfigurer;
+import org.springframework.security.config.http.SessionCreationPolicy;
+import org.springframework.security.core.userdetails.User;
+import org.springframework.security.core.userdetails.UserDetails;
+import org.springframework.security.provisioning.InMemoryUserDetailsManager;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
 import org.springframework.security.web.csrf.CookieCsrfTokenRepository;
@@ -83,6 +91,25 @@ public class SecurityConfig {
 			.requestMatchers("/api/v1/owner/**").hasRole("SHOP_OWNER")
 			.requestMatchers("/api/v1/**").hasRole("USER")
 			.anyRequest().permitAll();
+	}
+
+	/** 지표는 수집기(Alloy)만 Basic 인증으로 읽는다. 비밀번호를 설정하지 않으면 모두 막는다. */
+	@Bean
+	@Order(1)
+	SecurityFilterChain metricsFilterChain(HttpSecurity http, @Value("${app.metrics.password:}") String password)
+		throws Exception {
+		UserDetails collector = User.withUsername("alloy")
+			.password("{noop}" + password)
+			.disabled(password.isBlank())
+			.build();
+		http
+			.securityMatcher("/actuator/prometheus/**")
+			.authenticationManager(new ProviderManager(
+				new DaoAuthenticationProvider(new InMemoryUserDetailsManager(collector))))
+			.authorizeHttpRequests(authorize -> authorize.anyRequest().authenticated())
+			.sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+			.httpBasic(Customizer.withDefaults());
+		return http.build();
 	}
 
 	@Bean
