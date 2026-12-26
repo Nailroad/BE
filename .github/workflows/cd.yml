@@ -54,6 +54,8 @@ jobs:
           CLOUDFRONT_BASE_URL: https://images.example.com
           KAKAO_REST_API_KEY: ci-kakao-key
           KAKAO_CLIENT_SECRET: ci-kakao-secret
+          GOOGLE_CLIENT_ID: ci-google-id
+          GOOGLE_CLIENT_SECRET: ci-google-secret
           JWT_SECRET: ci-only-jwt-secret-32-bytes-minimum
         run: |
           : "${AWS_REGION:?Set GitHub Actions variable AWS_REGION}"

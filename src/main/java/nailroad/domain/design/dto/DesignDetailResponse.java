@@ -1,11 +1,9 @@
 package nailroad.domain.design.dto;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
+import io.swagger.v3.oas.annotations.media.Schema;
+import nailroad.domain.design.dto.response.FilterItem;
 import java.util.List;
-import nailroad.domain.design.enums.DesignCategoryCode;
-import nailroad.domain.design.enums.DesignColorCode;
-import nailroad.domain.design.enums.DesignShapeCode;
-import nailroad.domain.design.enums.TagName;
 
 public record DesignDetailResponse(
         Long designId,
@@ -16,10 +14,11 @@ public record DesignDetailResponse(
         String designImageUrl,
         @JsonProperty("image_width") Integer imageWidth,
         @JsonProperty("image_height") Integer imageHeight,
-        List<DesignCategoryCode> categoryCodes,
-        List<DesignShapeCode> shapeCodes,
-        List<DesignColorCode> colorCodes,
-        List<TagName> tagNames,
-        boolean isLiked
+        @Schema(description = "스타일") List<FilterItem> styles,
+        @Schema(description = "쉐입") List<FilterItem> shapes,
+        @Schema(description = "메인 컬러") List<FilterItem> colors,
+        @Schema(description = "해시태그") List<FilterItem> hashtags,
+        @Schema(description = "좋아요 수") long likeCount,
+        @Schema(description = "로그인한 회원의 좋아요 여부. 로그인하지 않았으면 false") boolean isLiked
 ) {
 }

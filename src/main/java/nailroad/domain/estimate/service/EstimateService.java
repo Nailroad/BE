@@ -24,6 +24,8 @@ import nailroad.domain.estimate.entity.EstimateResponse;
 import nailroad.domain.estimate.entity.PreferredSlot;
 import nailroad.domain.estimate.enums.EstimateRequestType;
 import nailroad.domain.estimate.enums.EstimateResponseStatus;
+import nailroad.domain.estimate.enums.RemovalItem;
+import nailroad.domain.estimate.enums.RemovalType;
 import nailroad.domain.estimate.enums.SlotTimeType;
 import nailroad.domain.estimate.repository.EstimateRepository;
 import nailroad.domain.estimate.repository.EstimateResponseRepository;
@@ -179,13 +181,23 @@ public class EstimateService {
 			.preferredSlots(request.preferredSlots())
 			.expiresAt(expiresAt(now, request.preferredSlots()))
 			.extensionRequired(request.extensionRequired())
+			.extensionCount(request.extensionRequired() ? request.extensionCount() : null)
 			.removalType(request.removalType())
+			.removalItems(removalItems(request))
 			.customerRequest(blankToNull(request.customerRequest()))
 			.latitude(region ? request.latitude() : null)
 			.longitude(region ? request.longitude() : null)
 			.selectedLocation(region ? blankToNull(request.selectedLocation()) : null)
 			.radiusKm(region ? request.radiusKm() : null)
 			.build();
+	}
+
+	/** 제거가 필요할 때만 저장하고, 중복 선택은 한 번만 남긴다. */
+	private static List<RemovalItem> removalItems(EstimateCreateRequest request) {
+		if (request.removalType() == RemovalType.NONE) {
+			return List.of();
+		}
+		return request.removalItems().stream().distinct().sorted().toList();
 	}
 
 	/**
@@ -245,7 +257,7 @@ public class EstimateService {
 		if (!hasDesign) {
 			return null;
 		}
-		return designRepository.findById(request.designId())
+		return designRepository.findByIdAndVisibleTrueAndDeletedAtIsNull(request.designId())
 			.orElseThrow(() -> new CustomException(DesignErrorCode.DESIGN_NOT_FOUND));
 	}
 

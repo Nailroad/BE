@@ -4,12 +4,15 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletResponse;
+import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import nailroad.domain.user.dto.MyLikeResponse.DesignItem;
 import nailroad.domain.user.dto.MyLikeResponse.LikePage;
 import nailroad.domain.user.dto.MyLikeResponse.ShopItem;
+import nailroad.domain.user.dto.PreferredTagsRequest;
 import nailroad.domain.user.entity.User;
 import nailroad.domain.user.service.MyLikeService;
+import nailroad.domain.user.service.UserPreferenceService;
 import nailroad.domain.user.service.UserWithdrawalService;
 import nailroad.global.code.GlobalErrorCode;
 import nailroad.global.exception.CustomException;
@@ -19,6 +22,8 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
@@ -31,6 +36,7 @@ public class UserController {
 
 	private final UserWithdrawalService userWithdrawalService;
 	private final MyLikeService myLikeService;
+	private final UserPreferenceService userPreferenceService;
 	private final AuthCookieUtil authCookieUtil;
 
 	@DeleteMapping("/me")
@@ -69,6 +75,19 @@ public class UserController {
 		@Parameter(description = "한 번에 조회할 개수 (기본 20, 최대 100)") @RequestParam(required = false) Integer size
 	) {
 		return ApiResponse.onSuccess("찜한 네일샵을 조회했습니다.", myLikeService.getShopLikes(requireUserId(user), cursor, size));
+	}
+
+	@PatchMapping("/me/preferred-tags")
+	@Operation(summary = "취향 해시태그 저장", description = """
+		온보딩 취향 선택에서 고른 사진들의 해시태그 code를 보냅니다. 보낸 목록으로 바꾸며, 건너뛰기를 누르면 호출하지 않습니다.
+		없는 code를 보내면 400을 응답합니다.
+		""")
+	public ApiResponse<Void> changePreferredTags(
+		@Parameter(hidden = true) @AuthenticationPrincipal User user,
+		@Valid @RequestBody PreferredTagsRequest request
+	) {
+		userPreferenceService.changePreferredTags(requireUserId(user), request.tagNames());
+		return ApiResponse.onSuccess("취향 해시태그를 저장했습니다.");
 	}
 
 	private static Long requireUserId(User user) {

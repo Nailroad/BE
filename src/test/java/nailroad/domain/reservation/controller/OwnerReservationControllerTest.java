@@ -2,11 +2,13 @@ package nailroad.domain.reservation.controller;
 
 import java.time.LocalDateTime;
 import java.util.List;
+import nailroad.domain.estimate.enums.RemovalItem;
 import nailroad.domain.estimate.enums.RemovalType;
 import nailroad.domain.reservation.code.ReservationErrorCode;
 import nailroad.domain.reservation.dto.response.OwnerReservationQueryResponse.DetailResponse;
 import nailroad.domain.reservation.dto.response.OwnerReservationQueryResponse.ListResponse;
 import nailroad.domain.reservation.enums.CancelledBy;
+import nailroad.domain.reservation.enums.OwnerReservationFilter;
 import nailroad.domain.reservation.enums.ReservationStatus;
 import nailroad.domain.reservation.service.OwnerReservationService;
 import nailroad.domain.reservation.service.ReservationService;
@@ -58,35 +60,38 @@ class OwnerReservationControllerTest {
 		SecurityContextHolder.clearContext();
 	}
 
-	// GET /api/v1/owner/reservations가 로그인한 사장님의 예약 목록을 커서(마지막 예약 ID)와 크기로 조회하는지 확인한다.
+	// GET /api/v1/owner/reservations가 로그인한 사장님의 예약 목록을 상태 필터, 커서(마지막 예약 ID), 크기로 조회하는지 확인한다.
 	@Test
 	void getsReservationList() throws Exception {
 		ListResponse list = new ListResponse(List.of(new ListResponse.Item(11L, ReservationStatus.REQUESTED, "김민지",
 			"https://cdn.nailroad.test/estimates/nail.jpg", LocalDateTime.of(2026, 12, 12, 12, 0),
-			LocalDateTime.of(2026, 12, 10, 10, 0))), 2, true, 11L);
-		when(ownerReservationService.getList(5L, 15L, 2)).thenReturn(list);
+			LocalDateTime.of(2026, 12, 10, 10, 0))), 2, true, 11L, 7);
+		when(ownerReservationService.getList(5L, OwnerReservationFilter.REQUESTED, 15L, 2)).thenReturn(list);
 
-		mockMvc.perform(get("/api/v1/owner/reservations").param("cursor", "15").param("size", "2"))
+		mockMvc.perform(get("/api/v1/owner/reservations").param("status", "REQUESTED").param("cursor", "15")
+				.param("size", "2"))
 			.andExpect(status().isOk())
 			.andExpect(jsonPath("$.result.items[0].reservationId").value(11))
 			.andExpect(jsonPath("$.result.items[0].status").value("REQUESTED"))
 			.andExpect(jsonPath("$.result.items[0].customerName").value("김민지"))
 			.andExpect(jsonPath("$.result.items[0].startsAt").value("2026-12-12T12:00:00"))
 			.andExpect(jsonPath("$.result.hasNext").value(true))
-			.andExpect(jsonPath("$.result.nextCursor").value(11));
+			.andExpect(jsonPath("$.result.nextCursor").value(11))
+			.andExpect(jsonPath("$.result.totalCount").value(7));
 	}
 
 	// GET /api/v1/owner/reservations/{reservationId}가 로그인한 사장님 기준으로 예약 상세를 조회하는지 확인한다.
 	@Test
 	void getsReservationDetail() throws Exception {
 		when(ownerReservationService.getDetail(5L, 11L)).thenReturn(new DetailResponse(11L,
-			ReservationStatus.CANCELLED, "김민지", "https://cdn.nailroad.test/estimates/nail.jpg", false,
-			RemovalType.DIFFERENT_SALON, LocalDateTime.of(2026, 12, 12, 12, 0), "수연", 68_000, 90, "참고사항",
+			ReservationStatus.CANCELLED, "김민지", null, "https://cdn.nailroad.test/estimates/nail.jpg", false, null,
+			RemovalType.DIFFERENT_SALON, List.of(RemovalItem.EXTENSION), LocalDateTime.of(2026, 12, 12, 12, 0), "수연", 68_000, 90, "참고사항",
 			CancelledBy.ADMIN, "샵 사정으로 시술이 어렵습니다."));
 
 		mockMvc.perform(get("/api/v1/owner/reservations/11"))
 			.andExpect(status().isOk())
 			.andExpect(jsonPath("$.result.reservationId").value(11))
+			.andExpect(jsonPath("$.result.removalItems[0]").value("EXTENSION"))
 			.andExpect(jsonPath("$.result.designerName").value("수연"))
 			.andExpect(jsonPath("$.result.price").value(68000))
 			.andExpect(jsonPath("$.result.durationMinutes").value(90))

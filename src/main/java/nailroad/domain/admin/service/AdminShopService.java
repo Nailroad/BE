@@ -1,10 +1,14 @@
 package nailroad.domain.admin.service;
 
 import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import nailroad.domain.admin.dto.response.AdminShopQueryResponse.Detail;
 import nailroad.domain.admin.dto.response.AdminShopQueryResponse.Item;
 import nailroad.domain.admin.dto.response.AdminShopQueryResponse.ListResponse;
+import nailroad.domain.design.repository.DesignRepository;
+import nailroad.domain.design.repository.DesignRepository.ShopDesignCount;
 import nailroad.domain.notification.enums.NotificationType;
 import nailroad.domain.notification.service.NotificationService;
 import nailroad.domain.shop.code.ShopErrorCode;
@@ -23,6 +27,7 @@ import org.springframework.util.StringUtils;
 public class AdminShopService {
 
 	private final ShopRepository shopRepository;
+	private final DesignRepository designRepository;
 	private final NotificationService notificationService;
 
 	/** 승인 상태가 없으면 전체를, 있으면 그 상태의 신청만 최근 신청순으로 조회한다. */
@@ -30,9 +35,11 @@ public class AdminShopService {
 		List<Shop> shops = approvalStatus == null
 			? shopRepository.findAllByOrderByIdDesc()
 			: shopRepository.findAllByApprovalStatusOrderByIdDesc(approvalStatus);
+		Map<Long, Long> designCounts = designRepository.countByShop().stream()
+			.collect(Collectors.toMap(ShopDesignCount::getShopId, ShopDesignCount::getDesignCount));
 		List<Item> items = shops.stream()
 			.map(shop -> new Item(shop.getId(), shop.getShopName(), shop.getShopPhone(), shop.getShopAddress(),
-				shop.getDetailAddress(), shop.getApprovalStatus()))
+				shop.getDetailAddress(), shop.getApprovalStatus(), designCounts.getOrDefault(shop.getId(), 0L)))
 			.toList();
 		return new ListResponse(items.size(), items);
 	}

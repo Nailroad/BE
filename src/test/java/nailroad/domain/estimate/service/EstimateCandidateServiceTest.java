@@ -5,7 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyDouble;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -53,18 +53,18 @@ class EstimateCandidateServiceTest {
 	// 가까운 순으로 정렬하고, 거리·이미지 URL·영업시간을 채우며, 활성 요청 2건인 샵은 requestable=false로 표시하는지 확인합니다.
 	@Test
 	void listsCandidatesNearestFirstAndMarksShopsAtTheActiveLimit() {
-		Shop far = shop(21L, LAT.add(new BigDecimal("0.0200000")));
+		Shop far = shop(21L, LAT.add(new BigDecimal("0.0100000")));
 		Shop near = shop(22L, LAT.add(new BigDecimal("0.0050000")));
-		when(shopRepository.findEstimateCandidatesInRadius(CUSTOMER_ID, LAT, LNG, 3)).thenReturn(List.of(far, near));
+		when(shopRepository.findEstimateCandidatesInRadius(CUSTOMER_ID, LAT, LNG, 1.5)).thenReturn(List.of(far, near));
 		when(estimateResponseRepository.findShopIdsAtActiveLimit(CUSTOMER_ID, List.of(21L, 22L), NOW, 2))
 			.thenReturn(Set.of(21L));
 
-		List<Item> shops = service.findCandidates(CUSTOMER_ID, LAT, LNG, 3).shops();
+		List<Item> shops = service.findCandidates(CUSTOMER_ID, LAT, LNG, 1.5).shops();
 
 		assertEquals(List.of(22L, 21L), shops.stream().map(Item::shopId).toList());
-		// 위도 0.005도 ≈ 0.56km, 0.02도 ≈ 2.22km
+		// 위도 0.005도 ≈ 0.56km, 0.01도 ≈ 1.11km
 		assertEquals(0.56, shops.get(0).distanceKm());
-		assertEquals(2.22, shops.get(1).distanceKm());
+		assertEquals(1.11, shops.get(1).distanceKm());
 		assertTrue(shops.get(0).requestable());
 		assertFalse(shops.get(1).requestable());
 		assertEquals(List.of("https://cdn.example.com/shops/22/a.jpg"), shops.get(0).imageUrls());
@@ -74,23 +74,23 @@ class EstimateCandidateServiceTest {
 	// 후보가 없으면 빈 목록을 돌려주고, 활성 요청 한도는 조회하지 않는지 확인합니다.
 	@Test
 	void returnsEmptyListWithoutCheckingLimitsWhenNoShopIsNearby() {
-		when(shopRepository.findEstimateCandidatesInRadius(CUSTOMER_ID, LAT, LNG, 1)).thenReturn(List.of());
+		when(shopRepository.findEstimateCandidatesInRadius(CUSTOMER_ID, LAT, LNG, 1.0)).thenReturn(List.of());
 
-		assertEquals(new EstimateCandidateShopResponse(List.of()), service.findCandidates(CUSTOMER_ID, LAT, LNG, 1));
+		assertEquals(new EstimateCandidateShopResponse(List.of()), service.findCandidates(CUSTOMER_ID, LAT, LNG, 1.0));
 		verify(estimateResponseRepository, never()).findShopIdsAtActiveLimit(any(), any(), any(), anyLong());
 	}
 
-	// 위치가 없으면 TARGET_REQUIRED, 반경이 1/3/5가 아니면 INVALID_RADIUS로 거절하고 조회하지 않는지 확인합니다.
+	// 위치가 없으면 TARGET_REQUIRED, 반경이 0.5/1/1.5가 아니면 INVALID_RADIUS로 거절하고 조회하지 않는지 확인합니다.
 	@Test
 	void validatesLocationAndRadius() {
-		assertError(EstimateErrorCode.TARGET_REQUIRED, null, LNG, 3);
-		assertError(EstimateErrorCode.TARGET_REQUIRED, LAT, null, 3);
+		assertError(EstimateErrorCode.TARGET_REQUIRED, null, LNG, 1.5);
+		assertError(EstimateErrorCode.TARGET_REQUIRED, LAT, null, 1.5);
 		assertError(EstimateErrorCode.INVALID_RADIUS, LAT, LNG, null);
-		assertError(EstimateErrorCode.INVALID_RADIUS, LAT, LNG, 2);
-		verify(shopRepository, never()).findEstimateCandidatesInRadius(any(), any(), any(), anyInt());
+		assertError(EstimateErrorCode.INVALID_RADIUS, LAT, LNG, 3.0);
+		verify(shopRepository, never()).findEstimateCandidatesInRadius(any(), any(), any(), anyDouble());
 	}
 
-	private void assertError(EstimateErrorCode expected, BigDecimal lat, BigDecimal lng, Integer radiusKm) {
+	private void assertError(EstimateErrorCode expected, BigDecimal lat, BigDecimal lng, Double radiusKm) {
 		CustomException exception = assertThrows(CustomException.class,
 			() -> service.findCandidates(CUSTOMER_ID, lat, lng, radiusKm));
 		assertEquals(expected, exception.getErrorCode());

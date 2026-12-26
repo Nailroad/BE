@@ -144,7 +144,9 @@ public class CustomerEstimateQueryService {
 			estimate.getRadiusKm(),
 			singleShopName(estimate, responses),
 			estimate.getExtensionRequired(),
+			estimate.getExtensionCount(),
 			estimate.getRemovalType(),
+			estimate.getRemovalItems(),
 			estimate.getCustomerRequest(),
 			estimate.getPreferredSlots().stream().sorted(Comparator.comparing(PreferredSlot::date)).toList(),
 			estimate.getCreatedAt(),
@@ -177,7 +179,8 @@ public class CustomerEstimateQueryService {
 		int duration = response.getDurationTimes();
 		boolean reservable = EstimateQueryService.displayStatus(response.getStatus(), response.getExpiresAt(), now)
 			== EstimateResponseStatus.PROPOSED;
-		return new Proposal(response.getPrice(), duration, response.getShopNote(), response.getRespondedAt(),
+		return new Proposal(response.getPrice(), response.getShop().firstVisitPrice(response.getPrice()), duration,
+			response.getShopNote(), response.getRespondedAt(),
 			schedules.stream()
 				.map(schedule -> new Schedule(
 					schedule.getId(),

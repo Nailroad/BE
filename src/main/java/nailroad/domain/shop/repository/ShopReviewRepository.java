@@ -2,6 +2,7 @@ package nailroad.domain.shop.repository;
 
 import java.util.Collection;
 import java.util.List;
+import java.util.Set;
 import nailroad.domain.shop.entity.ShopReview;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Slice;
@@ -12,6 +13,10 @@ import org.springframework.data.repository.query.Param;
 public interface ShopReviewRepository extends JpaRepository<ShopReview, Long> {
 
 	boolean existsByReservation_Id(Long reservationId);
+
+	/** 예약들 중 리뷰를 쓴 예약의 ID를 조회한다. */
+	@Query("SELECT review.reservation.id FROM ShopReview review WHERE review.reservation.id IN :reservationIds")
+	Set<Long> findReviewedReservationIds(@Param("reservationIds") Collection<Long> reservationIds);
 
 	@Query("""
 		SELECT review.shop.id AS shopId, AVG(review.rating) AS averageRating, COUNT(review) AS reviewCount

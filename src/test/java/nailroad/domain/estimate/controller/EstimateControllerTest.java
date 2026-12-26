@@ -33,7 +33,7 @@ class EstimateControllerTest {
 
 	private static final EstimateCreateRequest REQUEST = new EstimateCreateRequest(12L, null,
 		EstimateRequestType.SINGLE, 3L, null, null, null, null, null,
-		List.of(PreferredSlot.anyTime(LocalDate.of(2026, 12, 2))), false, RemovalType.NONE, null);
+		List.of(PreferredSlot.anyTime(LocalDate.of(2026, 12, 2))), false, null, RemovalType.NONE, null, null);
 
 	private final EstimateService service = mock(EstimateService.class);
 	private final EstimateCandidateService candidateService = mock(EstimateCandidateService.class);
@@ -70,12 +70,12 @@ class EstimateControllerTest {
 		BigDecimal lat = new BigDecimal("37.4979000");
 		BigDecimal lng = new BigDecimal("127.0276000");
 		when(user.getId()).thenReturn(7L);
-		when(candidateService.findCandidates(7L, lat, lng, 3)).thenReturn(candidates);
+		when(candidateService.findCandidates(7L, lat, lng, 1.5)).thenReturn(candidates);
 
-		assertSame(candidates, controller.findCandidateShops(user, lat, lng, 3).getResult());
+		assertSame(candidates, controller.findCandidateShops(user, lat, lng, 1.5).getResult());
 
 		CustomException exception = assertThrows(CustomException.class,
-			() -> controller.findCandidateShops(null, lat, lng, 3));
+			() -> controller.findCandidateShops(null, lat, lng, 1.5));
 		assertEquals(GlobalErrorCode.UNAUTHORIZED, exception.getErrorCode());
 	}
 

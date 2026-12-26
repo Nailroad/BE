@@ -5,7 +5,9 @@ import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import nailroad.domain.design.entity.Design;
 import nailroad.domain.estimate.entity.Estimate;
 import nailroad.domain.estimate.entity.EstimateResponse;
@@ -19,6 +21,7 @@ import nailroad.domain.reservation.dto.response.OwnerReservationQueryResponse.De
 import nailroad.domain.reservation.dto.response.OwnerReservationQueryResponse.ListResponse;
 import nailroad.domain.reservation.entity.Reservation;
 import nailroad.domain.reservation.enums.CancelledBy;
+import nailroad.domain.reservation.enums.OwnerReservationFilter;
 import nailroad.domain.reservation.enums.ReservationStatus;
 import nailroad.domain.reservation.repository.ReservationRepository;
 import nailroad.domain.shop.entity.Designer;
@@ -34,6 +37,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -116,7 +120,7 @@ class OwnerReservationQueryPersistenceTest {
 		Reservation third = reservation(customer("이서연"), ReservationStatus.REQUESTED, CHANGED_AT.minusHours(2));
 		reservationOfOtherShop(CHANGED_AT.plusHours(1));
 
-		ListResponse list = service.getList(owner.getId(), null, null);
+		ListResponse list = service.getList(owner.getId(), null, null, null);
 
 		assertEquals(List.of(third.getId(), second.getId(), first.getId()), ids(list));
 		ListResponse.Item newest = list.items().getFirst();
@@ -127,6 +131,7 @@ class OwnerReservationQueryPersistenceTest {
 		assertEquals(CHANGED_AT.minusHours(2), newest.updatedAt());
 		assertFalse(list.hasNext());
 		assertNull(list.nextCursor());
+		assertEquals(3, list.totalCount());
 	}
 
 	// 거절·취소된 예약과 시술이 끝난 예약까지 모든 상태가 목록에 나오는지 확인한다.
@@ -135,7 +140,28 @@ class OwnerReservationQueryPersistenceTest {
 	void listsEveryStatus(ReservationStatus status) {
 		Reservation reservation = reservation(customer("김민지"), status, CHANGED_AT);
 
-		assertEquals(List.of(reservation.getId()), ids(service.getList(owner.getId(), null, null)));
+		assertEquals(List.of(reservation.getId()), ids(service.getList(owner.getId(), null, null, null)));
+	}
+
+	// 필터를 고르면 그 필터에 속한 상태의 예약만 조회하고, 총 건수도 그 예약만 세는지 확인한다.
+	@ParameterizedTest
+	@CsvSource({
+		"ALL, REQUESTED DEPOSIT_PENDING DEPOSIT_CONFIRMED CONFIRMED REJECTED CHANGE_REQUESTED CHANGED CANCELLED CANCELLED_UNPAID COMPLETED",
+		"REQUESTED, REQUESTED",
+		"DEPOSIT_PENDING, DEPOSIT_PENDING DEPOSIT_CONFIRMED",
+		"CONFIRMED, CONFIRMED CHANGE_REQUESTED CHANGED",
+		"CANCELLED, REJECTED CANCELLED CANCELLED_UNPAID"
+	})
+	void filtersByStatus(OwnerReservationFilter filter, String expected) {
+		for (ReservationStatus status : ReservationStatus.values()) {
+			reservation(customer("김민지"), status, CHANGED_AT);
+		}
+
+		ListResponse list = service.getList(owner.getId(), filter, null, null);
+
+		Set<String> statuses = list.items().stream().map(item -> item.status().name()).collect(Collectors.toSet());
+		assertEquals(Set.of(expected.split(" ")), statuses);
+		assertEquals(statuses.size(), list.totalCount());
 	}
 
 	// 샵이 없거나 예약이 없는 사장님은 빈 목록을 받는지 확인한다.
@@ -143,10 +169,11 @@ class OwnerReservationQueryPersistenceTest {
 	void returnsEmptyListWithoutReservations() {
 		reservationOfOtherShop(CHANGED_AT);
 
-		ListResponse list = service.getList(user("new-owner", "새 사장님", AccountType.SHOP_OWNER).getId(), null, null);
+		ListResponse list = service.getList(user("new-owner", "새 사장님", AccountType.SHOP_OWNER).getId(), null, null, null);
 
 		assertTrue(list.items().isEmpty());
 		assertFalse(list.hasNext());
+		assertEquals(0, list.totalCount());
 	}
 
 	// 커서(마지막 예약 ID)를 넘겨 다음 페이지를 이어 받으면, 예약이 빠지거나 겹치지 않는지 확인한다.
@@ -162,9 +189,10 @@ class OwnerReservationQueryPersistenceTest {
 		Long cursor = null;
 		int pages = 0;
 		do {
-			ListResponse page = service.getList(owner.getId(), cursor, 2);
+			ListResponse page = service.getList(owner.getId(), null, cursor, 2);
 			collected.addAll(ids(page));
 			assertEquals(page.hasNext(), page.nextCursor() != null);
+			assertEquals(5, page.totalCount());
 			cursor = page.nextCursor();
 			pages++;
 		} while (cursor != null);
@@ -178,7 +206,7 @@ class OwnerReservationQueryPersistenceTest {
 	@ValueSource(ints = {0, 101})
 	void rejectsOutOfRangeSize(int size) {
 		CustomException exception = assertThrows(CustomException.class,
-			() -> service.getList(owner.getId(), null, size));
+			() -> service.getList(owner.getId(), null, null, size));
 
 		assertEquals(GlobalErrorCode.BAD_REQUEST, exception.getErrorCode());
 	}
@@ -187,7 +215,7 @@ class OwnerReservationQueryPersistenceTest {
 	@ValueSource(longs = {0, -1})
 	void rejectsInvalidCursor(long cursor) {
 		CustomException exception = assertThrows(CustomException.class,
-			() -> service.getList(owner.getId(), cursor, null));
+			() -> service.getList(owner.getId(), null, cursor, null));
 
 		assertEquals(GlobalErrorCode.BAD_REQUEST, exception.getErrorCode());
 	}
@@ -212,6 +240,18 @@ class OwnerReservationQueryPersistenceTest {
 		assertEquals("투명한 핑크 시럽네일로 부탁드려요.", detail.customerRequest());
 		assertNull(detail.cancelledBy());
 		assertNull(detail.cancelReason());
+	}
+
+	// 고객 전화번호는 예약 확정 상태에서만 보여주는지 확인한다.
+	@ParameterizedTest
+	@EnumSource(ReservationStatus.class)
+	void showsCustomerPhoneOnlyWhenConfirmed(ReservationStatus status) {
+		User customer = persist(User.builder().authProvider(AuthProvider.KAKAO).providerUserId("customer")
+			.name("김민지").phone("01012345678").accountType(AccountType.CUSTOMER).build());
+		Reservation reservation = reservation(customer, status, CHANGED_AT);
+
+		assertEquals(status == ReservationStatus.CONFIRMED ? "01012345678" : null,
+			service.getDetail(owner.getId(), reservation.getId()).customerPhone());
 	}
 
 	// 취소된 예약이면 누가 왜 취소했는지 함께 보여주는지 확인한다.

@@ -35,16 +35,18 @@ public class AuthController {
 	private final AuthCookieUtil authCookieUtil;
 
 	@GetMapping("/login-complete")
-	@Operation(summary = "카카오 로그인 완료 확인", description = "로컬 개발용 기본 리다이렉트 대상입니다. 프론트는 /api/v1/auth/reissue로 액세스 토큰을 받습니다.")
+	@Operation(summary = "소셜 로그인 완료 확인", description = "로컬 개발용 기본 리다이렉트 대상입니다. 프론트는 /api/v1/auth/reissue로 액세스 토큰을 받습니다.")
 	public ApiResponse<LoginResponse> loginComplete(
 			@Parameter(hidden = true) @CookieValue(name = REFRESH_COOKIE, required = false) String refreshToken) {
-		return ApiResponse.onSuccess("카카오 로그인이 완료되었습니다.", authService.loginComplete(refreshToken));
+		return ApiResponse.onSuccess("로그인이 완료되었습니다.", authService.loginComplete(refreshToken));
 	}
 
 	@GetMapping("/login-failed")
-	@Operation(summary = "카카오 로그인 실패 확인", description = "로컬 개발용 기본 실패 리다이렉트 대상입니다. 운영에서는 AUTH_FAILURE_REDIRECT로 프론트 주소를 지정합니다.")
+	@Operation(summary = "소셜 로그인 실패 확인", description = "로컬 개발용 기본 실패 리다이렉트 대상입니다. 운영에서는 AUTH_FAILURE_REDIRECT로 프론트 주소를 지정합니다.")
 	public ResponseEntity<ApiResponse<Void>> loginFailed(@RequestParam(required = false) String error) {
-		AuthErrorCode failure = AuthErrorCode.KAKAO_LOGIN_FAILED;
+		AuthErrorCode failure = AuthErrorCode.GOOGLE_LOGIN_FAILED.getCode().equals(error)
+			|| AuthErrorCode.GOOGLE_USER_ID_MISSING.getCode().equals(error)
+			? AuthErrorCode.GOOGLE_LOGIN_FAILED : AuthErrorCode.KAKAO_LOGIN_FAILED;
 		String code = error != null && error.matches("[A-Z0-9_]{1,64}") ? error : failure.getCode();
 		return ResponseEntity.status(failure.getStatus())
 			.body(ApiResponse.onFailure(code, failure.getMessage(), null));

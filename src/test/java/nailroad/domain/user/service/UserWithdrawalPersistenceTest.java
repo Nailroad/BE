@@ -39,7 +39,6 @@ import nailroad.domain.user.code.UserErrorCode;
 import nailroad.domain.user.entity.PhoneVerification;
 import nailroad.domain.user.entity.User;
 import nailroad.domain.user.enums.AuthProvider;
-import nailroad.domain.user.enums.PreferredStyleCode;
 import nailroad.domain.user.repository.PhoneVerificationRepository;
 import nailroad.domain.user.repository.UserRepository;
 import nailroad.global.config.JpaAuditingConfig;
@@ -98,17 +97,19 @@ class UserWithdrawalPersistenceTest {
 	// 탈퇴하면 개인정보를 지우고 토큰·알림·찜·휴대전화 인증 등 본인 데이터를 삭제하는지 확인한다.
 	@Test
 	void withdrawsUserAndDeletesOwnData() {
-		User customer = persist(User.builder().authProvider(AuthProvider.KAKAO)
+		User customer = User.builder().authProvider(AuthProvider.KAKAO)
 			.providerUserId(String.valueOf(KAKAO_IDS.incrementAndGet())).name("김네일").phone("01011112222")
 			.email("nail@example.com").longitude(new BigDecimal("126.9780000")).latitude(new BigDecimal("37.5665000"))
-			.preferredStyleCodes(PreferredStyleCode.values()[0]).pushEnabled(true).build());
+			.pushEnabled(true).build();
+		customer.changePreferredTagNames(List.of("SOFT_NAIL"));
+		persist(customer);
 		Shop shop = shop(user(null), ShopApprovalStatus.APPROVED);
 		Design design = persist(Design.builder().shop(shop).name("봄 네일").build());
 		refreshTokenService.issue(customer);
 		persist(new FcmToken(customer, "fcm-" + customer.getId()));
 		persist(new Notification(customer, "제목", "본문", NotificationType.ESTIMATE_PROPOSED, 1L));
 		persist(ShopLike.builder().user(customer).shop(shop).build());
-		persist(DesignLike.builder().user(customer).design(design).liked(true).build());
+		persist(DesignLike.builder().user(customer).design(design).build());
 		persist(new PhoneVerification(customer, "01011112222", "hash", Instant.now(), Instant.now().plusSeconds(180)));
 
 		service.withdraw(customer.getId());
@@ -121,7 +122,7 @@ class UserWithdrawalPersistenceTest {
 		assertNull(withdrawn.getEmail());
 		assertNull(withdrawn.getLongitude());
 		assertNull(withdrawn.getLatitude());
-		assertNull(withdrawn.getPreferredStyleCodes());
+		assertNull(withdrawn.getPreferredTagNames());
 		assertFalse(withdrawn.isPushEnabled());
 		for (Class<?> owned : List.of(RefreshToken.class, FcmToken.class, Notification.class, ShopLike.class,
 				DesignLike.class, PhoneVerification.class)) {

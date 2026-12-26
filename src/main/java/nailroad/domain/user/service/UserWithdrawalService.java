@@ -16,6 +16,7 @@ import nailroad.domain.shop.repository.ShopLikeRepository;
 import nailroad.domain.shop.repository.ShopRepository;
 import nailroad.domain.user.code.UserErrorCode;
 import nailroad.domain.user.entity.User;
+import nailroad.domain.user.repository.LinkedSocialAccountRepository;
 import nailroad.domain.user.repository.PhoneVerificationRepository;
 import nailroad.domain.user.repository.UserRepository;
 import nailroad.global.exception.CustomException;
@@ -36,6 +37,7 @@ public class UserWithdrawalService {
 	private final ShopLikeRepository shopLikeRepository;
 	private final DesignLikeRepository designLikeRepository;
 	private final PhoneVerificationRepository phoneVerificationRepository;
+	private final LinkedSocialAccountRepository linkedSocialAccountRepository;
 
 	/**
 	 * 개인정보를 지우고 본인만 쓰는 데이터를 삭제한다.
@@ -65,6 +67,8 @@ public class UserWithdrawalService {
 		shopLikeRepository.deleteAllByUserId(userId);
 		designLikeRepository.deleteAllByUserId(userId);
 		phoneVerificationRepository.deleteByUserId(userId);
+		// 연결된 소셜 계정으로 다시 로그인하면 새 계정으로 가입되게 한다.
+		linkedSocialAccountRepository.deleteAllByUserId(userId);
 		// 여기까지 왔으면 거절된 샵만 남아 있다. 샵에 적힌 사장님 개인 번호도 지운다.
 		shopRepository.clearOwnerPhoneByUserId(userId);
 		user.withdraw(now);

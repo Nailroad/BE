@@ -10,6 +10,7 @@ import nailroad.domain.estimate.entity.PreferredSlot;
 import nailroad.domain.estimate.enums.CustomerEstimateStatus;
 import nailroad.domain.estimate.enums.EstimateRequestType;
 import nailroad.domain.estimate.enums.EstimateResponseStatus;
+import nailroad.domain.estimate.enums.RemovalItem;
 import nailroad.domain.estimate.enums.RemovalType;
 import nailroad.domain.estimate.enums.SlotTimeType;
 
@@ -22,11 +23,13 @@ public record CustomerEstimateDetailResponse(
 	@Schema(description = "견적 이미지 URL") String imageUrl,
 	@Schema(description = "요청 유형. SINGLE(지정샵), REGION(여러 샵)") EstimateRequestType requestType,
 	@Schema(description = "여러 샵 요청에서 고객이 고른 위치", example = "홍대입구역") String location,
-	@Schema(description = "여러 샵 요청의 검색 반경(km). 지정샵 요청이면 null", example = "2") Integer radiusKm,
+	@Schema(description = "여러 샵 요청의 검색 반경(km). 지정샵 요청이면 null", example = "1.5") Double radiusKm,
 	@Schema(description = "지정샵 요청이면 요청한 샵 이름. 여러 샵 요청이면 null", example = "손샘물") String shopName,
 	@Schema(description = "연장 여부") Boolean extensionRequired,
+	@Schema(description = "연장 개수. 연장이 필요 없으면 null") Integer extensionCount,
 	@Schema(description = "제거 여부. NONE(없음), SAME_SALON(자샵 제거), DIFFERENT_SALON(타샵 제거)")
 	RemovalType removalType,
+	@Schema(description = "제거 항목. GEL(젤 제거), EXTENSION(연장 제거). 제거가 필요 없으면 빈 목록") List<RemovalItem> removalItems,
 	@Schema(description = "시술 참고사항") String customerRequest,
 	@Schema(description = "희망 일정 (날짜 오름차순)") List<PreferredSlot> preferredSlots,
 	@Schema(description = "견적 요청 시각") LocalDateTime requestedAt,
@@ -50,6 +53,8 @@ public record CustomerEstimateDetailResponse(
 	@Schema(name = "CustomerEstimateProposal")
 	public record Proposal(
 		@Schema(description = "제안 가격(원)", example = "68000") Integer price,
+		@Schema(description = "샵의 첫 방문 할인을 적용한 예상가(원). 첫 방문 할인이 없으면 null", example = "61200")
+		Integer firstVisitPrice,
 		@Schema(description = "예상 소요 시간(분)", example = "90") Integer durationMinutes,
 		@Schema(description = "사장님 메모") String shopNote,
 		@Schema(description = "견적서를 보낸 시각") LocalDateTime respondedAt,

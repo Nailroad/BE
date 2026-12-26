@@ -1,11 +1,13 @@
 package nailroad.domain.design.service;
 
+import jakarta.validation.Validation;
+import jakarta.validation.ValidatorFactory;
 import java.util.List;
 import java.util.Optional;
 import nailroad.domain.design.code.DesignErrorCode;
 import nailroad.domain.design.dto.request.DesignRegistrationRequest;
 import nailroad.domain.design.dto.response.DesignRegistrationResponse;
-import nailroad.domain.design.dto.response.DesignRegistrationResponse.FilterItem;
+import nailroad.domain.design.dto.response.FilterItem;
 import nailroad.domain.design.entity.Design;
 import nailroad.domain.design.entity.DesignFilter;
 import nailroad.domain.design.entity.FilterOption;
@@ -27,6 +29,7 @@ import nailroad.global.exception.CustomException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -34,6 +37,7 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -71,6 +75,8 @@ class DesignRegistrationServiceTest {
 	void setUp() {
 		when(owner.getId()).thenReturn(OWNER_ID);
 		when(shops.findById(SHOP_ID)).thenReturn(Optional.of(shop(ShopApprovalStatus.APPROVED)));
+		when(shops.findByIdForUpdate(SHOP_ID)).thenReturn(Optional.of(shop(ShopApprovalStatus.APPROVED)));
+		when(designs.findMaxSortOrder(SHOP_ID)).thenReturn(3);
 		when(filterOptions.findByExposedTrueOrderByFilterTypeAscSortOrderAsc()).thenReturn(List.of(
 			option(FilterType.STYLE, "ONE_TONE", "원톤"),
 			option(FilterType.STYLE, "SYRUP", "시럽"),
@@ -102,7 +108,7 @@ class DesignRegistrationServiceTest {
 		assertEquals(IMAGE_KEY, design.getValue().getDesignImageUrl());
 		assertEquals(1080, design.getValue().getImageWidth());
 		assertEquals(1350, design.getValue().getImageHeight());
-		assertTrue(design.getValue().getCategoryCodes().isEmpty());
+		assertEquals(4, design.getValue().getSortOrder());
 
 		ArgumentCaptor<List<DesignFilter>> filters = ArgumentCaptor.forClass(List.class);
 		verify(designFilters).saveAll(filters.capture());
@@ -122,6 +128,20 @@ class DesignRegistrationServiceTest {
 		), response);
 	}
 
+	// 이름을 보내지 않거나 비워서 보내도 요청 검증을 통과하고, 이름 없이 저장하는지 확인한다.
+	@ParameterizedTest
+	@NullSource
+	@ValueSource(strings = {"", " "})
+	void savesDesignWithoutName(String name) {
+		DesignRegistrationRequest unnamed = new DesignRegistrationRequest(name, IMAGE_KEY, 1080, 1350);
+		when(classifier.classify(IMAGE_KEY, name)).thenReturn(classification);
+
+		try (ValidatorFactory factory = Validation.buildDefaultValidatorFactory()) {
+			assertTrue(factory.getValidator().validate(unnamed).isEmpty());
+		}
+		assertNull(service.register(OWNER_ID, SHOP_ID, unnamed).name());
+	}
+
 	// 타인 소유 샵에는 분류를 요청하지 않고 거부하는지 확인한다.
 	@Test
 	void rejectsShopsTheUserDoesNotOwn() {
@@ -135,6 +155,27 @@ class DesignRegistrationServiceTest {
 		when(shops.findById(SHOP_ID)).thenReturn(Optional.of(shop(ShopApprovalStatus.PENDING)));
 
 		assertError(DesignErrorCode.SHOP_NOT_APPROVED, () -> service.register(OWNER_ID, SHOP_ID, request));
+		verifyNoInteractions(classifier, designs, designFilters);
+	}
+
+	// 관리자는 샵 소유자가 아니어도 같은 방식으로 디자인을 등록하는지 확인한다.
+	@Test
+	void registersDesignByAdmin() {
+		when(classifier.classify(IMAGE_KEY, request.name())).thenReturn(classification);
+
+		DesignRegistrationResponse response = service.registerByAdmin(SHOP_ID, request);
+
+		assertEquals(DESIGN_ID, response.designId());
+		assertEquals(SHOP_ID, response.shopId());
+		verify(designFilters).saveAll(any());
+	}
+
+	// 관리자도 승인되지 않은 샵에는 등록할 수 없는지 확인한다.
+	@Test
+	void rejectsUnapprovedShopsByAdmin() {
+		when(shops.findById(SHOP_ID)).thenReturn(Optional.of(shop(ShopApprovalStatus.PENDING)));
+
+		assertError(DesignErrorCode.SHOP_NOT_APPROVED, () -> service.registerByAdmin(SHOP_ID, request));
 		verifyNoInteractions(classifier, designs, designFilters);
 	}
 

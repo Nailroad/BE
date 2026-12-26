@@ -3,6 +3,7 @@ package nailroad.domain.reservation.controller;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.stream.Stream;
+import nailroad.domain.estimate.enums.RemovalItem;
 import nailroad.domain.estimate.enums.RemovalType;
 import nailroad.domain.reservation.code.ReservationErrorCode;
 import nailroad.domain.reservation.dto.request.RefundAccountRequest;
@@ -153,13 +154,14 @@ class ReservationControllerTest {
 	void getsPastReservations() throws Exception {
 		when(customerReservationService.getPast(7L, 15L, 2)).thenReturn(new PastListResponse(List.of(
 			new PastListResponse.Item(11L, ReservationStatus.COMPLETED, "손샘물", "서울특별시 서대문구 이대로 21", IMAGE_URL,
-				STARTS_AT, 68_000)), 2, true, 11L));
+				STARTS_AT, 68_000, true)), 2, true, 11L));
 
 		mockMvc.perform(get("/api/v1/reservations/past").param("cursor", "15").param("size", "2"))
 			.andExpect(status().isOk())
 			.andExpect(jsonPath("$.result.items[0].status").value("COMPLETED"))
 			.andExpect(jsonPath("$.result.items[0].shopAddress").value("서울특별시 서대문구 이대로 21"))
 			.andExpect(jsonPath("$.result.items[0].price").value(68000))
+			.andExpect(jsonPath("$.result.items[0].isReviewed").value(true))
 			.andExpect(jsonPath("$.result.hasNext").value(true))
 			.andExpect(jsonPath("$.result.nextCursor").value(11));
 	}
@@ -168,15 +170,19 @@ class ReservationControllerTest {
 	@Test
 	void getsReservationDetail() throws Exception {
 		when(customerReservationService.getDetail(7L, 11L)).thenReturn(new DetailResponse(11L,
-			ReservationStatus.CANCELLED, "손샘물", IMAGE_URL, true, RemovalType.SAME_SALON, "짧게 해주세요.", STARTS_AT, 75,
+			ReservationStatus.CANCELLED, "손샘물", IMAGE_URL, true, 5, RemovalType.SAME_SALON,
+			List.of(RemovalItem.GEL, RemovalItem.EXTENSION), "짧게 해주세요.", STARTS_AT, 68_000, 75,
 			null, CancelledBy.ADMIN, "샵 사정으로 시술이 어렵습니다.", true));
 
 		mockMvc.perform(get("/api/v1/reservations/11"))
 			.andExpect(status().isOk())
 			.andExpect(jsonPath("$.result.reservationId").value(11))
 			.andExpect(jsonPath("$.result.extensionRequired").value(true))
+			.andExpect(jsonPath("$.result.extensionCount").value(5))
 			.andExpect(jsonPath("$.result.removalType").value("SAME_SALON"))
+			.andExpect(jsonPath("$.result.removalItems[1]").value("EXTENSION"))
 			.andExpect(jsonPath("$.result.customerRequest").value("짧게 해주세요."))
+			.andExpect(jsonPath("$.result.price").value(68000))
 			.andExpect(jsonPath("$.result.cancelledBy").value("ADMIN"))
 			.andExpect(jsonPath("$.result.cancelReason").value("샵 사정으로 시술이 어렵습니다."))
 			.andExpect(jsonPath("$.result.refundable").value(true));
