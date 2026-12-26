@@ -108,6 +108,29 @@ class ImageUploadUrlServiceTest {
         verifyNoInteractions(presigner);
     }
 
+    // 관리자에게는 샵 소유자가 아니어도 샵 경로(designs/{shopId})로 디자인 이미지 업로드 URL을 발급하는지 확인합니다.
+    @Test
+    void issuesDesignKeysToAdminUnderTheShopsPath() {
+        List<FileMetadata> files = List.of(new FileMetadata("image/jpeg", 1024L));
+
+        UploadItem item = service.issueForDesignByAdmin(SHOP_ID, files).items().getFirst();
+
+        assertThat(item.imageKey(), matchesPattern("designs/17/[0-9a-f-]{36}\\.jpg"));
+    }
+
+    // 관리자에게도 승인 대기 중인 샵의 디자인 이미지 업로드 URL은 발급하지 않는지 확인합니다.
+    @Test
+    void rejectsAdminDesignUploadsForUnapprovedShops() {
+        when(shop.get("approvalStatus", ShopApprovalStatus.class)).thenReturn(ShopApprovalStatus.PENDING);
+        List<FileMetadata> files = List.of(new FileMetadata("image/jpeg", 1024L));
+
+        CustomException exception = assertThrows(CustomException.class,
+                () -> service.issueForDesignByAdmin(SHOP_ID, files));
+
+        assertEquals(GlobalErrorCode.CONFLICT, exception.getErrorCode());
+        verifyNoInteractions(presigner);
+    }
+
     // 승인 대기 중인 샵에는 업로드 URL을 발급하지 않는지 확인합니다.
     @Test
     void rejectsUnapprovedShops() {

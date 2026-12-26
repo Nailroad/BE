@@ -158,6 +158,27 @@ class DesignRegistrationServiceTest {
 		verifyNoInteractions(classifier, designs, designFilters);
 	}
 
+	// 관리자는 샵 소유자가 아니어도 같은 방식으로 디자인을 등록하는지 확인한다.
+	@Test
+	void registersDesignByAdmin() {
+		when(classifier.classify(IMAGE_KEY, request.name())).thenReturn(classification);
+
+		DesignRegistrationResponse response = service.registerByAdmin(SHOP_ID, request);
+
+		assertEquals(DESIGN_ID, response.designId());
+		assertEquals(SHOP_ID, response.shopId());
+		verify(designFilters).saveAll(any());
+	}
+
+	// 관리자도 승인되지 않은 샵에는 등록할 수 없는지 확인한다.
+	@Test
+	void rejectsUnapprovedShopsByAdmin() {
+		when(shops.findById(SHOP_ID)).thenReturn(Optional.of(shop(ShopApprovalStatus.PENDING)));
+
+		assertError(DesignErrorCode.SHOP_NOT_APPROVED, () -> service.registerByAdmin(SHOP_ID, request));
+		verifyNoInteractions(classifier, designs, designFilters);
+	}
+
 	// 없는 샵이면 찾을 수 없음으로 거부하는지 확인한다.
 	@Test
 	void rejectsMissingShops() {

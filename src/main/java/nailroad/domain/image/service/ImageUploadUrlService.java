@@ -89,10 +89,24 @@ public class ImageUploadUrlService {
         return issueWithPrefix(ImagePurpose.DESIGN.getKeyPrefix() + "/" + shopId, files);
     }
 
+    /** 관리자가 샵 대신 올리는 디자인 이미지. 소유자는 확인하지 않고, 승인된 샵인지만 확인한다. */
+    public ImageUploadUrlResponse issueForDesignByAdmin(Long shopId, List<FileMetadata> files) {
+        verifyApproved(findShop(shopId));
+        return issueWithPrefix(ImagePurpose.DESIGN.getKeyPrefix() + "/" + shopId, files);
+    }
+
     private void verifyApprovedShopOwner(Long userId, Long shopId) {
         if (userId == null || userId < 1) {
             throw new CustomException(GlobalErrorCode.UNAUTHORIZED);
         }
+        Tuple shop = findShop(shopId);
+        if (!userId.equals(shop.get("ownerId", Long.class))) {
+            throw new CustomException(GlobalErrorCode.FORBIDDEN);
+        }
+        verifyApproved(shop);
+    }
+
+    private Tuple findShop(Long shopId) {
         if (shopId == null || shopId < 1) {
             throw new CustomException(GlobalErrorCode.VALIDATION_FAILED);
         }
@@ -106,13 +120,13 @@ public class ImageUploadUrlService {
         if (shop == null) {
             throw new CustomException(GlobalErrorCode.NOT_FOUND);
         }
-        if (!userId.equals(shop.get("ownerId", Long.class))) {
-            throw new CustomException(GlobalErrorCode.FORBIDDEN);
-        }
+        return shop;
+    }
+
+    private void verifyApproved(Tuple shop) {
         if (shop.get("approvalStatus", ShopApprovalStatus.class) != ShopApprovalStatus.APPROVED) {
             throw new CustomException(GlobalErrorCode.CONFLICT);
         }
-
     }
 
     private ImageUploadUrlResponse issueWithPrefix(String prefix, List<FileMetadata> files) {

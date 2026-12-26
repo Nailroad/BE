@@ -37,7 +37,8 @@ public class ImageController {
                     SHOP과 DESIGN은 승인된 샵의 소유자가 shopId를 전달해야 합니다. DESIGN은 designs/{shopId} 경로로 발급합니다.
                     ESTIMATE는 매칭(직접 업로드) 견적 요청 이미지이며, 로그인한 회원의 경로(estimates/{userId})로 발급합니다.
                     REVIEW는 리뷰 사진이며, 로그인한 회원의 경로(reviews/{userId})로 발급합니다.
-                    EVENT(홈 배너)와 MAGAZINE(매거진)은 관리자 토큰으로만, 나머지는 회원 토큰으로만 발급합니다.
+                    EVENT(홈 배너)와 MAGAZINE(매거진)은 관리자 토큰으로만, 나머지는 회원 토큰으로 발급합니다.
+                    DESIGN은 관리자도 발급받을 수 있고, 이때는 샵 소유자가 아니어도 됩니다.
                     """)
     public ApiResponse<ImageUploadUrlResponse> issueUploadUrl(
             @Parameter(hidden = true) @AuthenticationPrincipal Object principal,
@@ -48,9 +49,10 @@ public class ImageController {
         }
 
         ImagePurpose purpose = parsePurpose(request.purpose());
-        boolean allowed = purpose.isAdminOnly()
-                ? JwtAuthFilter.ADMIN_PRINCIPAL.equals(principal)
-                : principal instanceof User;
+        boolean isAdmin = JwtAuthFilter.ADMIN_PRINCIPAL.equals(principal);
+        boolean allowed = isAdmin
+                ? purpose.isAdminOnly() || purpose == ImagePurpose.DESIGN
+                : principal instanceof User && !purpose.isAdminOnly();
         if (!allowed) {
             throw new CustomException(GlobalErrorCode.FORBIDDEN);
         }
@@ -58,7 +60,9 @@ public class ImageController {
         Long userId = principal instanceof User user ? user.getId() : null;
         ImageUploadUrlResponse response = switch (purpose) {
             case SHOP -> imageUploadUrlService.issueForShop(userId, request.shopId(), request.files());
-            case DESIGN -> imageUploadUrlService.issueForDesign(userId, request.shopId(), request.files());
+            case DESIGN -> isAdmin
+                    ? imageUploadUrlService.issueForDesignByAdmin(request.shopId(), request.files())
+                    : imageUploadUrlService.issueForDesign(userId, request.shopId(), request.files());
             case ESTIMATE -> imageUploadUrlService.issueForEstimate(userId, request.files());
             case REVIEW -> imageUploadUrlService.issueForReview(userId, request.files());
             default -> imageUploadUrlService.issue(purpose, request.files());
