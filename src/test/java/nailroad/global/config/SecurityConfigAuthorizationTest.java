@@ -138,6 +138,13 @@ class SecurityConfigAuthorizationTest {
 		mockMvc.perform(get("/api/v1/shops/3/reviews")).andExpect(status().isOk());
 	}
 
+	// 샵 디자인 목록은 로그인하지 않아도 조회할 수 있고, 사장님용 디자인 목록은 막는지 확인한다.
+	@Test
+	void opensShopDesignListWithoutToken() throws Exception {
+		mockMvc.perform(get("/api/v1/shops/3/designs")).andExpect(status().isOk());
+		mockMvc.perform(get("/api/v1/shops/3/designs/manage")).andExpect(status().isForbidden());
+	}
+
 	// 홈 배너와 매거진의 목록과 상세는 로그인하지 않아도 조회할 수 있는지 확인한다.
 	@ParameterizedTest
 	@ValueSource(strings = {"/api/v1/events", "/api/v1/events/3", "/api/v1/magazines", "/api/v1/magazines/3"})
@@ -169,6 +176,7 @@ class SecurityConfigAuthorizationTest {
 
 		@GetMapping({"/api/v1/owner/reservations", "/api/v1/reservations/current", "/api/v1/admin/reservations",
 			"/api/v1/auth/me", "/api/v1/onboarding/terms", "/api/v1/shops/{shopId}/reviews", "/api/v1/shops/{shopId}/reviews/summary",
+			"/api/v1/shops/{shopId}/designs", "/api/v1/shops/{shopId}/designs/manage",
 			"/api/v1/events", "/api/v1/events/{eventId}", "/api/v1/magazines", "/api/v1/magazines/{magazineId}"})
 		String ok() {
 			return "ok";

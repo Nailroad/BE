@@ -28,6 +28,7 @@ import nailroad.domain.reservation.entity.Reservation;
 import nailroad.domain.shop.entity.Shop;
 import nailroad.domain.shop.entity.Shop.DayHours;
 import nailroad.domain.shop.enums.ShopApprovalStatus;
+import nailroad.domain.shop.repository.ShopRepository;
 import nailroad.domain.user.entity.User;
 import nailroad.domain.user.enums.AccountType;
 import nailroad.domain.user.enums.AuthProvider;
@@ -254,7 +255,7 @@ class DesignRecommendationPersistenceTest {
 	@TestConfiguration(proxyBeanMethods = false)
 	@EnableAutoConfiguration
 	@EntityScan(basePackageClasses = {User.class, Shop.class, Design.class, Reservation.class, Estimate.class})
-	@EnableJpaRepositories(basePackageClasses = {DesignRepository.class, UserRepository.class})
+	@EnableJpaRepositories(basePackageClasses = {DesignRepository.class, ShopRepository.class, UserRepository.class})
 	@Import({DesignService.class, DesignSearchRepository.class, CloudFrontImageUrlService.class, JpaAuditingConfig.class})
 	static class PersistenceConfig {
 	}

@@ -6,11 +6,13 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
+import nailroad.domain.design.dto.DesignSearchResponse;
 import nailroad.domain.design.dto.request.DesignOrderRequest;
 import nailroad.domain.design.dto.request.DesignRegistrationRequest;
 import nailroad.domain.design.dto.response.DesignRegistrationResponse;
 import nailroad.domain.design.dto.response.ShopDesignResponse;
 import nailroad.domain.design.service.DesignRegistrationService;
+import nailroad.domain.design.service.DesignService;
 import nailroad.domain.design.service.ShopDesignService;
 import nailroad.domain.user.entity.User;
 import nailroad.global.code.GlobalErrorCode;
@@ -36,6 +38,7 @@ public class ShopDesignController {
 
 	private final DesignRegistrationService designRegistrationService;
 	private final ShopDesignService shopDesignService;
+	private final DesignService designService;
 
 	@PostMapping
 	@ResponseStatus(HttpStatus.CREATED)
@@ -50,6 +53,18 @@ public class ShopDesignController {
 		@Valid @RequestBody DesignRegistrationRequest request
 	) {
 		return ApiResponse.onCreated(designRegistrationService.register(requireUserId(user), shopId, request));
+	}
+
+	@GetMapping
+	@Operation(summary = "샵 디자인 목록 조회", description = """
+		공개된 샵의 디자인을 사장님이 정한 순서대로 모두 조회합니다. 숨긴 디자인은 빠집니다.
+		로그인한 회원이면 isLiked에 좋아요 여부를, 아니면 false를 내려줍니다.""")
+	public ApiResponse<List<DesignSearchResponse.Item>> getShopDesigns(
+		@Parameter(hidden = true) @AuthenticationPrincipal User user,
+		@PathVariable Long shopId
+	) {
+		return ApiResponse.onSuccess("샵 디자인 목록을 조회했습니다.",
+			designService.getShopDesigns(user == null ? null : user.getId(), shopId));
 	}
 
 	@GetMapping("/manage")
