@@ -20,6 +20,7 @@ import nailroad.domain.reservation.code.ReservationErrorCode;
 import nailroad.domain.reservation.dto.response.OwnerReservationQueryResponse.DetailResponse;
 import nailroad.domain.reservation.dto.response.OwnerReservationQueryResponse.ListResponse;
 import nailroad.domain.reservation.entity.Reservation;
+import nailroad.domain.reservation.entity.ReservationPayment;
 import nailroad.domain.reservation.enums.CancelledBy;
 import nailroad.domain.reservation.enums.OwnerReservationFilter;
 import nailroad.domain.reservation.enums.ReservationStatus;
@@ -106,8 +107,8 @@ class OwnerReservationQueryPersistenceTest {
 
 	@AfterEach
 	void cleanUp() {
-		transactionTemplate.executeWithoutResult(status -> List.of("Reservation", "EstimateSchedule",
-				"EstimateResponse", "Estimate", "Designer", "Shop", "User")
+		transactionTemplate.executeWithoutResult(status -> List.of("ReservationPayment", "Reservation",
+				"EstimateSchedule", "EstimateResponse", "Estimate", "Designer", "Shop", "User")
 			.forEach(entity -> entityManager.createQuery("delete from " + entity).executeUpdate()));
 	}
 
@@ -252,6 +253,20 @@ class OwnerReservationQueryPersistenceTest {
 
 		assertEquals(status == ReservationStatus.CONFIRMED ? "01012345678" : null,
 			service.getDetail(owner.getId(), reservation.getId()).customerPhone());
+	}
+
+	// 입금 기한은 입금 대기 상태에서만 보여주는지 확인한다.
+	@ParameterizedTest
+	@EnumSource(ReservationStatus.class)
+	void showsDepositDueAtOnlyWhenDepositPending(ReservationStatus status) {
+		Reservation reservation = reservation(customer("김민지"), status, CHANGED_AT);
+		LocalDateTime depositDueAt = CHANGED_AT.plusHours(2);
+		transactionTemplate.executeWithoutResult(tx -> entityManager.persist(ReservationPayment.builder()
+			.reservation(entityManager.find(Reservation.class, reservation.getId()))
+			.depositPrice(20_000).depositDueAt(depositDueAt).build()));
+
+		assertEquals(status == ReservationStatus.DEPOSIT_PENDING ? depositDueAt : null,
+			service.getDetail(owner.getId(), reservation.getId()).depositDueAt());
 	}
 
 	// 취소된 예약이면 누가 왜 취소했는지 함께 보여주는지 확인한다.

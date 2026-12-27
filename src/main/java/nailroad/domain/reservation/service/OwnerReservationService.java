@@ -1,5 +1,6 @@
 package nailroad.domain.reservation.service;
 
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
@@ -12,8 +13,10 @@ import nailroad.domain.reservation.code.ReservationErrorCode;
 import nailroad.domain.reservation.dto.response.OwnerReservationQueryResponse.DetailResponse;
 import nailroad.domain.reservation.dto.response.OwnerReservationQueryResponse.ListResponse;
 import nailroad.domain.reservation.entity.Reservation;
+import nailroad.domain.reservation.entity.ReservationPayment;
 import nailroad.domain.reservation.enums.OwnerReservationFilter;
 import nailroad.domain.reservation.enums.ReservationStatus;
+import nailroad.domain.reservation.repository.ReservationPaymentRepository;
 import nailroad.domain.reservation.repository.ReservationRepository;
 import nailroad.global.code.GlobalErrorCode;
 import nailroad.global.exception.CustomException;
@@ -32,6 +35,7 @@ public class OwnerReservationService {
 	private static final int MAX_PAGE_SIZE = 100;
 
 	private final ReservationRepository reservationRepository;
+	private final ReservationPaymentRepository reservationPaymentRepository;
 	private final CloudFrontImageUrlService imageUrlService;
 
 	public ListResponse getList(Long ownerId, OwnerReservationFilter filter, Long cursor, Integer size) {
@@ -60,8 +64,18 @@ public class OwnerReservationService {
 			reservation.getStatus() == ReservationStatus.CONFIRMED ? reservation.getUser().getPhone() : null,
 			imageUrlService.readUrl(estimate.getEstimateImageUrl()), estimate.getExtensionRequired(),
 			estimate.getExtensionCount(), estimate.getRemovalType(), estimate.getRemovalItems(), reservation.getStartsAt(), schedule.getDesigner().getName(),
-			response.getPrice(), response.getDurationTimes(), estimate.getCustomerRequest(),
+			response.getPrice(), response.getDurationTimes(), estimate.getCustomerRequest(), depositDueAt(reservation),
 			reservation.getCancelledBy(), reservation.getCancelReason());
+	}
+
+	/** 입금 대기일 때만 입금 기한을 보여준다. */
+	private LocalDateTime depositDueAt(Reservation reservation) {
+		if (reservation.getStatus() != ReservationStatus.DEPOSIT_PENDING) {
+			return null;
+		}
+		return reservationPaymentRepository.findById(reservation.getId())
+			.map(ReservationPayment::getDepositDueAt)
+			.orElse(null);
 	}
 
 	private ListResponse.Item toItem(Reservation reservation) {

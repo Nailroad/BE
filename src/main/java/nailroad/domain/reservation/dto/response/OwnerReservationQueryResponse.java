@@ -52,6 +52,7 @@ public final class OwnerReservationQueryResponse {
 		@Schema(description = "예상 가격(원)") Integer price,
 		@Schema(description = "예상 소요 시간(분)") Integer durationMinutes,
 		@Schema(description = "시술 참고사항") String customerRequest,
+		@Schema(description = "입금 기한. 입금 대기(DEPOSIT_PENDING) 상태가 아니면 null") LocalDateTime depositDueAt,
 		@Schema(description = "취소한 주체 (CUSTOMER: 고객, OWNER: 사장님, ADMIN: 운영팀, SYSTEM: 자동 취소). 취소된 예약이 아니면 null")
 		CancelledBy cancelledBy,
 		@Schema(description = "취소 사유. 없으면 null") String cancelReason
