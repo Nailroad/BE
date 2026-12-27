@@ -4,7 +4,6 @@ import java.util.List;
 import nailroad.domain.design.dto.request.DesignOrderRequest;
 import nailroad.domain.design.dto.response.ShopDesignResponse;
 import nailroad.domain.design.service.DesignRegistrationService;
-import nailroad.domain.design.service.DesignService;
 import nailroad.domain.design.service.ShopDesignService;
 import nailroad.domain.user.entity.User;
 import nailroad.global.code.GlobalErrorCode;
@@ -32,9 +31,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class ShopDesignControllerTest {
 
 	private final ShopDesignService service = mock(ShopDesignService.class);
-	private final DesignService designService = mock(DesignService.class);
 	private final ShopDesignController controller =
-		new ShopDesignController(mock(DesignRegistrationService.class), service, designService);
+		new ShopDesignController(mock(DesignRegistrationService.class), service);
 	private final User user = mock(User.class);
 
 	// 인증된 사용자 ID로 목록 조회·삭제·순서 변경을 요청하는지 확인한다.
@@ -50,18 +48,6 @@ class ShopDesignControllerTest {
 
 		verify(service).delete(7L, 17L, 3L);
 		verify(service).changeOrder(7L, 17L, List.of(3L, 1L));
-	}
-
-	// 고객용 목록은 로그인하지 않아도 조회하고, 로그인했으면 그 회원의 좋아요 여부를 반영하는지 확인한다.
-	@Test
-	void getsShopDesignsWithOrWithoutLogin() throws Exception {
-		when(user.getId()).thenReturn(7L);
-
-		mockMvc().perform(get("/api/v1/shops/17/designs")).andExpect(status().isOk());
-		controller.getShopDesigns(user, 17L);
-
-		verify(designService).getShopDesigns(null, 17L);
-		verify(designService).getShopDesigns(7L, 17L);
 	}
 
 	// 인증된 사용자가 없으면 서비스를 부르지 않고 인증 오류를 반환하는지 확인한다.
