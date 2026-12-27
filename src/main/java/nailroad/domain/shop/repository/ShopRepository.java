@@ -32,10 +32,8 @@ public interface ShopRepository extends JpaRepository<Shop, Long> {
 		  AND s.business_hour <> CAST('{}' AS jsonb)
 		  AND cardinality(s.shop_image) > 0
 		""";
-	String SHOP_FILTER = """
-		AND (:namePattern = '%' OR s.shop_name ILIKE :namePattern ESCAPE '!')
-		AND (CAST(:status AS varchar) IS NULL OR s.status = :status)
-		""";
+	String SHOP_NAME_FILTER = "AND (:namePattern = '%' OR s.shop_name ILIKE :namePattern ESCAPE '!')\n";
+	String STATUS_FILTER = "AND (CAST(:status AS varchar) IS NULL OR s.status = :status)\n";
 	String MAP_BOUNDS_FILTER = """
 		AND s.latitude BETWEEN :south AND :north
 		AND s.longitude BETWEEN :west AND :east
@@ -66,22 +64,23 @@ public interface ShopRepository extends JpaRepository<Shop, Long> {
 	@Query("UPDATE Shop shop SET shop.shopOwnerPhone = NULL WHERE shop.user.id = :userId")
 	void clearOwnerPhoneByUserId(@Param("userId") Long userId);
 
-	@Query(value = "SELECT " + LATEST_LIST_COLUMNS + PUBLIC_SHOPS + SHOP_FILTER + LATEST_PAGE,
+	@Query(value = "SELECT " + LATEST_LIST_COLUMNS + PUBLIC_SHOPS + SHOP_NAME_FILTER + STATUS_FILTER + LATEST_PAGE,
 		nativeQuery = true)
 	Slice<ListRow> findPublicShops(@Param("maxShopId") long maxShopId,
 		@Param("namePattern") String namePattern, @Param("status") String status, Pageable pageable);
 
-	@Query(value = "SELECT " + LATEST_LIST_COLUMNS + PUBLIC_SHOPS + SHOP_FILTER + MAP_BOUNDS_FILTER
+	@Query(value = "SELECT " + LATEST_LIST_COLUMNS + PUBLIC_SHOPS + SHOP_NAME_FILTER + STATUS_FILTER + MAP_BOUNDS_FILTER
 		+ LATEST_PAGE, nativeQuery = true)
 	Slice<ListRow> findLatestPublicMapShops(@Param("maxShopId") long maxShopId,
 		@Param("namePattern") String namePattern, @Param("status") String status,
 		@Param("south") BigDecimal south, @Param("north") BigDecimal north,
 		@Param("west") BigDecimal west, @Param("east") BigDecimal east, Pageable pageable);
 
+	/** 영업 상태는 마지막에 거른다. 커서 샵의 상태가 바뀌어도 정렬 기준으로 남아 다음 페이지를 이어서 조회할 수 있다. */
 	@Query(value = """
 		WITH candidates AS (
 			SELECT s.shop_id, s.latitude, s.longitude
-		""" + PUBLIC_SHOPS + SHOP_FILTER + MAP_BOUNDS_FILTER + """
+		""" + PUBLIC_SHOPS + SHOP_NAME_FILTER + MAP_BOUNDS_FILTER + """
 		), review_stats AS (
 			SELECT r.shop_id, AVG(r.rating) AS average_rating, COUNT(*) AS review_count
 			FROM candidates c JOIN shop_review r ON r.shop_id = c.shop_id
@@ -103,12 +102,13 @@ public interface ShopRepository extends JpaRepository<Shop, Long> {
 			p.average_rating AS "averageRating", p.review_count AS "reviewCount"
 		FROM scored p JOIN shop s ON s.shop_id = p.shop_id
 		LEFT JOIN scored anchor ON anchor.shop_id = :cursorShopId
-		WHERE :cursorShopId = 0
+		WHERE (:cursorShopId = 0
 		   OR (anchor.shop_id IS NOT NULL AND CASE WHEN :sort = 'REVIEW_COUNT'
 				THEN (p.review_count, p.shop_id) < (anchor.review_count, anchor.shop_id)
 				ELSE (p.sort_score, p.shop_id) < (anchor.sort_score, anchor.shop_id)
 					OR (p.sort_score IS NULL AND (anchor.sort_score IS NOT NULL OR p.shop_id < anchor.shop_id))
-			END)
+			END))
+		""" + STATUS_FILTER + """
 		ORDER BY p.sort_score DESC NULLS LAST,
 			CASE WHEN :sort = 'REVIEW_COUNT' THEN p.review_count END DESC, p.shop_id DESC
 		""", nativeQuery = true)
