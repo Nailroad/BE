@@ -63,6 +63,8 @@ public class ShopQueryService {
 		return new ListResponse(items, size, shops.hasNext(), nextCursor);
 	}
 
+	/** 찜 수와 찜 여부가 서로 맞도록 같은 스냅샷(REPEATABLE READ)에서 읽는다. */
+	@Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
 	public DetailResponse getDetail(Long userId, Long shopId) {
 		if (shopId < 1) {
 			throw new CustomException(GlobalErrorCode.BAD_REQUEST);
@@ -83,24 +85,26 @@ public class ShopQueryService {
 			shop.getBusinessHour(), shop.getFacility(), readImageUrls(shop.getShopImage()),
 			shop.getIntroduction(), shop.getEvents(), prices, designers,
 			reviewSummary == null ? null : reviewSummary.getAverageRating(),
-			reviewSummary == null ? 0 : reviewSummary.getReviewCount(), isLiked);
+			reviewSummary == null ? 0 : reviewSummary.getReviewCount(),
+			shopLikeRepository.countByShop_Id(shopId), isLiked);
 	}
 
 	private Slice<ListRow> findPage(ShopQueryRequest request, Sort sort, PageRequest page) {
 		String namePattern = namePattern(request.keyword());
+		String status = request.status() == null ? null : request.status().name();
 		long cursor = Objects.requireNonNullElse(request.cursor(), 0L);
 		long maxShopId = cursor == 0 ? Long.MAX_VALUE : cursor - 1;
 		if (sort == Sort.LATEST && !request.hasMapBounds()) {
-			return shopRepository.findPublicShops(maxShopId, namePattern, page);
+			return shopRepository.findPublicShops(maxShopId, namePattern, status, page);
 		}
 		if (!request.hasValidMapBounds()) {
 			throw new CustomException(GlobalErrorCode.BAD_REQUEST);
 		}
 		if (sort == Sort.LATEST) {
-			return shopRepository.findLatestPublicMapShops(maxShopId, namePattern,
+			return shopRepository.findLatestPublicMapShops(maxShopId, namePattern, status,
 				request.south(), request.north(), request.west(), request.east(), page);
 		}
-		return shopRepository.findPublicMapShops(namePattern, sort.name(),
+		return shopRepository.findPublicMapShops(namePattern, status, sort.name(),
 			request.south(), request.north(), request.west(), request.east(), cursor, page);
 	}
 

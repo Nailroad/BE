@@ -13,6 +13,8 @@ public interface ShopLikeRepository extends JpaRepository<ShopLike, Long> {
 
 	boolean existsByUser_IdAndShop_Id(Long userId, Long shopId);
 
+	long countByShop_Id(Long shopId);
+
 	@Modifying
 	@Query("DELETE FROM ShopLike shopLike WHERE shopLike.user.id = :userId AND shopLike.shop.id = :shopId")
 	void deleteByUserIdAndShopId(@Param("userId") Long userId, @Param("shopId") Long shopId);

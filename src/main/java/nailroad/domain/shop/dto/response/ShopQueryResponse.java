@@ -60,6 +60,7 @@ public final class ShopQueryResponse {
 		@Schema(description = "디자이너 목록 (등록순)") List<DesignerResponse> designers,
 		Double averageRating,
 		long reviewCount,
+		@Schema(description = "찜 수") long likeCount,
 		boolean isLiked
 	) {
 
