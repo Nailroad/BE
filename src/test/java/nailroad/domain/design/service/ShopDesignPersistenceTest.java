@@ -1,11 +1,14 @@
 package nailroad.domain.design.service;
 
 import jakarta.persistence.EntityManager;
+import java.time.DayOfWeek;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import nailroad.domain.admin.dto.response.AdminDesignQueryResponse.Item;
 import nailroad.domain.admin.service.AdminDesignService;
 import nailroad.domain.design.code.DesignErrorCode;
+import nailroad.domain.design.dto.DesignSearchResponse;
 import nailroad.domain.design.dto.response.ShopDesignResponse;
 import nailroad.domain.design.entity.Design;
 import nailroad.domain.design.entity.DesignLike;
@@ -17,6 +20,7 @@ import nailroad.domain.image.service.CloudFrontImageUrlService;
 import nailroad.domain.reservation.entity.Reservation;
 import nailroad.domain.shop.code.ShopErrorCode;
 import nailroad.domain.shop.entity.Shop;
+import nailroad.domain.shop.entity.Shop.DayHours;
 import nailroad.domain.shop.enums.ShopApprovalStatus;
 import nailroad.domain.shop.repository.ShopRepository;
 import nailroad.domain.user.entity.User;
@@ -63,6 +67,8 @@ class ShopDesignPersistenceTest {
 	static void isolateTestSchema(DynamicPropertyRegistry registry) {
 		String schema = "shop_design_test_" + UUID.randomUUID().toString().replace("-", "");
 		registry.add("spring.jpa.properties.hibernate.default_schema", () -> schema);
+		// 네이티브 쿼리(findPublicShop)는 default_schema를 따르지 않으므로, 커넥션의 search_path도 격리 스키마로 맞춘다.
+		registry.add("spring.datasource.hikari.connection-init-sql", () -> "SET search_path TO " + schema);
 	}
 
 	@Autowired
@@ -237,6 +243,45 @@ class ShopDesignPersistenceTest {
 		assertError(ShopErrorCode.NOT_FOUND, () -> service.changeOrder(owner.getId(), Long.MAX_VALUE, ids));
 	}
 
+	// 고객에게는 그 샵의 디자인만 사장님이 정한 순서대로 보여주고, 삭제하거나 숨긴 디자인은 빼는지 확인한다.
+	@Test
+	void listsVisibleDesignsToCustomersInOwnerOrder() {
+		design(shop(user()), 0);
+		Design hidden = design(shop, 2);
+		Design deleted = design(shop, 3);
+		service.changeOrder(owner.getId(), shop.getId(),
+			List.of(third.getId(), hidden.getId(), first.getId(), deleted.getId(), second.getId()));
+		adminDesignService.changeVisibility(shop.getId(), hidden.getId(), false);
+		service.delete(owner.getId(), shop.getId(), deleted.getId());
+
+		assertEquals(List.of(third.getId(), first.getId(), second.getId()),
+			designService.getShopDesigns(null, shop.getId()).stream().map(DesignSearchResponse.Item::designId).toList());
+	}
+
+	// 고객용 목록에 내가 찜한 디자인만 표시하고, 로그인하지 않았으면 표시하지 않는지 확인한다.
+	@Test
+	void marksMyLikesInShopDesigns() {
+		User customer = user();
+		persist(DesignLike.builder().user(customer).design(second).build());
+		persist(DesignLike.builder().user(user()).design(first).build());
+
+		assertEquals(List.of(false, true, false), designService.getShopDesigns(customer.getId(), shop.getId()).stream()
+			.map(DesignSearchResponse.Item::isLiked).toList());
+		assertEquals(List.of(false, false, false), designService.getShopDesigns(null, shop.getId()).stream()
+			.map(DesignSearchResponse.Item::isLiked).toList());
+	}
+
+	// 디자인이 없는 샵은 빈 목록을, 공개되지 않았거나 없는 샵은 샵 없음 오류를 내려주는지 확인한다.
+	@Test
+	void returnsEmptyOrNotFoundForShopDesigns() {
+		Shop pending = shop(user(), ShopApprovalStatus.PENDING);
+		design(pending, 0);
+
+		assertEquals(List.of(), designService.getShopDesigns(null, shop(user()).getId()));
+		assertError(ShopErrorCode.NOT_FOUND, () -> designService.getShopDesigns(null, pending.getId()));
+		assertError(ShopErrorCode.NOT_FOUND, () -> designService.getShopDesigns(null, Long.MAX_VALUE));
+	}
+
 	private List<Long> listedIds() {
 		return service.getDesigns(owner.getId(), shop.getId()).stream().map(ShopDesignResponse::designId).toList();
 	}
@@ -251,8 +296,13 @@ class ShopDesignPersistenceTest {
 	}
 
 	private Shop shop(User user) {
+		return shop(user, ShopApprovalStatus.APPROVED);
+	}
+
+	private Shop shop(User user, ShopApprovalStatus approvalStatus) {
 		return persist(Shop.builder().user(user).shopName("민서네일").shopAddress("서울특별시 마포구 양화로 123")
-			.approvalStatus(ShopApprovalStatus.APPROVED).build());
+			.approvalStatus(approvalStatus).businessHour(Map.of(DayOfWeek.MONDAY, new DayHours(true, null, null)))
+			.shopImage(List.of("shops/1.jpg")).build());
 	}
 
 	private Design design(Shop shop, int sortOrder) {

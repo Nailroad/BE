@@ -15,6 +15,7 @@ import nailroad.domain.design.repository.DesignSearchRepository;
 import nailroad.domain.design.repository.FilterOptionRepository;
 import nailroad.domain.image.service.CloudFrontImageUrlService;
 import nailroad.domain.shop.entity.Shop;
+import nailroad.domain.shop.repository.ShopRepository;
 import nailroad.domain.user.repository.UserRepository;
 import nailroad.global.exception.CustomException;
 import org.junit.jupiter.api.Test;
@@ -32,7 +33,8 @@ class DesignDetailServiceTest {
     private final DesignLikeRepository likes = mock(DesignLikeRepository.class);
     private final CloudFrontImageUrlService images = mock(CloudFrontImageUrlService.class);
     private final DesignService service = new DesignService(designs, mock(DesignSearchRepository.class),
-            designFilters, likes, mock(FilterOptionRepository.class), images, mock(UserRepository.class));
+            designFilters, likes, mock(FilterOptionRepository.class), images, mock(UserRepository.class),
+            mock(ShopRepository.class));
 
     @Test
     void returnsExposedFiltersByTypeInDisplayOrder() {

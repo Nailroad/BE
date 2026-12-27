@@ -16,6 +16,7 @@ import nailroad.domain.design.repository.DesignSearchRepository;
 import nailroad.domain.design.repository.FilterOptionRepository;
 import nailroad.domain.image.service.CloudFrontImageUrlService;
 import nailroad.domain.shop.entity.Shop;
+import nailroad.domain.shop.repository.ShopRepository;
 import nailroad.domain.user.repository.UserRepository;
 import nailroad.global.exception.CustomException;
 import org.junit.jupiter.api.Test;
@@ -36,7 +37,7 @@ class DesignServiceTest {
     private final DesignLikeRepository likes = mock(DesignLikeRepository.class);
     private final CloudFrontImageUrlService images = mock(CloudFrontImageUrlService.class);
     private final DesignService service = new DesignService(designs, searchRepository, designFilters, likes, options, images,
-            mock(UserRepository.class));
+            mock(UserRepository.class), mock(ShopRepository.class));
 
     private final FilterOption oneTone = option(1L, FilterType.STYLE, "ONE_TONE", "원톤", null, true, 1);
     private final FilterOption french = option(2L, FilterType.STYLE, "FRENCH", "프렌치", null, true, 2);

@@ -20,6 +20,8 @@ import nailroad.domain.design.repository.DesignRepository.RecommendationRow;
 import nailroad.domain.design.repository.DesignSearchRepository;
 import nailroad.domain.design.repository.FilterOptionRepository;
 import nailroad.domain.image.service.CloudFrontImageUrlService;
+import nailroad.domain.shop.code.ShopErrorCode;
+import nailroad.domain.shop.repository.ShopRepository;
 import nailroad.domain.user.entity.User;
 import nailroad.domain.user.repository.UserRepository;
 import nailroad.global.exception.CustomException;
@@ -55,6 +57,7 @@ public class DesignService {
     private final FilterOptionRepository filterOptionRepository;
     private final CloudFrontImageUrlService imageUrlService;
     private final UserRepository userRepository;
+    private final ShopRepository shopRepository;
 
     /** 검색 필터 화면에 보여줄 항목. 노출이 꺼진 항목(지난 시즌 해시태그 등)은 빠진다. */
     @Transactional(readOnly = true)
@@ -153,7 +156,14 @@ public class DesignService {
         return new DesignRecommendationResponse(getItems(userId, designIds), pageSize, rows.hasNext(), nextCursor);
     }
 
-    /** 디자인 목록에 보여줄 항목을 받은 ID 순서대로 만든다. 검색과 맞춤형 네일 추천이 함께 쓴다. */
+    /** 고객이 샵 상세에서 볼 디자인을 사장님이 정한 순서대로 모두 조회한다. 공개되지 않은 샵은 없는 샵으로 본다. */
+    @Transactional(readOnly = true)
+    public List<DesignSearchResponse.Item> getShopDesigns(Long userId, Long shopId) {
+        shopRepository.findPublicShop(shopId).orElseThrow(() -> new CustomException(ShopErrorCode.NOT_FOUND));
+        return getItems(userId, designRepository.findVisibleIdsByShopId(shopId));
+    }
+
+    /** 디자인 목록에 보여줄 항목을 받은 ID 순서대로 만든다. 검색, 맞춤형 네일 추천, 샵 디자인 목록이 함께 쓴다. */
     private List<DesignSearchResponse.Item> getItems(Long userId, List<Long> designIds) {
         if (designIds.isEmpty()) {
             return List.of();

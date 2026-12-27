@@ -24,6 +24,14 @@ public interface DesignRepository extends JpaRepository<Design, Long> {
 
     List<Design> findByShop_IdAndDeletedAtIsNullOrderBySortOrderAscIdAsc(Long shopId);
 
+    /** 고객에게 보여줄 이 샵의 디자인 ID를 사장님이 정한 순서대로 조회한다. 삭제하거나 숨긴 디자인은 뺀다. */
+    @Query("""
+        SELECT design.id FROM Design design
+        WHERE design.shop.id = :shopId AND design.visible = TRUE AND design.deletedAt IS NULL
+        ORDER BY design.sortOrder, design.id
+        """)
+    List<Long> findVisibleIdsByShopId(@Param("shopId") Long shopId);
+
     Optional<Design> findByIdAndShop_IdAndDeletedAtIsNull(Long id, Long shopId);
 
     @Query("SELECT design.shop.id FROM Design design WHERE design.id = :id")
