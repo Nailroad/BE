@@ -76,6 +76,7 @@ public class SecurityConfig {
 			.requestMatchers(HttpMethod.GET, "/api/v1/designs/**", "/api/v1/events/**", "/api/v1/magazines/**")
 				.permitAll()
 			.requestMatchers(HttpMethod.GET, "/api/v1/shops", "/api/v1/shops/{shopId}",
+				"/api/v1/shops/{shopId}/designs",
 				"/api/v1/shops/{shopId}/reviews", "/api/v1/shops/{shopId}/reviews/summary").permitAll()
 			// 관리자는 홈 배너와 매거진 이미지를 올린다. 용도별 권한은 ImageController에서 확인한다.
 			.requestMatchers(HttpMethod.POST, "/api/v1/images/presigned-url").hasAnyRole("USER", "ADMIN")
