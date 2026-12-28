@@ -11,7 +11,10 @@ import nailroad.domain.shop.entity.Shop.ShopEvent;
 import nailroad.domain.shop.enums.ShopEventDiscountType;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -50,6 +53,20 @@ class ShopRequestValidationTest {
 	void limitsShopNameToThirtyCharacters() {
 		assertTrue(VALIDATOR.validate(holderAndName("가".repeat(30), "김민서")).isEmpty());
 		assertFalse(VALIDATOR.validate(holderAndName("가".repeat(31), "김민서")).isEmpty());
+	}
+
+	// 매장 연락처는 등록과 수정 모두 번호 종류와 상관없이 숫자와 하이픈 6~20자만 허용하는지 확인한다.
+	@ParameterizedTest
+	@CsvSource({
+		"02-123-4567, true", "010-1234-5678, true", "080-123-4567, true", "0303-123-4567, true",
+		"050712345678, true", "141234, true", "12345678901234567890, true",
+		"12345, false", "123456789012345678901, false", "+82-2-123-4567, false", "02-123-4567 내선 3, false"
+	})
+	void validatesShopPhone(String shopPhone, boolean valid) {
+		assertEquals(valid, VALIDATOR.validate(new ShopRegistrationRequest("민서네일", "010-0000-0000", shopPhone,
+			"국민은행", "12345678901234", "김민서", "서울특별시 마포구 양화로 123", null)).isEmpty());
+		assertEquals(valid, VALIDATOR.validate(
+			new ShopUpdateRequest(shopPhone, null, null, null, null, null, null, null)).isEmpty());
 	}
 
 	private ShopRegistrationRequest registration(String bankName, String accountNumber) {

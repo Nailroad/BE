@@ -59,9 +59,13 @@ public class AddressClient {
 		}
 
 		try {
-			return findBuilding(address)
+			Optional<Coordinates> coordinates = findBuilding(address)
 				.flatMap(this::findPoint)
 				.flatMap(this::convert);
+			if (coordinates.isEmpty()) {
+				log.warn("주소에 맞는 좌표를 찾지 못했습니다. ({})", address);
+			}
+			return coordinates;
 		} catch (RestClientException | IllegalArgumentException | Proj4jException exception) {
 			// 예외 원문에는 승인키가 포함된 요청 URL이 있을 수 있습니다.
 			log.warn("행안부 좌표를 조회하지 못했습니다. ({})", exception.getClass().getSimpleName());
@@ -87,7 +91,9 @@ public class AddressClient {
 		List<Building> matches = response.results().juso().stream()
 			.filter(building -> building != null && building.matches(address))
 			.toList();
-		return matches.size() == 1 ? Optional.of(matches.getFirst()) : Optional.empty();
+		// 한 주소에 건물이 여러 개면 결과도 여러 개라, 주소가 모두 같은지로 판단한다.
+		return matches.stream().map(Building::addressKey).distinct().count() == 1
+			? Optional.of(matches.getFirst()) : Optional.empty();
 	}
 
 	private Optional<ProjectedPoint> findPoint(Building building) {
@@ -105,10 +111,11 @@ public class AddressClient {
 			.retrieve()
 			.body(CoordinateResponse.class));
 		if (response == null || response.results() == null || !isSuccessful(response.results().common())
-			|| response.results().juso() == null || response.results().juso().size() != 1) {
+			|| response.results().juso() == null) {
 			return Optional.empty();
 		}
-		return Optional.ofNullable(response.results().juso().getFirst());
+		List<ProjectedPoint> points = response.results().juso().stream().distinct().toList();
+		return points.size() == 1 ? Optional.ofNullable(points.getFirst()) : Optional.empty();
 	}
 
 	private <T> T requestWithRetry(Supplier<T> request) {
@@ -178,6 +185,10 @@ public class AddressClient {
 			return (sameAddress(address, roadAddrPart1) || sameAddress(address, roadAddr)
 				|| sameAddress(address, jibunAddr))
 				&& admCd != null && rnMgtSn != null && udrtYn != null && buldMnnm != null && buldSlno != null;
+		}
+
+		List<String> addressKey() {
+			return List.of(admCd, rnMgtSn, udrtYn, buldMnnm, buldSlno);
 		}
 
 		private static boolean sameAddress(String address, String candidate) {
