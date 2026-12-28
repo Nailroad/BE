@@ -71,9 +71,7 @@ class ShopServiceTest {
 		assertSame(user, captor.getValue().getUser());
 		assertEquals(point.latitude(), captor.getValue().getLatitude());
 		assertEquals(point.longitude(), captor.getValue().getLongitude());
-		verify(eventPublisher).publishEvent(new OpsMessageEvent("""
-			**새 입점 신청이 왔어요**
-			샵: 민서네일"""));
+		verify(eventPublisher).publishEvent(OpsMessageEvent.shopRegistered("민서네일"));
 	}
 
 	// 좌표 조회에 실패해도 PENDING 상태로 접수하는지 확인한다.

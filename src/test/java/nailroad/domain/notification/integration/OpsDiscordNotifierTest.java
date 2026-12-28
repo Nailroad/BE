@@ -7,6 +7,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.http.HttpMethod;
+import org.springframework.test.json.JsonCompareMode;
 import org.springframework.test.web.client.MockRestServiceServer;
 import org.springframework.web.client.RestClient;
 
@@ -22,18 +23,31 @@ import static org.springframework.test.web.client.response.MockRestResponseCreat
 class OpsDiscordNotifierTest {
 
 	private static final String WEBHOOK_URL = "https://discord.example/api/webhooks/1/secret-token";
-	private static final OpsMessageEvent EVENT = new OpsMessageEvent("**새 입점 신청이 왔어요**\n샵: @everyone 네일");
+	private static final OpsMessageEvent EVENT = OpsMessageEvent.depositCheckRequired(2L, "@everyone 네일",
+		"12월 30일(수) 12:30", "12월 28일(월) 20:40 <t:1798458000:R>");
 
 	private final RestClient.Builder builder = RestClient.builder();
 	private final MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
 
-	// 웹훅으로 메시지를 보내고, 샵 이름에 @everyone이 있어도 채널 전체를 호출하지 않는지 확인한다.
+	// 제목은 카드 밖에, 나머지는 임베드로 보내고, 샵 이름에 @everyone이 있어도 채널 전체를 호출하지 않는지 확인한다.
 	@Test
 	void sendsMessageWithoutMentions() {
 		server.expect(requestTo(WEBHOOK_URL)).andExpect(method(HttpMethod.POST))
 			.andExpect(content().json("""
-				{"content":"**새 입점 신청이 왔어요**\\n샵: @everyone 네일","allowed_mentions":{"parse":[]}}
-				"""))
+				{
+				  "content": "**입금 확인이 필요해요**",
+				  "embeds": [{
+				    "title": "@everyone 네일",
+				    "color": 16103485,
+				    "fields": [
+				      {"name": "예약 번호", "value": "2", "inline": true},
+				      {"name": "시술", "value": "12월 30일(수) 12:30", "inline": true},
+				      {"name": "입금 기한", "value": "12월 28일(월) 20:40 <t:1798458000:R>", "inline": false}
+				    ]
+				  }],
+				  "allowed_mentions": {"parse": []}
+				}
+				""", JsonCompareMode.STRICT))
 			.andRespond(withNoContent());
 
 		notifier(WEBHOOK_URL).send(EVENT);
