@@ -25,14 +25,15 @@ public interface ShopRepository extends JpaRepository<Shop, Long> {
 	String LATEST_LIST_COLUMNS = LIST_COLUMNS + """
 		CAST(NULL AS double precision) AS "averageRating", CAST(0 AS bigint) AS "reviewCount"
 		""";
-	String PUBLIC_SHOPS = """
+	String NOT_DELETED = "AND s.deleted_at IS NULL\n";
+	String PUBLIC_SHOPS_WITH_DELETED = """
 		FROM shop s
 		WHERE s.approval_status = 'APPROVED'
-		  AND s.deleted_at IS NULL
 		  AND jsonb_typeof(s.business_hour) = 'object'
 		  AND s.business_hour <> CAST('{}' AS jsonb)
 		  AND cardinality(s.shop_image) > 0
 		""";
+	String PUBLIC_SHOPS = PUBLIC_SHOPS_WITH_DELETED + NOT_DELETED;
 	String SHOP_NAME_FILTER = "AND (:namePattern = '%' OR s.shop_name ILIKE :namePattern ESCAPE '!')\n";
 	String STATUS_FILTER = "AND (CAST(:status AS varchar) IS NULL OR s.status = :status)\n";
 	String MAP_BOUNDS_FILTER = """
@@ -81,11 +82,11 @@ public interface ShopRepository extends JpaRepository<Shop, Long> {
 		@Param("south") BigDecimal south, @Param("north") BigDecimal north,
 		@Param("west") BigDecimal west, @Param("east") BigDecimal east, Pageable pageable);
 
-	/** 영업 상태는 마지막에 거른다. 커서 샵의 상태가 바뀌어도 정렬 기준으로 남아 다음 페이지를 이어서 조회할 수 있다. */
+	/** 삭제 여부와 영업 상태는 마지막에 거른다. 커서 샵이 삭제되거나 상태가 바뀌어도 정렬 기준으로 남아 다음 페이지를 이어서 조회할 수 있다. */
 	@Query(value = """
 		WITH candidates AS (
 			SELECT s.shop_id, s.latitude, s.longitude
-		""" + PUBLIC_SHOPS + SHOP_NAME_FILTER + MAP_BOUNDS_FILTER + """
+		""" + PUBLIC_SHOPS_WITH_DELETED + SHOP_NAME_FILTER + MAP_BOUNDS_FILTER + """
 		), review_stats AS (
 			SELECT r.shop_id, AVG(r.rating) AS average_rating, COUNT(*) AS review_count
 			FROM candidates c JOIN shop_review r ON r.shop_id = c.shop_id
@@ -113,7 +114,7 @@ public interface ShopRepository extends JpaRepository<Shop, Long> {
 				ELSE (p.sort_score, p.shop_id) < (anchor.sort_score, anchor.shop_id)
 					OR (p.sort_score IS NULL AND (anchor.sort_score IS NOT NULL OR p.shop_id < anchor.shop_id))
 			END))
-		""" + STATUS_FILTER + """
+		""" + NOT_DELETED + STATUS_FILTER + """
 		ORDER BY p.sort_score DESC NULLS LAST,
 			CASE WHEN :sort = 'REVIEW_COUNT' THEN p.review_count END DESC, p.shop_id DESC
 		""", nativeQuery = true)
