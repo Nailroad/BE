@@ -33,7 +33,6 @@ import nailroad.domain.image.enums.ImagePurpose;
 import nailroad.domain.notification.enums.NotificationType;
 import nailroad.domain.notification.service.NotificationService;
 import nailroad.domain.shop.entity.Shop;
-import nailroad.domain.shop.enums.ShopStatus;
 import nailroad.domain.shop.repository.ShopRepository;
 import nailroad.domain.user.entity.User;
 import nailroad.domain.user.repository.UserRepository;
@@ -134,7 +133,7 @@ public class EstimateService {
 	 * 목록을 본 뒤 상황이 바뀔 수 있으므로, 고른 샵마다 다음을 다시 확인하고 하나라도 어긋나면 요청 전체를 거절한다.
 	 * 고객이 직접 고른 샵을 서버가 몰래 빼면 보냈다고 생각한 샵에 요청이 가지 않기 때문이다.
 	 * <ul>
-	 *   <li>반경 안의 영업 중인 공개 샵이고 본인 샵이 아닐 것 (아니면 SELECTED_SHOP_NOT_AVAILABLE)</li>
+	 *   <li>반경 안에서 견적 요청을 받을 수 있는 샵이고 본인 샵이 아닐 것 (아니면 SELECTED_SHOP_NOT_AVAILABLE)</li>
 	 *   <li>희망 일정 하나라도 영업시간과 겹칠 것 (아니면 SELECTED_SHOP_CLOSED)</li>
 	 *   <li>이 고객의 활성 요청이 2건 미만일 것 (아니면 SHOP_ACTIVE_LIMIT_EXCEEDED)</li>
 	 * </ul>
@@ -284,13 +283,12 @@ public class EstimateService {
 		return imageKey;
 	}
 
-	/** 공개 조회에 표시되고 영업 중인 샵만 견적을 받을 수 있고, 자기 샵에는 요청할 수 없다. */
+	/** 샵 정보 등록을 마치고 영업 중인 공개 샵만 견적을 받을 수 있고, 자기 샵에는 요청할 수 없다. */
 	private Shop findRequestableShop(Long userId, Long shopId) {
 		if (shopId == null) {
 			throw new CustomException(EstimateErrorCode.TARGET_REQUIRED);
 		}
-		Shop shop = shopRepository.findPublicShop(shopId)
-			.filter(found -> found.getStatus() == ShopStatus.OPERATING)
+		Shop shop = shopRepository.findEstimateShop(shopId)
 			.orElseThrow(() -> new CustomException(EstimateErrorCode.SHOP_NOT_AVAILABLE));
 		if (userId.equals(shop.getUser().getId())) {
 			throw new CustomException(EstimateErrorCode.OWN_SHOP);

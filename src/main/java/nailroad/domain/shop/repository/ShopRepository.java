@@ -34,6 +34,13 @@ public interface ShopRepository extends JpaRepository<Shop, Long> {
 		  AND cardinality(s.shop_image) > 0
 		""";
 	String PUBLIC_SHOPS = PUBLIC_SHOPS_WITH_DELETED + NOT_DELETED;
+	/** 견적 요청을 받을 수 있는 샵. 영업 중이고, 사장님 샵 조회의 등록 단계(가격, 디자인, 디자이너)를 모두 마친 공개 샵이다. */
+	String ESTIMATE_SHOPS = PUBLIC_SHOPS + """
+		AND s.status = 'OPERATING'
+		AND EXISTS (SELECT 1 FROM shop_price p WHERE p.shop_id = s.shop_id)
+		AND EXISTS (SELECT 1 FROM design d WHERE d.shop_id = s.shop_id AND d.deleted_at IS NULL)
+		AND EXISTS (SELECT 1 FROM designer g WHERE g.shop_id = s.shop_id)
+		""";
 	String SHOP_NAME_FILTER = "AND (:namePattern = '%' OR s.shop_name ILIKE :namePattern ESCAPE '!')\n";
 	String STATUS_FILTER = "AND (CAST(:status AS varchar) IS NULL OR s.status = :status)\n";
 	String MAP_BOUNDS_FILTER = """
@@ -127,6 +134,9 @@ public interface ShopRepository extends JpaRepository<Shop, Long> {
 	@Query(value = "SELECT s.* " + PUBLIC_SHOPS + "AND s.shop_id = :shopId", nativeQuery = true)
 	Optional<Shop> findPublicShop(@Param("shopId") Long shopId);
 
+	@Query(value = "SELECT s.* " + ESTIMATE_SHOPS + "AND s.shop_id = :shopId", nativeQuery = true)
+	Optional<Shop> findEstimateShop(@Param("shopId") Long shopId);
+
 	/** 위도 1도의 거리(km). 실제(약 111.32)보다 조금 작게 잡아 사각형이 반경보다 작아지지 않게 한다. */
 	double KM_PER_DEGREE = 111.0;
 
@@ -142,11 +152,10 @@ public interface ShopRepository extends JpaRepository<Shop, Long> {
 	}
 
 	/**
-	 * 여러 샵 견적 요청의 후보 샵. 공개 조회 조건을 만족하고 영업 중이며, 반경 안에 있는 샵(본인 샵 제외).
+	 * 여러 샵 견적 요청의 후보 샵. 견적 요청을 받을 수 있고, 반경 안에 있는 샵(본인 샵 제외).
 	 * 위경도 사각형으로 먼저 좁힌 뒤 구면 거리로 정확히 거른다. 영업시간 비교는 서비스에서 한다.
 	 */
-	@Query(value = "SELECT s.* " + PUBLIC_SHOPS + """
-		AND s.status = 'OPERATING'
+	@Query(value = "SELECT s.* " + ESTIMATE_SHOPS + """
 		AND s.user_id <> :userId
 		AND s.latitude BETWEEN :south AND :north
 		AND s.longitude BETWEEN :west AND :east

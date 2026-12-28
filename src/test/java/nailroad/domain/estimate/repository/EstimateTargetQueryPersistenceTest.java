@@ -16,6 +16,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Stream;
+import nailroad.domain.design.entity.Design;
 import nailroad.domain.estimate.entity.Estimate;
 import nailroad.domain.estimate.entity.EstimateResponse;
 import nailroad.domain.estimate.entity.EstimateSchedule;
@@ -28,6 +29,7 @@ import nailroad.domain.estimate.enums.SlotTimeType;
 import nailroad.domain.shop.entity.Designer;
 import nailroad.domain.shop.entity.Shop;
 import nailroad.domain.shop.entity.Shop.DayHours;
+import nailroad.domain.shop.entity.ShopPrice;
 import nailroad.domain.shop.enums.ShopApprovalStatus;
 import nailroad.domain.shop.enums.ShopStatus;
 import nailroad.domain.shop.repository.ShopRepository;
@@ -97,6 +99,8 @@ class EstimateTargetQueryPersistenceTest {
 			entityManager.createQuery("delete from Designer").executeUpdate();
 			entityManager.createQuery("delete from EstimateResponse").executeUpdate();
 			entityManager.createQuery("delete from Estimate").executeUpdate();
+			entityManager.createQuery("delete from Design").executeUpdate();
+			entityManager.createQuery("delete from ShopPrice").executeUpdate();
 			entityManager.createQuery("delete from Shop").executeUpdate();
 			entityManager.createQuery("delete from User").executeUpdate();
 		});
@@ -124,6 +128,37 @@ class EstimateTargetQueryPersistenceTest {
 			.map(Shop::getId).sorted().toList());
 
 		assertEquals(Stream.of(ids.get("north1.4"), ids.get("east1.4")).sorted().toList(), found);
+	}
+
+	// 가격, 디자인, 디자이너 중 하나라도 없는 샵은 지정샵과 여러 샵 후보에서 모두 빼고, 숨긴 디자인은 등록한 것으로 보는지 확인합니다.
+	@Test
+	void findsOnlyShopsWithCompletedRegistration() {
+		List<String> shopNames = List.of("noPrice", "noDesigner", "deletedDesign", "hiddenDesign");
+		Map<String, Long> ids = transactionTemplate.execute(status -> {
+			User owner = persist(user("owner"));
+			Map<String, Long> saved = new HashMap<>();
+			for (String name : shopNames) {
+				saved.put(name, activeShop(owner).getId());
+			}
+			entityManager.createQuery("delete from ShopPrice price where price.shop.id = :id")
+				.setParameter("id", saved.get("noPrice")).executeUpdate();
+			entityManager.createQuery("delete from Designer designer where designer.shop.id = :id")
+				.setParameter("id", saved.get("noDesigner")).executeUpdate();
+			entityManager.createQuery("update Design design set design.deletedAt = :now where design.shop.id = :id")
+				.setParameter("now", NOW).setParameter("id", saved.get("deletedDesign")).executeUpdate();
+			entityManager.createQuery("update Design design set design.visible = false where design.shop.id = :id")
+				.setParameter("id", saved.get("hiddenDesign")).executeUpdate();
+			saved.put("customer", persist(user("customer")).getId());
+			return saved;
+		});
+
+		transactionTemplate.executeWithoutResult(status -> {
+			assertEquals(List.of(ids.get("hiddenDesign")),
+				candidates(ids.get("customer"), 1.5).stream().map(Shop::getId).toList());
+			assertEquals(List.of(ids.get("hiddenDesign")),
+				shopNames.stream().flatMap(name -> shopRepository.findEstimateShop(ids.get(name)).stream())
+					.map(Shop::getId).toList());
+		});
 	}
 
 	// 활성 요청(만료 전 PENDING / PROPOSED)이 2건인 샵만 돌려주고,
@@ -322,15 +357,19 @@ class EstimateTargetQueryPersistenceTest {
 		return entityManager.find(Shop.class, shop(owner, LAT, LNG, ShopStatus.OPERATING, ShopApprovalStatus.APPROVED));
 	}
 
-	/** 공개 조회 조건(승인, 영업시간, 이미지)을 채운 샵을 저장하고 ID를 돌려준다. */
+	/** 공개 조회 조건(승인, 영업시간, 이미지)과 등록 단계(가격, 디자인, 디자이너)를 채운 샵을 저장하고 ID를 돌려준다. */
 	private Long shop(User owner, BigDecimal lat, BigDecimal lng, ShopStatus status, ShopApprovalStatus approval) {
 		Map<DayOfWeek, DayHours> hours = new EnumMap<>(DayOfWeek.class);
 		for (DayOfWeek day : DayOfWeek.values()) {
 			hours.put(day, new DayHours(false, LocalTime.of(10, 0), LocalTime.of(20, 0)));
 		}
-		return persist(Shop.builder().user(owner).shopName("샵").latitude(lat).longitude(lng)
+		Shop shop = persist(Shop.builder().user(owner).shopName("샵").latitude(lat).longitude(lng)
 			.businessHour(hours).shopImage(List.of("shops/a.jpg"))
-			.status(status).approvalStatus(approval).build()).getId();
+			.status(status).approvalStatus(approval).build());
+		persist(ShopPrice.builder().shop(shop).serviceName("기본 젤네일").servicePrice(68000).build());
+		persist(Design.builder().shop(shop).designImageUrl("designs/a.jpg").build());
+		persist(Designer.builder().shop(shop).name("민서").build());
+		return shop.getId();
 	}
 
 	/** 응답마다 견적을 따로 만든다(estimate_id + shop_id 유니크). 활성·만료 여부는 응답의 만료 시각으로 정해진다. */
