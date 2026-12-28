@@ -25,6 +25,6 @@ public record ShopRegistrationRequest(
 	@NotBlank @Size(max = 255) String shopAddress,
 	@Size(max = 255) String detailAddress
 ) {
-	static final String SHOP_PHONE_PATTERN =
-		"(?:(?:02|0[3-6][0-9]|050[0-9])-?[0-9]{3,4}|070-?[0-9]{4}|14|1[568][0-9]{2})-?[0-9]{4}";
+	/** 허용할 번호 종류는 프론트에서 확인하고, 여기서는 숫자와 하이픈, 길이만 확인한다. */
+	static final String SHOP_PHONE_PATTERN = "[0-9-]{6,20}";
 }
