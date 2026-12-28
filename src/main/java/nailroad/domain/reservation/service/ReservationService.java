@@ -361,13 +361,11 @@ public class ReservationService {
 
 	/** 입금 기한 안에 고객의 입금을 확인하도록 운영팀에 알린다. */
 	private void notifyOpsOfDeposit(Reservation reservation, LocalDateTime depositDueAt) {
-		eventPublisher.publishEvent(new OpsMessageEvent("""
-			**입금 확인이 필요해요**
-			예약 번호: %d
-			샵: %s
-			시술: %s
-			입금 기한: %s""".formatted(reservation.getId(), shopOf(reservation).getShopName(),
-			reservation.getStartsAt().format(OPS_DATE_TIME_FORMAT), depositDueAt.format(OPS_DATE_TIME_FORMAT))));
+		// <t:초:R>은 디스코드가 "2시간 후"처럼 남은 시간으로 바꿔 보여주고 계속 갱신한다.
+		String remainingTime = "<t:%d:R>".formatted(depositDueAt.atZone(clock.getZone()).toEpochSecond());
+		eventPublisher.publishEvent(OpsMessageEvent.depositCheckRequired(reservation.getId(),
+			shopOf(reservation).getShopName(), reservation.getStartsAt().format(OPS_DATE_TIME_FORMAT),
+			depositDueAt.format(OPS_DATE_TIME_FORMAT) + " " + remainingTime));
 	}
 
 	private Shop shopOf(Reservation reservation) {

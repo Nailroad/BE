@@ -148,12 +148,8 @@ class ReservationApprovalPersistenceTest {
 		assertEquals(NOW.plusHours(2), payment.getDepositDueAt());
 		assertEquals(List.of(new Sent(customer.getId(), NotificationType.RESERVATION_DEPOSIT_PENDING,
 			"예약 신청이 승인됐어요. 예약금을 입금해 주세요.", "손샘물 12월 13일(일)")), notificationsOf(reservation.getId()));
-		assertEquals(List.of(new OpsMessageEvent("""
-			**입금 확인이 필요해요**
-			예약 번호: %d
-			샵: 손샘물
-			시술: 12월 13일(일) 14:00
-			입금 기한: 12월 12일(토) 16:00""".formatted(reservation.getId()))),
+		assertEquals(List.of(OpsMessageEvent.depositCheckRequired(reservation.getId(), "손샘물",
+			"12월 13일(일) 14:00", "12월 12일(토) 16:00 <t:1797058800:R>")),
 			events.stream(OpsMessageEvent.class).toList());
 	}
 

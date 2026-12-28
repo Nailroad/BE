@@ -128,7 +128,7 @@ public class ShopService {
 			.approvalStatus(ShopApprovalStatus.PENDING)
 			.status(ShopStatus.PAUSED)
 			.build());
-		eventPublisher.publishEvent(new OpsMessageEvent("**새 입점 신청이 왔어요**\n샵: " + shop.getShopName()));
+		eventPublisher.publishEvent(OpsMessageEvent.shopRegistered(shop.getShopName()));
 		return new ShopRegistrationResponse(shop.getId(), shop.getApprovalStatus());
 	}
 
