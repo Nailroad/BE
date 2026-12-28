@@ -1,9 +1,13 @@
 package nailroad.domain.design.integration;
 
+import com.sun.net.httpserver.HttpServer;
 import java.io.IOException;
 import java.io.InputStream;
+import java.net.InetAddress;
+import java.net.InetSocketAddress;
 import java.net.SocketTimeoutException;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicReference;
 import nailroad.domain.design.code.DesignErrorCode;
 import nailroad.domain.design.integration.DesignClassifierClient.DesignClassification;
 import nailroad.global.exception.CustomException;
@@ -20,6 +24,7 @@ import org.springframework.test.web.client.MockRestServiceServer;
 import org.springframework.web.client.RestClient;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.content;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.method;
@@ -55,6 +60,28 @@ class DesignClassifierClientTest {
 		assertEquals(new DesignClassification(List.of("SYRUP"), List.of("SQUOVAL"), List.of("NUDE"),
 			List.of("PURE_NAIL", "SIMPLE_NAIL"), "gpt-6-luna"), result);
 		server.verify();
+	}
+
+	// 분류 서버(uvicorn)는 HTTP/2 전환 요청의 본문을 읽지 못하므로, 전환 헤더 없이 요청하는지 실제 HTTP로 확인한다.
+	@Test
+	void requestsWithoutHttp2Upgrade() throws IOException {
+		AtomicReference<String> upgrade = new AtomicReference<>();
+		HttpServer httpServer = HttpServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0);
+		httpServer.createContext("/classify", exchange -> {
+			upgrade.set(exchange.getRequestHeaders().getFirst(HttpHeaders.UPGRADE));
+			exchange.getResponseHeaders().set(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE);
+			exchange.sendResponseHeaders(200, 0);
+			exchange.getResponseBody().write("{}".getBytes());
+			exchange.close();
+		});
+		httpServer.start();
+		try {
+			new DesignClassifierClient("http://127.0.0.1:" + httpServer.getAddress().getPort()).classify(IMAGE_KEY, "네일");
+		} finally {
+			httpServer.stop(0);
+		}
+
+		assertNull(upgrade.get());
 	}
 
 	// 분류 서버의 오류 상태를 사장님이 이해할 수 있는 등록 오류로 바꾸는지 확인한다.
