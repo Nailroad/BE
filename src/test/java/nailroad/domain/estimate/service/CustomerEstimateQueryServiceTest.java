@@ -159,6 +159,20 @@ class CustomerEstimateQueryServiceTest {
 		assertEquals(List.of(), schedules[1].startTimes());
 	}
 
+	// 샵이 예약을 거절한 견적은 견적서가 만료되기 전이라도 거절로 내려주고, 시작 시각을 비우는지 확인합니다.
+	@Test
+	void emptiesAllStartTimesOnceTheShopRejectsTheReservation() {
+		givenProposalWithSchedulesOnThuAndFri().getEstimateResponse().declineProposal();
+
+		CustomerEstimateDetailResponse detail = serviceAt(THU.atTime(9, 0)).getMyEstimate(CUSTOMER_ID, ESTIMATE_ID);
+
+		assertEquals(CustomerEstimateStatus.DECLINED, detail.status());
+		ShopAnswer answer = detail.answers().getFirst();
+		assertEquals(EstimateResponseStatus.DECLINED, answer.status());
+		assertNull(answer.declineReason());
+		answer.proposal().schedules().forEach(schedule -> assertEquals(List.of(), schedule.startTimes()));
+	}
+
 	/** 수요일 15:00에 견적서를 보낸다(목요일 15:00까지 유효). 일정은 목·금 12:00~15:00, 90분. */
 	private EstimateSchedule givenProposalWithSchedulesOnThuAndFri() {
 		EstimateResponse proposed = response(11L, shop(21L, "네일로드"));
