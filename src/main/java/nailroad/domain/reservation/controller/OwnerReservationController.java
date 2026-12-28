@@ -73,7 +73,7 @@ public class OwnerReservationController {
 
 	@PatchMapping("/{reservationId}/reject")
 	@Operation(summary = "예약 거절", description = """
-		예약 대기(REQUESTED) 중인 내 샵의 예약을 거절합니다. 예약은 예약 불가(REJECTED)가 됩니다.
+		예약 대기(REQUESTED) 중인 내 샵의 예약을 거절합니다. 예약은 예약 불가(REJECTED), 견적은 거절(DECLINED)이 됩니다.
 		거절 사유는 선택이며, 요청 본문 없이 보내도 됩니다.
 		신청 후 24시간이 지났거나 시술 시작 시각이 지난 예약은 처리할 수 없습니다.
 		""")

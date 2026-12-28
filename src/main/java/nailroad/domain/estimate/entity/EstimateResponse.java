@@ -113,6 +113,11 @@ public class EstimateResponse {
 		this.respondedAt = now;
 	}
 
+	/** 이 견적서로 신청한 예약을 사장님이 거절했다. 고객이 다시 고를 수 없게 견적도 거절로 바꾼다. */
+	public void declineProposal() {
+		this.status = EstimateResponseStatus.DECLINED;
+	}
+
 	/** 사장님이 답할 수 있는 요청인지: 대기 중이고 만료 시각이 지나지 않았다. */
 	public boolean isAnswerable(LocalDateTime now) {
 		return status == EstimateResponseStatus.PENDING && expiresAt != null && expiresAt.isAfter(now);

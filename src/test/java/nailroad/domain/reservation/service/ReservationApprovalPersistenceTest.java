@@ -148,12 +148,8 @@ class ReservationApprovalPersistenceTest {
 		assertEquals(NOW.plusHours(2), payment.getDepositDueAt());
 		assertEquals(List.of(new Sent(customer.getId(), NotificationType.RESERVATION_DEPOSIT_PENDING,
 			"예약 신청이 승인됐어요. 예약금을 입금해 주세요.", "손샘물 12월 13일(일)")), notificationsOf(reservation.getId()));
-		assertEquals(List.of(new OpsMessageEvent("""
-			**입금 확인이 필요해요**
-			예약 번호: %d
-			샵: 손샘물
-			시술: 12월 13일(일) 14:00
-			입금 기한: 12월 12일(토) 16:00""".formatted(reservation.getId()))),
+		assertEquals(List.of(OpsMessageEvent.depositCheckRequired(reservation.getId(), "손샘물",
+			"12월 13일(일) 14:00", "12월 12일(토) 16:00 <t:1797058800:R>")),
 			events.stream(OpsMessageEvent.class).toList());
 	}
 
@@ -170,6 +166,19 @@ class ReservationApprovalPersistenceTest {
 		assertTrue(payments.findById(reservation.getId()).isEmpty());
 		assertEquals(List.of(new Sent(customer.getId(), NotificationType.RESERVATION_REJECTED, "예약 신청이 수락되지 않았어요",
 			"손샘물 12월 13일(일)")), notificationsOf(reservation.getId()));
+	}
+
+	// 거절하면 고객이 그 견적서를 다시 고를 수 없도록 견적도 거절로 바뀌고, 승인하면 그대로인지 확인한다.
+	@Test
+	void declinesEstimateWhenReservationIsRejected() {
+		Reservation rejected = reservation(ReservationStatus.REQUESTED, NOW.minusHours(1), STARTS_AT);
+		Reservation approved = reservation(ReservationStatus.REQUESTED, NOW.minusHours(1), STARTS_AT);
+
+		service.reject(owner.getId(), rejected.getId(), null);
+		service.approve(owner.getId(), approved.getId());
+
+		assertEquals(EstimateResponseStatus.DECLINED, estimateStatusOf(rejected));
+		assertEquals(EstimateResponseStatus.PROPOSED, estimateStatusOf(approved));
 	}
 
 	// 거절 사유는 선택이라, 없거나 비어 있으면 사유 없이 거절되는지 확인한다.
@@ -328,6 +337,11 @@ class ReservationApprovalPersistenceTest {
 	private Reservation reload(Reservation reservation) {
 		return Objects.requireNonNull(transactionTemplate.execute(
 			status -> entityManager.find(Reservation.class, reservation.getId())));
+	}
+
+	private EstimateResponseStatus estimateStatusOf(Reservation reservation) {
+		return transactionTemplate.execute(status -> entityManager.find(Reservation.class, reservation.getId())
+			.getEstimateSchedule().getEstimateResponse().getStatus());
 	}
 
 	private User user(String name, AccountType accountType) {

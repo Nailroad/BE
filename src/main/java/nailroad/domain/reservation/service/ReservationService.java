@@ -105,6 +105,9 @@ public class ReservationService {
 			.filter(found -> found.getEstimateResponse().getEstimate().getUser().getId().equals(userId))
 			.orElseThrow(() -> new CustomException(ReservationErrorCode.SCHEDULE_NOT_FOUND));
 		EstimateResponse response = schedule.getEstimateResponse();
+		if (reservationRepository.existsByEstimateResponseIdAndStatus(response.getId(), ReservationStatus.REJECTED)) {
+			throw new CustomException(ReservationErrorCode.REJECTED_PROPOSAL);
+		}
 		validateProposal(response, now);
 		// 당일 예약은 전화로만 받으므로, 내일 이후 날짜만 신청할 수 있다.
 		if (!startsAt.toLocalDate().isAfter(now.toLocalDate())) {
@@ -113,9 +116,6 @@ public class ReservationService {
 		LocalDateTime endsAt = startsAt.plusMinutes(response.getDurationTimes());
 		if (startsAt.isBefore(schedule.getStartsAt()) || endsAt.isAfter(schedule.getEndsAt())) {
 			throw new CustomException(ReservationErrorCode.OUT_OF_SCHEDULE);
-		}
-		if (reservationRepository.existsByEstimateResponseIdAndStatus(response.getId(), ReservationStatus.REJECTED)) {
-			throw new CustomException(ReservationErrorCode.REJECTED_PROPOSAL);
 		}
 		if (reservationRepository.existsByUser_IdAndStatusIn(userId, ReservationStatus.ACTIVE_STATUSES)) {
 			throw new CustomException(ReservationErrorCode.ACTIVE_RESERVATION_EXISTS);
@@ -159,12 +159,13 @@ public class ReservationService {
 		notifyOpsOfDeposit(reservation, depositDueAt);
 	}
 
-	/** 사장님이 예약을 거절한다. 사유는 선택이다. */
+	/** 사장님이 예약을 거절한다. 사유는 선택이다. 거절한 견적은 고객이 다시 고를 수 없으므로 함께 거절로 바꾼다. */
 	@Transactional
 	public void reject(Long ownerId, Long reservationId, String reason) {
 		Reservation reservation = findForOwner(ownerId, reservationId, ReservationStatus.REQUESTED);
 		validateDecisionWindow(reservation, LocalDateTime.now(clock));
 		reservation.reject(StringUtils.hasText(reason) ? reason.strip() : null);
+		reservation.getEstimateSchedule().getEstimateResponse().declineProposal();
 		notifyCustomer(reservation, NotificationType.RESERVATION_REJECTED, "예약 신청이 수락되지 않았어요");
 	}
 
@@ -360,13 +361,11 @@ public class ReservationService {
 
 	/** 입금 기한 안에 고객의 입금을 확인하도록 운영팀에 알린다. */
 	private void notifyOpsOfDeposit(Reservation reservation, LocalDateTime depositDueAt) {
-		eventPublisher.publishEvent(new OpsMessageEvent("""
-			**입금 확인이 필요해요**
-			예약 번호: %d
-			샵: %s
-			시술: %s
-			입금 기한: %s""".formatted(reservation.getId(), shopOf(reservation).getShopName(),
-			reservation.getStartsAt().format(OPS_DATE_TIME_FORMAT), depositDueAt.format(OPS_DATE_TIME_FORMAT))));
+		// <t:초:R>은 디스코드가 "2시간 후"처럼 남은 시간으로 바꿔 보여주고 계속 갱신한다.
+		String remainingTime = "<t:%d:R>".formatted(depositDueAt.atZone(clock.getZone()).toEpochSecond());
+		eventPublisher.publishEvent(OpsMessageEvent.depositCheckRequired(reservation.getId(),
+			shopOf(reservation).getShopName(), reservation.getStartsAt().format(OPS_DATE_TIME_FORMAT),
+			depositDueAt.format(OPS_DATE_TIME_FORMAT) + " " + remainingTime));
 	}
 
 	private Shop shopOf(Reservation reservation) {
