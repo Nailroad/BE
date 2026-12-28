@@ -68,7 +68,8 @@ public class EstimateController {
 	@Operation(summary = "내 견적 상세 조회 (고객)", description = """
 		내 견적 요청과 요청을 받은 샵별 답변을 조회합니다. 견적 알림(견적 도착·시술 불가)의 targetId가 estimateId입니다.
 		견적 도착(PROPOSED)이면 proposal.schedules의 estimateScheduleId와 startTimes 중 하나로 예약을 신청합니다.
-		시술 불가(DECLINED)면 declineReason에 샵이 남긴 사유가 있습니다. 내 견적이 아니면 404입니다.
+		거절(DECLINED)이면 declineReason에 샵이 남긴 사유가 있고, 예약을 거절한 견적이면 null입니다.
+		내 견적이 아니면 404입니다.
 		""")
 	public ApiResponse<CustomerEstimateDetailResponse> getMyEstimate(
 		@Parameter(hidden = true) @AuthenticationPrincipal User user,
