@@ -97,7 +97,7 @@ class EstimateServiceTest {
 		design = Design.builder().shop(shop).name("glitter").designImageUrl("designs/glitter.jpg").build();
 		when(userRepository.findByIdForUpdate(CUSTOMER_ID)).thenReturn(Optional.of(user(CUSTOMER_ID)));
 		when(userRepository.findByIdForUpdate(OWNER_ID)).thenReturn(Optional.of(user(OWNER_ID)));
-		when(shopRepository.findPublicShop(SHOP_ID)).thenReturn(Optional.of(shop));
+		when(shopRepository.findEstimateShop(SHOP_ID)).thenReturn(Optional.of(shop));
 		when(designRepository.findByIdAndVisibleTrueAndDeletedAtIsNull(DESIGN_ID)).thenReturn(Optional.of(design));
 		when(estimateRepository.save(any(Estimate.class))).thenAnswer(invocation -> {
 			Estimate saved = invocation.getArgument(0);
@@ -128,7 +128,7 @@ class EstimateServiceTest {
 		assertEquals(estimate.getExpiresAt(), responses.getFirst().getExpiresAt());
 
 		assertEquals(new EstimateCreateResponse(100L, estimate.getExpiresAt(), 1), response);
-		verify(shopRepository).findPublicShop(SHOP_ID);
+		verify(shopRepository).findEstimateShop(SHOP_ID);
 		verify(shopRepository, never()).findById(any());
 	}
 
@@ -176,7 +176,7 @@ class EstimateServiceTest {
 	void rejectsDesignEstimateToAnotherShop() {
 		long otherShopId = 4L;
 		Shop other = regionShop(otherShopId, everyDay(10, 20));
-		when(shopRepository.findPublicShop(otherShopId)).thenReturn(Optional.of(other));
+		when(shopRepository.findEstimateShop(otherShopId)).thenReturn(Optional.of(other));
 		EstimateCreateRequest toOtherShop = new EstimateCreateRequest(DESIGN_ID, null, EstimateRequestType.SINGLE,
 			otherShopId, null, null, null, null, null, List.of(PreferredSlot.anyTime(TOMORROW)), false, null, RemovalType.NONE, null,
 			null);
@@ -202,7 +202,7 @@ class EstimateServiceTest {
 	void allowsUploadedImageEstimateToAnyShop() {
 		long otherShopId = 4L;
 		Shop other = regionShop(otherShopId, everyDay(10, 20));
-		when(shopRepository.findPublicShop(otherShopId)).thenReturn(Optional.of(other));
+		when(shopRepository.findEstimateShop(otherShopId)).thenReturn(Optional.of(other));
 
 		service.create(CUSTOMER_ID, new EstimateCreateRequest(null, UPLOADED_KEY, EstimateRequestType.SINGLE,
 			otherShopId, null, null, null, null, null, List.of(PreferredSlot.anyTime(TOMORROW)), false, null,
@@ -258,17 +258,13 @@ class EstimateServiceTest {
 		assertError(EstimateErrorCode.INVALID_SLOT_TIME, request(DESIGN_ID, null, List.of(halfHour)));
 	}
 
-	// 공개 조회에서 제외되거나 영업 중이 아닌 샵에는 요청할 수 없는지 확인합니다.
+	// 견적 요청을 받을 수 없는 샵이면 거절하는지 확인합니다.
 	@Test
 	void rejectsShopsThatCannotReceiveEstimates() {
-		List<PreferredSlot> slots = List.of(PreferredSlot.anyTime(TOMORROW));
+		when(shopRepository.findEstimateShop(SHOP_ID)).thenReturn(Optional.empty());
 
-		when(shopRepository.findPublicShop(SHOP_ID)).thenReturn(Optional.empty());
-		assertError(EstimateErrorCode.SHOP_NOT_AVAILABLE, request(DESIGN_ID, null, slots));
-
-		when(shopRepository.findPublicShop(SHOP_ID))
-			.thenReturn(Optional.of(shop(ShopApprovalStatus.APPROVED, ShopStatus.PAUSED, everyDay(10, 20))));
-		assertError(EstimateErrorCode.SHOP_NOT_AVAILABLE, request(DESIGN_ID, null, slots));
+		assertError(EstimateErrorCode.SHOP_NOT_AVAILABLE,
+			request(DESIGN_ID, null, List.of(PreferredSlot.anyTime(TOMORROW))));
 	}
 
 	// 샵 주인이 자기 샵에 견적을 요청하면 거절하는지 확인합니다.
@@ -286,7 +282,7 @@ class EstimateServiceTest {
 
 		Map<DayOfWeek, DayHours> closedOnTomorrow = everyDay(10, 20);
 		closedOnTomorrow.put(TOMORROW.getDayOfWeek(), new DayHours(true, null, null));
-		when(shopRepository.findPublicShop(SHOP_ID))
+		when(shopRepository.findEstimateShop(SHOP_ID))
 			.thenReturn(Optional.of(shop(ShopApprovalStatus.APPROVED, ShopStatus.OPERATING, closedOnTomorrow)));
 		assertError(EstimateErrorCode.OUTSIDE_BUSINESS_HOURS,
 			request(DESIGN_ID, null, List.of(PreferredSlot.anyTime(TOMORROW))));
