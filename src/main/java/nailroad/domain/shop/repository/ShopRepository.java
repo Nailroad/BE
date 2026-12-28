@@ -25,12 +25,21 @@ public interface ShopRepository extends JpaRepository<Shop, Long> {
 	String LATEST_LIST_COLUMNS = LIST_COLUMNS + """
 		CAST(NULL AS double precision) AS "averageRating", CAST(0 AS bigint) AS "reviewCount"
 		""";
-	String PUBLIC_SHOPS = """
+	String NOT_DELETED = "AND s.deleted_at IS NULL\n";
+	String PUBLIC_SHOPS_WITH_DELETED = """
 		FROM shop s
 		WHERE s.approval_status = 'APPROVED'
 		  AND jsonb_typeof(s.business_hour) = 'object'
 		  AND s.business_hour <> CAST('{}' AS jsonb)
 		  AND cardinality(s.shop_image) > 0
+		""";
+	String PUBLIC_SHOPS = PUBLIC_SHOPS_WITH_DELETED + NOT_DELETED;
+	/** 견적 요청을 받을 수 있는 샵. 영업 중이고, 사장님 샵 조회의 등록 단계(가격, 디자인, 디자이너)를 모두 마친 공개 샵이다. */
+	String ESTIMATE_SHOPS = PUBLIC_SHOPS + """
+		AND s.status = 'OPERATING'
+		AND EXISTS (SELECT 1 FROM shop_price p WHERE p.shop_id = s.shop_id)
+		AND EXISTS (SELECT 1 FROM design d WHERE d.shop_id = s.shop_id AND d.deleted_at IS NULL)
+		AND EXISTS (SELECT 1 FROM designer g WHERE g.shop_id = s.shop_id)
 		""";
 	String SHOP_NAME_FILTER = "AND (:namePattern = '%' OR s.shop_name ILIKE :namePattern ESCAPE '!')\n";
 	String STATUS_FILTER = "AND (CAST(:status AS varchar) IS NULL OR s.status = :status)\n";
@@ -43,20 +52,24 @@ public interface ShopRepository extends JpaRepository<Shop, Long> {
 		ORDER BY s.shop_id DESC
 		""";
 
-	boolean existsByUser_IdAndShopNameAndShopAddressAndApprovalStatusIn(
+	Optional<Shop> findByIdAndDeletedAtIsNull(Long id);
+
+	boolean existsByIdAndDeletedAtIsNull(Long id);
+
+	boolean existsByUser_IdAndShopNameAndShopAddressAndApprovalStatusInAndDeletedAtIsNull(
 		Long userId, String shopName, String shopAddress, Collection<ShopApprovalStatus> statuses);
 
-	boolean existsByUser_IdAndApprovalStatusNot(Long userId, ShopApprovalStatus approvalStatus);
+	boolean existsByUser_IdAndApprovalStatusNotAndDeletedAtIsNull(Long userId, ShopApprovalStatus approvalStatus);
 
-	Optional<Shop> findFirstByUser_IdOrderByIdDesc(Long userId);
+	Optional<Shop> findFirstByUser_IdAndDeletedAtIsNullOrderByIdDesc(Long userId);
 
-	List<Shop> findAllByOrderByIdDesc();
+	List<Shop> findAllByDeletedAtIsNullOrderByIdDesc();
 
-	List<Shop> findAllByApprovalStatusOrderByIdDesc(ShopApprovalStatus approvalStatus);
+	List<Shop> findAllByApprovalStatusAndDeletedAtIsNullOrderByIdDesc(ShopApprovalStatus approvalStatus);
 
-	/** 관리자 두 명이 같은 신청을 동시에 승인하거나 반려해도 한쪽만 반영되게 잠그고 조회한다. */
+	/** 같은 샵을 동시에 심사하거나 삭제해도 한쪽만 반영되게 잠그고 조회한다. 삭제한 샵은 빠진다. */
 	@Lock(LockModeType.PESSIMISTIC_WRITE)
-	@Query("SELECT shop FROM Shop shop WHERE shop.id = :id")
+	@Query("SELECT shop FROM Shop shop WHERE shop.id = :id AND shop.deletedAt IS NULL")
 	Optional<Shop> findByIdForUpdate(@Param("id") Long id);
 
 	/** 사장님 개인 휴대폰 번호는 엔티티에서 수정할 수 없는 컬럼이라 쿼리로 직접 지운다. */
@@ -76,11 +89,11 @@ public interface ShopRepository extends JpaRepository<Shop, Long> {
 		@Param("south") BigDecimal south, @Param("north") BigDecimal north,
 		@Param("west") BigDecimal west, @Param("east") BigDecimal east, Pageable pageable);
 
-	/** 영업 상태는 마지막에 거른다. 커서 샵의 상태가 바뀌어도 정렬 기준으로 남아 다음 페이지를 이어서 조회할 수 있다. */
+	/** 삭제 여부와 영업 상태는 마지막에 거른다. 커서 샵이 삭제되거나 상태가 바뀌어도 정렬 기준으로 남아 다음 페이지를 이어서 조회할 수 있다. */
 	@Query(value = """
 		WITH candidates AS (
 			SELECT s.shop_id, s.latitude, s.longitude
-		""" + PUBLIC_SHOPS + SHOP_NAME_FILTER + MAP_BOUNDS_FILTER + """
+		""" + PUBLIC_SHOPS_WITH_DELETED + SHOP_NAME_FILTER + MAP_BOUNDS_FILTER + """
 		), review_stats AS (
 			SELECT r.shop_id, AVG(r.rating) AS average_rating, COUNT(*) AS review_count
 			FROM candidates c JOIN shop_review r ON r.shop_id = c.shop_id
@@ -108,7 +121,7 @@ public interface ShopRepository extends JpaRepository<Shop, Long> {
 				ELSE (p.sort_score, p.shop_id) < (anchor.sort_score, anchor.shop_id)
 					OR (p.sort_score IS NULL AND (anchor.sort_score IS NOT NULL OR p.shop_id < anchor.shop_id))
 			END))
-		""" + STATUS_FILTER + """
+		""" + NOT_DELETED + STATUS_FILTER + """
 		ORDER BY p.sort_score DESC NULLS LAST,
 			CASE WHEN :sort = 'REVIEW_COUNT' THEN p.review_count END DESC, p.shop_id DESC
 		""", nativeQuery = true)
@@ -120,6 +133,9 @@ public interface ShopRepository extends JpaRepository<Shop, Long> {
 
 	@Query(value = "SELECT s.* " + PUBLIC_SHOPS + "AND s.shop_id = :shopId", nativeQuery = true)
 	Optional<Shop> findPublicShop(@Param("shopId") Long shopId);
+
+	@Query(value = "SELECT s.* " + ESTIMATE_SHOPS + "AND s.shop_id = :shopId", nativeQuery = true)
+	Optional<Shop> findEstimateShop(@Param("shopId") Long shopId);
 
 	/** 위도 1도의 거리(km). 실제(약 111.32)보다 조금 작게 잡아 사각형이 반경보다 작아지지 않게 한다. */
 	double KM_PER_DEGREE = 111.0;
@@ -136,11 +152,10 @@ public interface ShopRepository extends JpaRepository<Shop, Long> {
 	}
 
 	/**
-	 * 여러 샵 견적 요청의 후보 샵. 공개 조회 조건을 만족하고 영업 중이며, 반경 안에 있는 샵(본인 샵 제외).
+	 * 여러 샵 견적 요청의 후보 샵. 견적 요청을 받을 수 있고, 반경 안에 있는 샵(본인 샵 제외).
 	 * 위경도 사각형으로 먼저 좁힌 뒤 구면 거리로 정확히 거른다. 영업시간 비교는 서비스에서 한다.
 	 */
-	@Query(value = "SELECT s.* " + PUBLIC_SHOPS + """
-		AND s.status = 'OPERATING'
+	@Query(value = "SELECT s.* " + ESTIMATE_SHOPS + """
 		AND s.user_id <> :userId
 		AND s.latitude BETWEEN :south AND :north
 		AND s.longitude BETWEEN :west AND :east

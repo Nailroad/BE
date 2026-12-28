@@ -11,6 +11,7 @@ import nailroad.domain.shop.dto.request.ShopUpdateRequest;
 import nailroad.domain.shop.dto.response.ShopQueryResponse;
 import nailroad.domain.shop.dto.response.ShopRegistrationResponse;
 import nailroad.domain.shop.dto.response.ShopUpdateResponse;
+import nailroad.domain.shop.service.ShopDeletionService;
 import nailroad.domain.shop.service.ShopQueryService;
 import nailroad.domain.shop.service.ShopService;
 import nailroad.domain.user.entity.User;
@@ -21,6 +22,7 @@ import org.springdoc.core.annotations.ParameterObject;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.validation.BindingResult;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.PatchMapping;
@@ -39,6 +41,7 @@ public class ShopController {
 
 	private final ShopService shopService;
 	private final ShopQueryService shopQueryService;
+	private final ShopDeletionService shopDeletionService;
 
 	@PostMapping
 	@ResponseStatus(HttpStatus.CREATED)
@@ -64,6 +67,22 @@ public class ShopController {
 			throw new CustomException(GlobalErrorCode.UNAUTHORIZED);
 		}
 		return ApiResponse.onSuccess("샵 기본정보를 수정했습니다.", shopService.update(user.getId(), shopId, request));
+	}
+
+	@DeleteMapping("/{shopId}")
+	@Operation(summary = "샵 삭제", description = """
+		샵 소유자가 심사 상태와 관계없이 삭제합니다. 삭제하면 되돌릴 수 없습니다.
+		진행 중인 예약이 있으면 409를 반환하고, 진행 중인 견적은 함께 종료됩니다. 지난 견적, 예약, 리뷰 기록은 남습니다.
+		""")
+	public ApiResponse<Void> delete(
+		@Parameter(hidden = true) @AuthenticationPrincipal User user,
+		@PathVariable Long shopId
+	) {
+		if (user == null) {
+			throw new CustomException(GlobalErrorCode.UNAUTHORIZED);
+		}
+		shopDeletionService.delete(user.getId(), shopId);
+		return ApiResponse.onSuccess("샵을 삭제했습니다.");
 	}
 
 	@GetMapping

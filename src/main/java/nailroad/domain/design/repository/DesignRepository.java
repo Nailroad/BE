@@ -6,8 +6,10 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Slice;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
+import java.time.LocalDateTime;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
@@ -31,6 +33,14 @@ public interface DesignRepository extends JpaRepository<Design, Long> {
         ORDER BY design.sortOrder, design.id
         """)
     List<Long> findVisibleIdsByShopId(@Param("shopId") Long shopId);
+
+    /** 샵을 삭제할 때 그 샵의 디자인도 모두 삭제한다. 먼저 삭제한 디자인의 삭제 시각은 바꾸지 않는다. */
+    @Modifying
+    @Query("""
+        UPDATE Design design SET design.deletedAt = :deletedAt
+        WHERE design.shop.id = :shopId AND design.deletedAt IS NULL
+        """)
+    void deleteAllByShopId(@Param("shopId") Long shopId, @Param("deletedAt") LocalDateTime deletedAt);
 
     Optional<Design> findByIdAndShop_IdAndDeletedAtIsNull(Long id, Long shopId);
 

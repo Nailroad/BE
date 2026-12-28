@@ -27,7 +27,9 @@ public class OwnerShopService {
 
 	/** 반려 후 다시 신청했으면 가장 최근에 신청한 샵을 보여준다. 등록한 샵이 없으면 null이다. */
 	public OwnerShopResponse getMyShop(Long ownerId) {
-		return shopRepository.findFirstByUser_IdOrderByIdDesc(ownerId).map(this::toResponse).orElse(null);
+		return shopRepository.findFirstByUser_IdAndDeletedAtIsNullOrderByIdDesc(ownerId)
+			.map(this::toResponse)
+			.orElse(null);
 	}
 
 	private OwnerShopResponse toResponse(Shop shop) {

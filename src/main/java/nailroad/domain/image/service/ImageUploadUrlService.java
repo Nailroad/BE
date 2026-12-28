@@ -113,7 +113,7 @@ public class ImageUploadUrlService {
 
         Tuple shop = entityManager.createQuery("""
                 SELECT s.user.id AS ownerId, s.approvalStatus AS approvalStatus
-                FROM Shop s WHERE s.id = :shopId
+                FROM Shop s WHERE s.id = :shopId AND s.deletedAt IS NULL
                 """, Tuple.class)
                 .setParameter("shopId", shopId)
                 .getSingleResultOrNull();

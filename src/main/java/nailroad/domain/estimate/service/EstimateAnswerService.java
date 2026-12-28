@@ -106,7 +106,7 @@ public class EstimateAnswerService {
 	}
 
 	private Shop requireOwnedShop(Long userId, Long shopId) {
-		Shop shop = shopRepository.findById(shopId)
+		Shop shop = shopRepository.findByIdAndDeletedAtIsNull(shopId)
 			.orElseThrow(() -> new CustomException(ShopErrorCode.NOT_FOUND));
 		if (!userId.equals(shop.getUser().getId())) {
 			throw new CustomException(ShopErrorCode.NOT_OWNER);

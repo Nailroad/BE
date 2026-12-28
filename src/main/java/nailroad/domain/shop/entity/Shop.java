@@ -11,6 +11,7 @@ import jakarta.validation.constraints.Size;
 
 import java.math.BigDecimal;
 import java.time.DayOfWeek;
+import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.util.Comparator;
 import java.util.List;
@@ -123,6 +124,10 @@ public class Shop extends BaseEntity {
 	@Column(name = "early_partner", nullable = false)
 	private boolean earlyPartner;
 
+	/** 삭제한 시각. 지난 견적과 예약, 리뷰가 참조하므로 행은 지우지 않는다. */
+	@Column(name = "deleted_at")
+	private LocalDateTime deletedAt;
+
 	@Builder
 	public Shop(
 		User user,
@@ -173,6 +178,10 @@ public class Shop extends BaseEntity {
 	public void reject(String reason) {
 		this.approvalStatus = ShopApprovalStatus.REJECTED;
 		this.rejectReason = reason;
+	}
+
+	public void delete(LocalDateTime deletedAt) {
+		this.deletedAt = deletedAt;
 	}
 
 	public void updateBasicInfo(

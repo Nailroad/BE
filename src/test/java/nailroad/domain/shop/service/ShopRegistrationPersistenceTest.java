@@ -120,14 +120,27 @@ class ShopRegistrationPersistenceTest {
 			.shopName(request.shopName()).shopAddress(request.shopAddress()).approvalStatus(status).build());
 		Set<ShopApprovalStatus> blocking = Set.of(ShopApprovalStatus.PENDING, ShopApprovalStatus.APPROVED);
 
-		assertEquals(expected, shops.existsByUser_IdAndShopNameAndShopAddressAndApprovalStatusIn(
+		assertEquals(expected, shops.existsByUser_IdAndShopNameAndShopAddressAndApprovalStatusInAndDeletedAtIsNull(
 			user.getId(), request.shopName(), request.shopAddress(), blocking));
-		assertFalse(shops.existsByUser_IdAndShopNameAndShopAddressAndApprovalStatusIn(
+		assertFalse(shops.existsByUser_IdAndShopNameAndShopAddressAndApprovalStatusInAndDeletedAtIsNull(
 			another.getId(), request.shopName(), request.shopAddress(), blocking));
-		assertFalse(shops.existsByUser_IdAndShopNameAndShopAddressAndApprovalStatusIn(
+		assertFalse(shops.existsByUser_IdAndShopNameAndShopAddressAndApprovalStatusInAndDeletedAtIsNull(
 			user.getId(), "다른 샵", request.shopAddress(), blocking));
-		assertFalse(shops.existsByUser_IdAndShopNameAndShopAddressAndApprovalStatusIn(
+		assertFalse(shops.existsByUser_IdAndShopNameAndShopAddressAndApprovalStatusInAndDeletedAtIsNull(
 			user.getId(), request.shopName(), "다른 기본주소", blocking));
+	}
+
+	// 샵을 삭제하면 같은 이름과 주소로 다시 신청할 수 있는지 확인한다.
+	@Test
+	void allowsRegistrationAgainAfterDeletion() {
+		User user = user("owner");
+		Long deletedId = service.register(user.getId(), request).shopId();
+		transactionTemplate.executeWithoutResult(status ->
+			entityManager.find(Shop.class, deletedId).delete(LocalDateTime.now()));
+
+		service.register(user.getId(), request);
+
+		assertEquals(2, shops.count());
 	}
 
 	// 주소 좌표를 조회하는 사이에 회원이 탈퇴하면 샵을 저장하지 않고 인증 오류를 반환하는지 확인한다.

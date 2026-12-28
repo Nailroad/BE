@@ -50,7 +50,7 @@ public class UserWithdrawalService {
 		User user = userRepository.findByIdForUpdate(userId)
 			.filter(found -> found.getDeletedAt() == null)
 			.orElseThrow(() -> new AuthException(AuthErrorCode.USER_NOT_FOUND));
-		if (shopRepository.existsByUser_IdAndApprovalStatusNot(userId, ShopApprovalStatus.REJECTED)) {
+		if (shopRepository.existsByUser_IdAndApprovalStatusNotAndDeletedAtIsNull(userId, ShopApprovalStatus.REJECTED)) {
 			throw new CustomException(UserErrorCode.SHOP_EXISTS);
 		}
 		if (reservationRepository.existsByUser_IdAndStatusIn(userId, ReservationStatus.ACTIVE_STATUSES)) {
@@ -69,7 +69,7 @@ public class UserWithdrawalService {
 		phoneVerificationRepository.deleteByUserId(userId);
 		// 연결된 소셜 계정으로 다시 로그인하면 새 계정으로 가입되게 한다.
 		linkedSocialAccountRepository.deleteAllByUserId(userId);
-		// 여기까지 왔으면 거절된 샵만 남아 있다. 샵에 적힌 사장님 개인 번호도 지운다.
+		// 여기까지 왔으면 거절되거나 삭제한 샵만 남아 있다. 샵에 적힌 사장님 개인 번호도 지운다.
 		shopRepository.clearOwnerPhoneByUserId(userId);
 		user.withdraw(now);
 	}

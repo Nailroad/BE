@@ -83,7 +83,7 @@ public class EstimateController {
 
 	@GetMapping("/candidate-shops")
 	@Operation(summary = "여러 샵 견적 후보 샵 조회", description = """
-		선택 위치에서 반경(0.5/1/1.5km) 안의 영업 중인 샵을 가까운 순으로 돌려줍니다. 내 샵은 빠집니다.
+		선택 위치에서 반경(0.5/1/1.5km) 안의 샵 정보 등록을 마친 영업 중인 샵을 가까운 순으로 돌려줍니다. 내 샵은 빠집니다.
 		이미 진행 중인 요청이 2건인 샵은 requestable=false로 표시됩니다.
 		고객이 이 목록에서 고른 샵 ID를 견적 요청 등록(REGION)의 shopIds로 보냅니다.
 		""")

@@ -14,6 +14,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Consumer;
 import java.util.stream.Stream;
@@ -272,6 +273,40 @@ class ReservationRequestPersistenceTest {
 
 		assertRejected(AuthErrorCode.USER_NOT_FOUND,
 			() -> service.request(customer.getId(), request(schedule, at("13:00"))));
+	}
+
+	// 삭제한 샵이 보낸 견적으로는 신청할 수 없는지 확인한다.
+	@Test
+	void rejectsProposalOfDeletedShop() {
+		transactionTemplate.executeWithoutResult(tx ->
+			entityManager.find(Shop.class, shop.getId()).delete(NOW.minusMinutes(1)));
+
+		assertRejected(ReservationErrorCode.NOT_RESERVABLE,
+			() -> service.request(customer.getId(), request(schedule, at("13:00"))));
+	}
+
+	// 샵을 삭제하는 중에 신청하면 삭제가 끝나기를 기다렸다가 거절해, 삭제한 샵에 예약이 남지 않는지 확인한다.
+	@Test
+	void waitsForShopDeletionInProgress() throws Exception {
+		ExecutorService executor = Executors.newSingleThreadExecutor();
+		try {
+			Future<?> requesting = transactionTemplate.execute(tx -> {
+				entityManager.find(Shop.class, shop.getId()).delete(NOW);
+				entityManager.flush();
+				Future<?> future = executor.submit(
+					() -> service.request(customer.getId(), request(schedule, at("13:00"))));
+				assertThrows(TimeoutException.class, () -> future.get(1, TimeUnit.SECONDS));
+				return future;
+			});
+
+			ExecutionException exception = assertThrows(ExecutionException.class,
+				() -> Objects.requireNonNull(requesting).get(5, TimeUnit.SECONDS));
+			assertEquals(ReservationErrorCode.NOT_RESERVABLE,
+				((CustomException) exception.getCause()).getErrorCode());
+			assertEquals(0, reservations.count());
+		} finally {
+			executor.shutdownNow();
+		}
 	}
 
 	// 사장님이 견적을 보낸 상태(PROPOSED)가 아닌 응답의 일정은 신청할 수 없는지 확인한다.
