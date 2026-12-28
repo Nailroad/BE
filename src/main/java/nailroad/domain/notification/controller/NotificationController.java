@@ -20,6 +20,7 @@ import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -62,6 +63,16 @@ public class NotificationController {
 	) {
 		notificationService.read(user.getId(), request.notificationIds());
 		return ApiResponse.onSuccess("알림을 읽음 처리했습니다.");
+	}
+
+	@DeleteMapping("/{notificationId}")
+	@Operation(summary = "알림 삭제", description = "내 알림 하나를 삭제합니다. 이미 삭제한 알림이어도 그대로 성공합니다.")
+	public ApiResponse<Void> delete(
+		@Parameter(hidden = true) @AuthenticationPrincipal User user,
+		@PathVariable Long notificationId
+	) {
+		notificationService.delete(user.getId(), notificationId);
+		return ApiResponse.onSuccess("알림을 삭제했습니다.");
 	}
 
 	@PutMapping("/fcm-token")

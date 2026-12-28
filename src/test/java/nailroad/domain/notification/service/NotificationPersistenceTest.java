@@ -214,6 +214,32 @@ class NotificationPersistenceTest {
 		assertFalse(isRead(own));
 	}
 
+	// 삭제한 알림이 목록과 안 읽은 알림 여부에서 빠지고, 다시 삭제해도 성공하는지 확인한다.
+	@Test
+	void deletesOwnNotification() {
+		User customer = user("customer");
+		Notification remaining = notification(customer);
+		Notification deleted = notification(customer);
+		service.read(customer.getId(), List.of(remaining.getId()));
+
+		service.delete(customer.getId(), deleted.getId());
+
+		assertEquals(List.of(remaining.getId()), service.getList(customer.getId(), null, null).items().stream()
+			.map(ListResponse.Item::notificationId).toList());
+		assertFalse(service.getUnread(customer.getId()).hasUnread());
+		assertDoesNotThrow(() -> service.delete(customer.getId(), deleted.getId()));
+	}
+
+	// 다른 사용자의 알림은 삭제하지 않는지 확인한다.
+	@Test
+	void keepsNotificationOfAnotherUser() {
+		Notification othersNotification = notification(user("another"));
+
+		service.delete(user("customer").getId(), othersNotification.getId());
+
+		assertTrue(notifications.existsById(othersNotification.getId()));
+	}
+
 	private boolean isRead(Notification notification) {
 		return notifications.findById(notification.getId()).orElseThrow().isRead();
 	}
