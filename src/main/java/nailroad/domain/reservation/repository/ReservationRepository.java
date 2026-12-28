@@ -20,6 +20,9 @@ public interface ReservationRepository extends JpaRepository<Reservation, Long> 
 	/** 고객에게 해당 상태(진행 중)의 예약이 있는지 확인한다. */
 	boolean existsByUser_IdAndStatusIn(Long userId, Collection<ReservationStatus> statuses);
 
+	boolean existsByEstimateSchedule_EstimateResponse_Shop_IdAndStatusIn(Long shopId,
+		Collection<ReservationStatus> statuses);
+
 	/** 이 디자이너에게 해당 상태이면서 [startsAt, endsAt)와 시간이 겹치는 예약이 있는지 확인한다. 맞닿기만 하면 겹치지 않는다. */
 	@Query("""
 		SELECT COUNT(reservation) > 0

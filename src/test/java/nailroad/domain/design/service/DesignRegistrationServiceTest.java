@@ -74,7 +74,7 @@ class DesignRegistrationServiceTest {
 	@BeforeEach
 	void setUp() {
 		when(owner.getId()).thenReturn(OWNER_ID);
-		when(shops.findById(SHOP_ID)).thenReturn(Optional.of(shop(ShopApprovalStatus.APPROVED)));
+		when(shops.findByIdAndDeletedAtIsNull(SHOP_ID)).thenReturn(Optional.of(shop(ShopApprovalStatus.APPROVED)));
 		when(shops.findByIdForUpdate(SHOP_ID)).thenReturn(Optional.of(shop(ShopApprovalStatus.APPROVED)));
 		when(designs.findMaxSortOrder(SHOP_ID)).thenReturn(3);
 		when(filterOptions.findByExposedTrueOrderByFilterTypeAscSortOrderAsc()).thenReturn(List.of(
@@ -152,7 +152,7 @@ class DesignRegistrationServiceTest {
 	// 승인되지 않은 샵에는 분류를 요청하지 않고 거부하는지 확인한다.
 	@Test
 	void rejectsUnapprovedShops() {
-		when(shops.findById(SHOP_ID)).thenReturn(Optional.of(shop(ShopApprovalStatus.PENDING)));
+		when(shops.findByIdAndDeletedAtIsNull(SHOP_ID)).thenReturn(Optional.of(shop(ShopApprovalStatus.PENDING)));
 
 		assertError(DesignErrorCode.SHOP_NOT_APPROVED, () -> service.register(OWNER_ID, SHOP_ID, request));
 		verifyNoInteractions(classifier, designs, designFilters);
@@ -173,7 +173,7 @@ class DesignRegistrationServiceTest {
 	// 관리자도 승인되지 않은 샵에는 등록할 수 없는지 확인한다.
 	@Test
 	void rejectsUnapprovedShopsByAdmin() {
-		when(shops.findById(SHOP_ID)).thenReturn(Optional.of(shop(ShopApprovalStatus.PENDING)));
+		when(shops.findByIdAndDeletedAtIsNull(SHOP_ID)).thenReturn(Optional.of(shop(ShopApprovalStatus.PENDING)));
 
 		assertError(DesignErrorCode.SHOP_NOT_APPROVED, () -> service.registerByAdmin(SHOP_ID, request));
 		verifyNoInteractions(classifier, designs, designFilters);
@@ -182,7 +182,7 @@ class DesignRegistrationServiceTest {
 	// 없는 샵이면 찾을 수 없음으로 거부하는지 확인한다.
 	@Test
 	void rejectsMissingShops() {
-		when(shops.findById(SHOP_ID)).thenReturn(Optional.empty());
+		when(shops.findByIdAndDeletedAtIsNull(SHOP_ID)).thenReturn(Optional.empty());
 
 		assertError(ShopErrorCode.NOT_FOUND, () -> service.register(OWNER_ID, SHOP_ID, request));
 		verifyNoInteractions(classifier);

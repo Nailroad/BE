@@ -36,6 +36,7 @@ public interface ShopLikeRepository extends JpaRepository<ShopLike, Long> {
 		JOIN FETCH shopLike.shop shop
 		WHERE shopLike.user.id = :userId
 		  AND shop.approvalStatus = nailroad.domain.shop.enums.ShopApprovalStatus.APPROVED
+		  AND shop.deletedAt IS NULL
 		  AND shopLike.id < :maxExclusiveId
 		ORDER BY shopLike.id DESC
 		""")
@@ -46,6 +47,7 @@ public interface ShopLikeRepository extends JpaRepository<ShopLike, Long> {
 		SELECT COUNT(shopLike) FROM ShopLike shopLike
 		WHERE shopLike.user.id = :userId
 		  AND shopLike.shop.approvalStatus = nailroad.domain.shop.enums.ShopApprovalStatus.APPROVED
+		  AND shopLike.shop.deletedAt IS NULL
 		""")
 	long countMyLikes(@Param("userId") Long userId);
 }

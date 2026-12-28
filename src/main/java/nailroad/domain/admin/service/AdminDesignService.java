@@ -49,7 +49,7 @@ public class AdminDesignService {
 	private final CloudFrontImageUrlService imageUrlService;
 
 	public ListResponse getList(Long shopId) {
-		if (!shopRepository.existsById(shopId)) {
+		if (!shopRepository.existsByIdAndDeletedAtIsNull(shopId)) {
 			throw new CustomException(ShopErrorCode.NOT_FOUND);
 		}
 		List<Item> items = designRepository.findByShop_IdAndDeletedAtIsNullOrderBySortOrderAscIdAsc(shopId).stream()

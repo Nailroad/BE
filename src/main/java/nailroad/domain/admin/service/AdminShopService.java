@@ -33,8 +33,8 @@ public class AdminShopService {
 	/** 승인 상태가 없으면 전체를, 있으면 그 상태의 신청만 최근 신청순으로 조회한다. */
 	public ListResponse getList(ShopApprovalStatus approvalStatus) {
 		List<Shop> shops = approvalStatus == null
-			? shopRepository.findAllByOrderByIdDesc()
-			: shopRepository.findAllByApprovalStatusOrderByIdDesc(approvalStatus);
+			? shopRepository.findAllByDeletedAtIsNullOrderByIdDesc()
+			: shopRepository.findAllByApprovalStatusAndDeletedAtIsNullOrderByIdDesc(approvalStatus);
 		Map<Long, Long> designCounts = designRepository.countByShop().stream()
 			.collect(Collectors.toMap(ShopDesignCount::getShopId, ShopDesignCount::getDesignCount));
 		List<Item> items = shops.stream()
@@ -45,7 +45,7 @@ public class AdminShopService {
 	}
 
 	public Detail getDetail(Long shopId) {
-		Shop shop = shopRepository.findById(shopId)
+		Shop shop = shopRepository.findByIdAndDeletedAtIsNull(shopId)
 			.orElseThrow(() -> new CustomException(ShopErrorCode.NOT_FOUND));
 		return new Detail(shop.getId(), shop.getShopName(), shop.getShopPhone(), shop.getShopOwnerPhone(),
 			shop.getShopAddress(), shop.getDetailAddress(), shop.getBankName(), shop.getAccountNumber(),

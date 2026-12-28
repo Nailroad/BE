@@ -72,7 +72,7 @@ public class DesignRegistrationService {
 		Long shopId, DesignRegistrationRequest request, Consumer<Shop> ownerCheck
 	) {
 		transactionTemplate.executeWithoutResult(
-			status -> validateRegistrable(shopRepository.findById(shopId), ownerCheck));
+			status -> validateRegistrable(shopRepository.findByIdAndDeletedAtIsNull(shopId), ownerCheck));
 		if (!isDesignImageKeyOf(shopId, request.imageKey())) {
 			throw new CustomException(DesignErrorCode.INVALID_IMAGE_KEY);
 		}

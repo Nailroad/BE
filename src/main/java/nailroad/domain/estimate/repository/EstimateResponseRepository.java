@@ -12,6 +12,7 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Slice;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -32,6 +33,18 @@ public interface EstimateResponseRepository extends JpaRepository<EstimateRespon
 		""")
 	long countActiveByUserAndShop(@Param("userId") Long userId, @Param("shopId") Long shopId,
 		@Param("now") LocalDateTime now);
+
+	/** 샵을 삭제할 때 그 샵의 활성 견적 요청과 견적서를 닫는다. 이미 끝났거나 만료된 응답은 그대로 둔다. */
+	@Modifying
+	@Query("""
+		update EstimateResponse response
+		set response.status = nailroad.domain.estimate.enums.EstimateResponseStatus.AUTO_CLOSED
+		where response.shop.id = :shopId
+		  and response.status in (nailroad.domain.estimate.enums.EstimateResponseStatus.PENDING,
+		                          nailroad.domain.estimate.enums.EstimateResponseStatus.PROPOSED)
+		  and response.expiresAt > :now
+		""")
+	void closeActiveByShopId(@Param("shopId") Long shopId, @Param("now") LocalDateTime now);
 
 	/**
 	 * 한 샵이 받은 견적 응답을 최신순으로 커서 조회한다. 목록 표시에 쓰는 견적·고객을 함께 가져온다.
