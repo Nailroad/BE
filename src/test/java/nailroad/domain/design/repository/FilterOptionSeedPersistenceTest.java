@@ -80,7 +80,7 @@ class FilterOptionSeedPersistenceTest {
 		assertEquals(9L, counts.get(FilterType.STYLE));
 		assertEquals(11L, counts.get(FilterType.SHAPE));
 		assertEquals(19L, counts.get(FilterType.COLOR));
-		assertEquals(41L, counts.get(FilterType.HASHTAG));
+		assertEquals(42L, counts.get(FilterType.HASHTAG));
 	}
 
 	@Test
@@ -98,7 +98,7 @@ class FilterOptionSeedPersistenceTest {
 		assertFalse(cherryBlossom.isExposed());
 		assertEquals(HashtagGroup.SEASON, cherryBlossom.getHashtagGroup());
 
-		assertTrue(filterOptionRepository.findByFilterTypeAndCode(FilterType.HASHTAG, "AURORA_NAIL").isEmpty());
+		assertTrue(filterOptionRepository.findByFilterTypeAndCode(FilterType.HASHTAG, "AURORA_NAIL").isPresent());
 		assertTrue(filterOptionRepository.findByFilterTypeAndCode(FilterType.HASHTAG, "MARBLE_NAIL").isEmpty());
 		assertTrue(filterOptionRepository.findByFilterTypeAndCode(FilterType.STYLE, "DOT").isEmpty());
 		assertTrue(filterOptionRepository.findByFilterTypeAndCode(FilterType.STYLE, "MARBLE").isPresent());
@@ -109,9 +109,9 @@ class FilterOptionSeedPersistenceTest {
 	void 판정_기준은_정렬_순서대로_한_번씩_들어간다() {
 		List<FilterRule> rules = filterRuleRepository.findAllByOrderBySortOrderAsc();
 
-		assertEquals(39, rules.size());
+		assertEquals(40, rules.size());
 		assertEquals("스타일 분류 기준", rules.get(0).getTitle());
-		assertEquals("#크리스마스네일 · #겨울네일", rules.get(rules.size() - 1).getTitle());
+		assertEquals("#오로라네일", rules.get(rules.size() - 1).getTitle());
 	}
 
 	private void runMigration() throws SQLException {
