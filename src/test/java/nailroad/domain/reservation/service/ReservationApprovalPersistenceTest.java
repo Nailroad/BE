@@ -172,6 +172,19 @@ class ReservationApprovalPersistenceTest {
 			"손샘물 12월 13일(일)")), notificationsOf(reservation.getId()));
 	}
 
+	// 거절하면 고객이 그 견적서를 다시 고를 수 없도록 견적도 거절로 바뀌고, 승인하면 그대로인지 확인한다.
+	@Test
+	void declinesEstimateWhenReservationIsRejected() {
+		Reservation rejected = reservation(ReservationStatus.REQUESTED, NOW.minusHours(1), STARTS_AT);
+		Reservation approved = reservation(ReservationStatus.REQUESTED, NOW.minusHours(1), STARTS_AT);
+
+		service.reject(owner.getId(), rejected.getId(), null);
+		service.approve(owner.getId(), approved.getId());
+
+		assertEquals(EstimateResponseStatus.DECLINED, estimateStatusOf(rejected));
+		assertEquals(EstimateResponseStatus.PROPOSED, estimateStatusOf(approved));
+	}
+
 	// 거절 사유는 선택이라, 없거나 비어 있으면 사유 없이 거절되는지 확인한다.
 	@ParameterizedTest
 	@NullAndEmptySource
@@ -328,6 +341,11 @@ class ReservationApprovalPersistenceTest {
 	private Reservation reload(Reservation reservation) {
 		return Objects.requireNonNull(transactionTemplate.execute(
 			status -> entityManager.find(Reservation.class, reservation.getId())));
+	}
+
+	private EstimateResponseStatus estimateStatusOf(Reservation reservation) {
+		return transactionTemplate.execute(status -> entityManager.find(Reservation.class, reservation.getId())
+			.getEstimateSchedule().getEstimateResponse().getStatus());
 	}
 
 	private User user(String name, AccountType accountType) {
