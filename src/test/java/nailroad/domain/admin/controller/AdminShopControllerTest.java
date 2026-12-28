@@ -8,6 +8,7 @@ import nailroad.domain.admin.dto.response.AdminShopQueryResponse.ListResponse;
 import nailroad.domain.admin.service.AdminShopService;
 import nailroad.domain.shop.code.ShopErrorCode;
 import nailroad.domain.shop.enums.ShopApprovalStatus;
+import nailroad.domain.shop.service.ShopDeletionService;
 import nailroad.global.exception.CustomException;
 import nailroad.global.handler.GlobalExceptionHandler;
 import org.junit.jupiter.api.Test;
@@ -22,6 +23,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -30,7 +32,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class AdminShopControllerTest {
 
 	private final AdminShopService adminShopService = mock(AdminShopService.class);
-	private final MockMvc mockMvc = MockMvcBuilders.standaloneSetup(new AdminShopController(adminShopService))
+	private final ShopDeletionService shopDeletionService = mock(ShopDeletionService.class);
+	private final MockMvc mockMvc = MockMvcBuilders.standaloneSetup(
+			new AdminShopController(adminShopService, shopDeletionService))
 		.setControllerAdvice(new GlobalExceptionHandler())
 		.build();
 
@@ -123,6 +127,16 @@ class AdminShopControllerTest {
 			.andExpect(jsonPath("$.code").value("VALIDATION400"));
 
 		verify(adminShopService, never()).reject(anyLong(), any());
+	}
+
+	// DELETE /api/v1/admin/shops/{shopId}가 소유자 확인 없이 샵을 삭제하는지 확인한다.
+	@Test
+	void deletesShop() throws Exception {
+		mockMvc.perform(delete("/api/v1/admin/shops/3"))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.message").value("샵을 삭제했습니다."));
+
+		verify(shopDeletionService).deleteByAdmin(3L);
 	}
 
 	// 승인 대기가 아닌 신청이면 서비스의 오류 코드를 그대로 응답하는지 확인한다.

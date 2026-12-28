@@ -5,6 +5,7 @@ import java.util.List;
 import java.util.Optional;
 import nailroad.domain.event.entity.Event;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -26,4 +27,9 @@ public interface EventRepository extends JpaRepository<Event, Long> {
 	/** 고객에게 보여줄 수 있는 이벤트이면 조회한다. */
 	@Query("SELECT event FROM Event event WHERE event.id = :eventId AND " + SHOWN)
 	Optional<Event> findShown(@Param("eventId") Long eventId, @Param("today") LocalDate today);
+
+	/** 샵을 삭제할 때 배너의 샵 연결을 끊는다. 배너를 누르면 샵 상세 대신 이벤트 상세로 이동한다. */
+	@Modifying
+	@Query("UPDATE Event event SET event.shop = NULL WHERE event.shop.id = :shopId")
+	void unlinkShop(@Param("shopId") Long shopId);
 }

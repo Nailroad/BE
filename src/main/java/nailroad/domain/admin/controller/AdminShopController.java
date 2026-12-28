@@ -10,7 +10,9 @@ import nailroad.domain.admin.dto.response.AdminShopQueryResponse.Detail;
 import nailroad.domain.admin.dto.response.AdminShopQueryResponse.ListResponse;
 import nailroad.domain.admin.service.AdminShopService;
 import nailroad.domain.shop.enums.ShopApprovalStatus;
+import nailroad.domain.shop.service.ShopDeletionService;
 import nailroad.global.response.ApiResponse;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -26,6 +28,7 @@ import org.springframework.web.bind.annotation.RestController;
 public class AdminShopController {
 
 	private final AdminShopService adminShopService;
+	private final ShopDeletionService shopDeletionService;
 
 	@GetMapping
 	@Operation(summary = "입점 신청 목록 조회", description = """
@@ -63,5 +66,15 @@ public class AdminShopController {
 	) {
 		adminShopService.reject(shopId, request == null ? null : request.reason());
 		return ApiResponse.onSuccess("입점 신청을 반려했습니다.");
+	}
+
+	@DeleteMapping("/{shopId}")
+	@Operation(summary = "샵 삭제", description = """
+		심사 상태와 관계없이 삭제합니다. 삭제하면 되돌릴 수 없습니다.
+		진행 중인 예약이 있으면 409를 반환하므로, 예약을 먼저 취소해야 합니다. 진행 중인 견적은 함께 종료됩니다.
+		""")
+	public ApiResponse<Void> delete(@PathVariable Long shopId) {
+		shopDeletionService.deleteByAdmin(shopId);
+		return ApiResponse.onSuccess("샵을 삭제했습니다.");
 	}
 }
