@@ -45,7 +45,7 @@ public record CustomerEstimateDetailResponse(
 		@Schema(description = "화면 표시용 상태. 만료 시각이 지난 답변 대기·견적 도착은 EXPIRED로 내려갑니다.")
 		EstimateResponseStatus status,
 		@Schema(description = "답변 대기면 샵의 답변 마감, 견적 도착이면 예약 신청 마감") LocalDateTime expiresAt,
-		@Schema(description = "시술 불가(DECLINED)일 때 샵이 남긴 사유") String declineReason,
+		@Schema(description = "시술 불가(DECLINED)일 때 샵이 남긴 사유. 예약을 거절한 견적이면 null") String declineReason,
 		@Schema(description = "샵이 보낸 견적서. 아직 없으면 null") Proposal proposal
 	) {
 	}

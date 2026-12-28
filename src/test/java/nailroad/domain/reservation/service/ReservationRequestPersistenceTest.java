@@ -366,6 +366,7 @@ class ReservationRequestPersistenceTest {
 	@Test
 	void rejectsProposalWhoseReservationWasRejected() {
 		existingReservation(customer, schedule, ReservationStatus.REJECTED, at("12:00"));
+		changeStatus(response, EstimateResponseStatus.DECLINED);
 		EstimateSchedule nextDay = schedule(response, SCHEDULE_STARTS_AT.plusDays(1), SCHEDULE_ENDS_AT.plusDays(1));
 
 		assertRejected(ReservationErrorCode.REJECTED_PROPOSAL,

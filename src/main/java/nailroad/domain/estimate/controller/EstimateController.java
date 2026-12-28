@@ -48,7 +48,7 @@ public class EstimateController {
 		RESERVED: 이 견적으로 잡은 예약이 진행 중이거나 시술이 끝남 (거절·취소된 예약은 제외)
 		ARRIVED: 만료 전 견적서가 하나 이상 있음
 		REQUESTED: 답변을 기다리는(만료 전) 샵이 남아 있음
-		DECLINED: 모든 샵이 시술 불가로 거절함
+		DECLINED: 모든 샵이 견적 요청이나 예약을 거절함
 		EXPIRED: 그 밖의 경우 (요청이나 견적서가 만료됨)
 		""")
 	public ApiResponse<CustomerEstimateListResponse> getMyEstimates(
