@@ -34,6 +34,7 @@ import nailroad.domain.reservation.repository.ReservationPaymentRepository;
 import nailroad.domain.reservation.repository.ReservationRepository;
 import nailroad.domain.shop.entity.Shop;
 import nailroad.domain.shop.repository.DesignerRepository;
+import nailroad.domain.shop.repository.ShopRepository;
 import nailroad.domain.user.entity.User;
 import nailroad.domain.user.repository.UserRepository;
 import nailroad.global.exception.CustomException;
@@ -75,6 +76,7 @@ public class ReservationService {
 	private final ReservationRepository reservationRepository;
 	private final ReservationPaymentRepository reservationPaymentRepository;
 	private final EstimateScheduleRepository estimateScheduleRepository;
+	private final ShopRepository shopRepository;
 	private final DesignerRepository designerRepository;
 	private final NotificationService notificationService;
 	private final ApplicationEventPublisher eventPublisher;
@@ -118,8 +120,11 @@ public class ReservationService {
 		if (reservationRepository.existsByUser_IdAndStatusIn(userId, ReservationStatus.ACTIVE_STATUSES)) {
 			throw new CustomException(ReservationErrorCode.ACTIVE_RESERVATION_EXISTS);
 		}
+		// 샵 삭제와 겹쳐도 삭제한 샵에 예약이 남지 않게 샵을 잠그고 확인한다.
+		shopRepository.findByIdForUpdate(response.getShop().getId())
+			.orElseThrow(() -> new CustomException(ReservationErrorCode.NOT_RESERVABLE));
 		// 같은 디자이너의 신청도 한 번에 하나씩 처리해, 서로 다른 고객이 동시에 신청해도 겹치는 예약이 하나만 만들어지게 한다.
-		// 교착을 피하려고 잠금 순서는 항상 회원 → 디자이너로 둔다.
+		// 교착을 피하려고 잠금 순서는 항상 회원 → 샵 → 디자이너로 둔다.
 		Long designerId = schedule.getDesigner().getId();
 		designerRepository.findByIdForUpdate(designerId);
 		if (reservationRepository.existsOverlappingByDesignerId(designerId, ReservationStatus.ACTIVE_STATUSES,
