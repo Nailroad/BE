@@ -56,6 +56,12 @@ public class NotificationService {
 		}
 	}
 
+	/** 이미 삭제한 알림이면 그대로 성공한다. */
+	@Transactional
+	public void delete(Long userId, Long notificationId) {
+		notificationRepository.deleteByUserIdAndNotificationId(userId, notificationId);
+	}
+
 	/**
 	 * 호출한 쪽의 트랜잭션에 참여해 알림을 저장하고, 그 트랜잭션이 커밋되면 푸시를 보낸다.
 	 * 탈퇴는 회원의 알림을 지우므로, 탈퇴한 회원에게는 알림을 다시 만들지 않는다.

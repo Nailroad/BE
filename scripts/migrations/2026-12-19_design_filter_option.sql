@@ -104,12 +104,13 @@ INSERT INTO filter_option (filter_type, code, label, hashtag_group, is_exposed, 
 ('HASHTAG', 'STAR_NAIL',    '#별네일',         'PATTERN', TRUE, 21),
 ('HASHTAG', 'LACE_NAIL',    '#레이스네일',     'PATTERN', TRUE, 22),
 ('HASHTAG', 'STRIPE_NAIL',  '#스트라이프네일', 'PATTERN', TRUE, 23),
--- 해시태그: 세부 표현·마감 5개
+-- 해시태그: 세부 표현·마감 6개
 ('HASHTAG', 'WATERCOLOR_NAIL', '#수채화네일', 'FINISH', TRUE, 24),
 ('HASHTAG', 'VIVID_NAIL',      '#비비드네일', 'FINISH', TRUE, 25),
 ('HASHTAG', 'THREE_D_NAIL',    '#3D네일',     'FINISH', TRUE, 26),
 ('HASHTAG', 'CHEEK_NAIL',      '#치크네일',   'FINISH', TRUE, 27),
 ('HASHTAG', 'MATTE_NAIL',      '#무광네일',   'FINISH', TRUE, 28),
+('HASHTAG', 'AURORA_NAIL',     '#오로라네일', 'FINISH', TRUE, 45),
 -- 해시태그: 상황·용도 7개
 ('HASHTAG', 'WEDDING_NAIL',    '#웨딩네일',     'OCCASION', TRUE, 29),
 ('HASHTAG', 'GRADUATION_NAIL', '#졸업네일',     'OCCASION', TRUE, 30),
@@ -134,7 +135,7 @@ ON CONFLICT (filter_type, code) DO UPDATE
 SET label = EXCLUDED.label,
     hashtag_group = EXCLUDED.hashtag_group,
     sort_order = EXCLUDED.sort_order;
--- 미러·오로라는 필터에서 제외하므로 항목을 만들지 않는다.
+-- 미러는 필터에서 제외하므로 항목을 만들지 않는다.
 
 -- 판정 기준. filter_type이 NULL이면 여러 종류에 걸친 공통 기준이다.
 INSERT INTO filter_rule (filter_type, title, criterion, example, sort_order) VALUES
@@ -180,7 +181,8 @@ INSERT INTO filter_rule (filter_type, title, criterion, example, sort_order) VAL
 ('HASHTAG', '#웨딩네일 · #졸업네일 · #여행네일', '행사·목적이 중요한 태그는 게시글의 용도 표기나 식별 가능한 모티브를 우선. 흰색·꽃·푸른색처럼 여러 용도로 쓰이는 특징 하나만으로는 특정 행사로 분류하기 어려움', '‘본식 네일’로 소개한 화이트 레이스 → #웨딩네일 / 학사모 모티브 → #졸업네일 / ‘휴양지 여행용’으로 소개한 조개 네일 → #여행네일', 36),
 ('HASHTAG', '#페스티벌네일 · #파티네일', '공연·축제 또는 파티 착용을 명시했거나 해당 행사 모티브가 뚜렷할 때 적용. 네온·글리터·스톤은 두 용도 모두에 쓰이므로 보조 근거로 사용', '‘뮤직 페스티벌 룩’으로 소개한 네온 디자인 → #페스티벌네일 / ‘연말 파티용’으로 소개한 블랙·실버 디자인 → #파티네일', 37),
 ('HASHTAG', '#여쿨네일 · #봄웜네일 · #가을웜네일 · #겨쿨네일', '손톱의 주요 색 조합을 기준으로, 밝고 부드러운 쿨톤은 여쿨, 밝고 화사한 웜톤은 봄웜, 차분하고 깊은 웜톤은 가을웜, 선명하거나 명암 대비가 큰 쿨톤은 겨쿨 후보로 판단. 조명 때문에 색온도가 불분명하면 판정 보류', '라벤더·연한 로즈핑크 → #여쿨네일 / 피치·라이트 코랄 → #봄웜네일 / 테라코타·올리브 → #가을웜네일 / 푸시아·블랙 → #겨쿨네일', 38),
-('HASHTAG', '#크리스마스네일 · #겨울네일', '트리·오너먼트·산타 등 크리스마스 상징이 중심이면 크리스마스, 눈 결정·눈 쌓인 풍경 등 겨울 모티브가 중심이면 겨울. 레드·그린 또는 화이트·실버 조합만으로 시즌을 확정하기 어려움', '트리 장식과 오너먼트 → #크리스마스네일 / 눈 결정과 눈 쌓인 풍경 → #겨울네일', 39)
+('HASHTAG', '#크리스마스네일 · #겨울네일', '트리·오너먼트·산타 등 크리스마스 상징이 중심이면 크리스마스, 눈 결정·눈 쌓인 풍경 등 겨울 모티브가 중심이면 겨울. 레드·그린 또는 화이트·실버 조합만으로 시즌을 확정하기 어려움', '트리 장식과 오너먼트 → #크리스마스네일 / 눈 결정과 눈 쌓인 풍경 → #겨울네일', 39),
+('HASHTAG', '#오로라네일', '보는 각도에 따라 핑크·블루·그린 등 여러 빛이 얇은 막처럼 비치는 진주빛 광이 두드러질 때 적용. 은색 위주의 금속광은 #쇠맛네일, 띠나 타원으로 모인 펄광은 자석, 입자가 하나씩 반짝이면 글리터로 판단', '밀키 화이트 위에 핑크와 블루 빛이 은은하게 비침 → #오로라네일 / 평평한 실버 크롬 → #쇠맛네일', 40)
 ON CONFLICT (title) DO UPDATE
 SET filter_type = EXCLUDED.filter_type,
     criterion = EXCLUDED.criterion,
