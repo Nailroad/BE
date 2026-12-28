@@ -4,6 +4,7 @@ import jakarta.persistence.EntityManager;
 import jakarta.persistence.LockModeType;
 import java.math.BigDecimal;
 import java.time.DayOfWeek;
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -92,7 +93,7 @@ class ShopServiceTest {
 	// 심사 중·승인된 동일 샵이 있으면 좌표 조회와 저장 전에 중복 오류를 반환하는지 확인한다.
 	@Test
 	void rejectsDuplicateApplication() {
-		when(shops.existsByUser_IdAndShopNameAndShopAddressAndApprovalStatusIn(
+		when(shops.existsByUser_IdAndShopNameAndShopAddressAndApprovalStatusInAndDeletedAtIsNull(
 			7L, request.shopName(), request.shopAddress(),
 			Set.of(ShopApprovalStatus.PENDING, ShopApprovalStatus.APPROVED))).thenReturn(true);
 
@@ -149,6 +150,17 @@ class ShopServiceTest {
 		verify(prices, never()).saveAll(any());
 		assertEquals(ShopStatus.OPERATING, shop.getStatus());
 		assertEquals(List.of(new DetailResponse.Price(40L, "원컬러", 55000)), response.prices());
+	}
+
+	// 삭제한 샵은 소유자도 수정할 수 없는지 확인한다.
+	@Test
+	void rejectsUpdateOfDeletedShop() {
+		approvedShop().delete(LocalDateTime.now());
+
+		CustomException exception = assertThrows(CustomException.class,
+			() -> service.update(7L, 13L, new ShopUpdateRequest(null, null, null, null, null, null, null, null)));
+
+		assertEquals(ShopErrorCode.NOT_FOUND, exception.getErrorCode());
 	}
 
 	private Shop approvedShop() {

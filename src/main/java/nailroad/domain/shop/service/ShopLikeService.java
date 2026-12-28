@@ -25,7 +25,7 @@ public class ShopLikeService {
 	private final TransactionTemplate transactionTemplate;
 
 	public void like(Long userId, Long shopId) {
-		shopRepository.findById(shopId)
+		shopRepository.findByIdAndDeletedAtIsNull(shopId)
 			.filter(shop -> shop.getApprovalStatus() == ShopApprovalStatus.APPROVED)
 			.orElseThrow(() -> new CustomException(ShopErrorCode.NOT_FOUND));
 		if (shopLikeRepository.existsByUser_IdAndShop_Id(userId, shopId)) {

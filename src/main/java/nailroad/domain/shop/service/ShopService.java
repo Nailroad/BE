@@ -57,7 +57,7 @@ public class ShopService {
 		requireUserId(userId);
 		// 가격 목록을 지우고 다시 저장하는 동안 같은 샵의 다른 수정 요청이 끼어들지 않도록 샵 행을 잠근다.
 		Shop shop = entityManager.find(Shop.class, shopId, LockModeType.PESSIMISTIC_WRITE);
-		if (shop == null) {
+		if (shop == null || shop.getDeletedAt() != null) {
 			throw new CustomException(ShopErrorCode.NOT_FOUND);
 		}
 		if (!userId.equals(shop.getUser().getId())) {
@@ -133,7 +133,7 @@ public class ShopService {
 	}
 
 	private void checkDuplicate(Long userId, ShopRegistrationRequest request) {
-		if (shopRepository.existsByUser_IdAndShopNameAndShopAddressAndApprovalStatusIn(
+		if (shopRepository.existsByUser_IdAndShopNameAndShopAddressAndApprovalStatusInAndDeletedAtIsNull(
 			userId, request.shopName(), request.shopAddress(), DUPLICATE_REGISTRATION_STATUSES)) {
 			throw new CustomException(ShopErrorCode.DUPLICATE_REGISTRATION);
 		}

@@ -28,6 +28,7 @@ public interface ShopRepository extends JpaRepository<Shop, Long> {
 	String PUBLIC_SHOPS = """
 		FROM shop s
 		WHERE s.approval_status = 'APPROVED'
+		  AND s.deleted_at IS NULL
 		  AND jsonb_typeof(s.business_hour) = 'object'
 		  AND s.business_hour <> CAST('{}' AS jsonb)
 		  AND cardinality(s.shop_image) > 0
@@ -43,20 +44,24 @@ public interface ShopRepository extends JpaRepository<Shop, Long> {
 		ORDER BY s.shop_id DESC
 		""";
 
-	boolean existsByUser_IdAndShopNameAndShopAddressAndApprovalStatusIn(
+	Optional<Shop> findByIdAndDeletedAtIsNull(Long id);
+
+	boolean existsByIdAndDeletedAtIsNull(Long id);
+
+	boolean existsByUser_IdAndShopNameAndShopAddressAndApprovalStatusInAndDeletedAtIsNull(
 		Long userId, String shopName, String shopAddress, Collection<ShopApprovalStatus> statuses);
 
-	boolean existsByUser_IdAndApprovalStatusNot(Long userId, ShopApprovalStatus approvalStatus);
+	boolean existsByUser_IdAndApprovalStatusNotAndDeletedAtIsNull(Long userId, ShopApprovalStatus approvalStatus);
 
-	Optional<Shop> findFirstByUser_IdOrderByIdDesc(Long userId);
+	Optional<Shop> findFirstByUser_IdAndDeletedAtIsNullOrderByIdDesc(Long userId);
 
-	List<Shop> findAllByOrderByIdDesc();
+	List<Shop> findAllByDeletedAtIsNullOrderByIdDesc();
 
-	List<Shop> findAllByApprovalStatusOrderByIdDesc(ShopApprovalStatus approvalStatus);
+	List<Shop> findAllByApprovalStatusAndDeletedAtIsNullOrderByIdDesc(ShopApprovalStatus approvalStatus);
 
-	/** 관리자 두 명이 같은 신청을 동시에 승인하거나 반려해도 한쪽만 반영되게 잠그고 조회한다. */
+	/** 같은 샵을 동시에 심사하거나 삭제해도 한쪽만 반영되게 잠그고 조회한다. 삭제한 샵은 빠진다. */
 	@Lock(LockModeType.PESSIMISTIC_WRITE)
-	@Query("SELECT shop FROM Shop shop WHERE shop.id = :id")
+	@Query("SELECT shop FROM Shop shop WHERE shop.id = :id AND shop.deletedAt IS NULL")
 	Optional<Shop> findByIdForUpdate(@Param("id") Long id);
 
 	/** 사장님 개인 휴대폰 번호는 엔티티에서 수정할 수 없는 컬럼이라 쿼리로 직접 지운다. */

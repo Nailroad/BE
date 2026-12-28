@@ -242,6 +242,19 @@ class UserWithdrawalPersistenceTest {
 		assertNotNull(users.findById(owner.getId()).orElseThrow().getDeletedAt());
 	}
 
+	// 승인된 샵을 삭제한 사장님은 탈퇴할 수 있는지 확인한다.
+	@Test
+	void allowsOwnerWithOnlyDeletedShop() {
+		User owner = user(null);
+		Shop shop = shop(owner, ShopApprovalStatus.APPROVED);
+		transactionTemplate.executeWithoutResult(status ->
+			entityManager.find(Shop.class, shop.getId()).delete(LocalDateTime.now()));
+
+		service.withdraw(owner.getId());
+
+		assertNotNull(users.findById(owner.getId()).orElseThrow().getDeletedAt());
+	}
+
 	// 거절된 샵만 있는 사장님이 탈퇴하면 샵에 남은 사장님 개인 휴대폰 번호를 지우는지 확인한다.
 	@Test
 	void clearsOwnerPhoneOfRejectedShop() {

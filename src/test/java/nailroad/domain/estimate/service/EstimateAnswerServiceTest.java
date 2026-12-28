@@ -95,7 +95,7 @@ class EstimateAnswerServiceTest {
 				: new DayHours(false, LocalTime.of(10, 0), LocalTime.of(20, 0)));
 		}
 		when(shop.getBusinessHour()).thenReturn(hours);
-		when(shopRepository.findById(SHOP_ID)).thenReturn(Optional.of(shop));
+		when(shopRepository.findByIdAndDeletedAtIsNull(SHOP_ID)).thenReturn(Optional.of(shop));
 		when(designerRepository.findByIdAndShop_Id(DESIGNER_ID, SHOP_ID)).thenReturn(Optional.of(designer));
 
 		response = pendingResponse(NOW.plusHours(3),

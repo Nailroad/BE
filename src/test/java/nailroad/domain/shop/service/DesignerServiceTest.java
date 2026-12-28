@@ -49,7 +49,7 @@ class DesignerServiceTest {
 	void registersDesignerForOwnedShop() {
 		String imageUrl = "https://images.example.com/" + request.profileImageKey();
 		when(owner.getId()).thenReturn(OWNER_ID);
-		when(shops.findById(SHOP_ID)).thenReturn(Optional.of(shop));
+		when(shops.findByIdAndDeletedAtIsNull(SHOP_ID)).thenReturn(Optional.of(shop));
 		when(imageUrls.readUrl(request.profileImageKey())).thenReturn(imageUrl);
 		when(designers.save(any(Designer.class))).thenAnswer(invocation -> {
 			Designer designer = invocation.getArgument(0);
@@ -70,7 +70,7 @@ class DesignerServiceTest {
 	@Test
 	void rejectsRegistrationForAnotherOwnersShop() {
 		when(owner.getId()).thenReturn(OWNER_ID);
-		when(shops.findById(SHOP_ID)).thenReturn(Optional.of(shop));
+		when(shops.findByIdAndDeletedAtIsNull(SHOP_ID)).thenReturn(Optional.of(shop));
 
 		CustomException exception = assertThrows(CustomException.class,
 			() -> service.register(8L, SHOP_ID, request));
@@ -82,7 +82,7 @@ class DesignerServiceTest {
 	// 샵이 없으면 찾을 수 없음 오류를 반환하는지 확인한다.
 	@Test
 	void rejectsRegistrationForMissingShop() {
-		when(shops.findById(SHOP_ID)).thenReturn(Optional.empty());
+		when(shops.findByIdAndDeletedAtIsNull(SHOP_ID)).thenReturn(Optional.empty());
 
 		CustomException exception = assertThrows(CustomException.class,
 			() -> service.register(OWNER_ID, SHOP_ID, request));
@@ -104,7 +104,7 @@ class DesignerServiceTest {
 			.build();
 		ReflectionTestUtils.setField(designer, "id", DESIGNER_ID);
 		when(owner.getId()).thenReturn(OWNER_ID);
-		when(shops.findById(SHOP_ID)).thenReturn(Optional.of(shop));
+		when(shops.findByIdAndDeletedAtIsNull(SHOP_ID)).thenReturn(Optional.of(shop));
 		when(designers.findByIdAndShop_Id(DESIGNER_ID, SHOP_ID)).thenReturn(Optional.of(designer));
 
 		DesignerResponse response = service.update(OWNER_ID, SHOP_ID, DESIGNER_ID, updateRequest);
@@ -118,7 +118,7 @@ class DesignerServiceTest {
 	@Test
 	void rejectsUpdateForAnotherOwnersShop() {
 		when(owner.getId()).thenReturn(OWNER_ID);
-		when(shops.findById(SHOP_ID)).thenReturn(Optional.of(shop));
+		when(shops.findByIdAndDeletedAtIsNull(SHOP_ID)).thenReturn(Optional.of(shop));
 
 		CustomException exception = assertThrows(CustomException.class,
 			() -> service.update(8L, SHOP_ID, DESIGNER_ID, updateRequest));
@@ -131,7 +131,7 @@ class DesignerServiceTest {
 	@Test
 	void rejectsUpdateForDesignerOutsideShop() {
 		when(owner.getId()).thenReturn(OWNER_ID);
-		when(shops.findById(SHOP_ID)).thenReturn(Optional.of(shop));
+		when(shops.findByIdAndDeletedAtIsNull(SHOP_ID)).thenReturn(Optional.of(shop));
 		when(designers.findByIdAndShop_Id(DESIGNER_ID, SHOP_ID)).thenReturn(Optional.empty());
 
 		CustomException exception = assertThrows(CustomException.class,
@@ -146,7 +146,7 @@ class DesignerServiceTest {
 	@Test
 	void deletesDesignerFromOwnedShop() {
 		when(owner.getId()).thenReturn(OWNER_ID);
-		when(shops.findById(SHOP_ID)).thenReturn(Optional.of(shop));
+		when(shops.findByIdAndDeletedAtIsNull(SHOP_ID)).thenReturn(Optional.of(shop));
 		when(designers.deleteForShop(DESIGNER_ID, SHOP_ID)).thenReturn(1);
 
 		service.delete(OWNER_ID, SHOP_ID, DESIGNER_ID);
@@ -158,7 +158,7 @@ class DesignerServiceTest {
 	@Test
 	void rejectsDeletionForAnotherOwnersShop() {
 		when(owner.getId()).thenReturn(OWNER_ID);
-		when(shops.findById(SHOP_ID)).thenReturn(Optional.of(shop));
+		when(shops.findByIdAndDeletedAtIsNull(SHOP_ID)).thenReturn(Optional.of(shop));
 
 		CustomException exception = assertThrows(CustomException.class,
 			() -> service.delete(8L, SHOP_ID, DESIGNER_ID));
@@ -171,7 +171,7 @@ class DesignerServiceTest {
 	@Test
 	void rejectsDeletionForDesignerOutsideShop() {
 		when(owner.getId()).thenReturn(OWNER_ID);
-		when(shops.findById(SHOP_ID)).thenReturn(Optional.of(shop));
+		when(shops.findByIdAndDeletedAtIsNull(SHOP_ID)).thenReturn(Optional.of(shop));
 		when(designers.deleteForShop(DESIGNER_ID, SHOP_ID)).thenReturn(0);
 
 		CustomException exception = assertThrows(CustomException.class,
@@ -184,7 +184,7 @@ class DesignerServiceTest {
 	@Test
 	void rejectsDeletionForDesignerInUse() {
 		when(owner.getId()).thenReturn(OWNER_ID);
-		when(shops.findById(SHOP_ID)).thenReturn(Optional.of(shop));
+		when(shops.findByIdAndDeletedAtIsNull(SHOP_ID)).thenReturn(Optional.of(shop));
 		when(designers.deleteForShop(DESIGNER_ID, SHOP_ID))
 			.thenThrow(new DataIntegrityViolationException("Designer referenced by an estimate schedule"));
 

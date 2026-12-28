@@ -60,7 +60,7 @@ public class DesignerService {
 	}
 
 	private Shop findOwnedShop(Long userId, Long shopId) {
-		Shop shop = shopRepository.findById(shopId)
+		Shop shop = shopRepository.findByIdAndDeletedAtIsNull(shopId)
 			.orElseThrow(() -> new CustomException(ShopErrorCode.NOT_FOUND));
 		if (!shop.getUser().getId().equals(userId)) {
 			throw new CustomException(DesignerErrorCode.NOT_SHOP_OWNER);

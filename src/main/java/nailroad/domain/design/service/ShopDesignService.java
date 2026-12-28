@@ -31,7 +31,7 @@ public class ShopDesignService {
 
 	@Transactional(readOnly = true)
 	public List<ShopDesignResponse> getDesigns(Long userId, Long shopId) {
-		validateOwner(shopRepository.findById(shopId), userId);
+		validateOwner(shopRepository.findByIdAndDeletedAtIsNull(shopId), userId);
 		return findDesigns(shopId).stream()
 			.map(design -> new ShopDesignResponse(design.getId(), design.getName(),
 				imageUrlService.readUrl(design.getDesignImageUrl()), design.getImageWidth(), design.getImageHeight()))
