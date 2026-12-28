@@ -131,6 +131,16 @@ class NotificationControllerTest {
 			"{\"notificationIds\": [" + tooMany + "]}");
 	}
 
+	// DELETE /api/v1/notifications/{notificationId}가 로그인한 사용자의 알림 삭제를 요청하는지 확인한다.
+	@Test
+	void deletesNotification() throws Exception {
+		mockMvc.perform(delete("/api/v1/notifications/5"))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.code").value("COMMON200"));
+
+		verify(notificationService).delete(7L, 5L);
+	}
+
 	// PUT /api/v1/notifications/fcm-token이 로그인한 사용자의 기기 토큰 등록을 요청하는지 확인한다.
 	@Test
 	void registersFcmToken() throws Exception {
