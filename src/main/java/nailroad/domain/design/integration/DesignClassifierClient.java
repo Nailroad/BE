@@ -105,9 +105,10 @@ public class DesignClassifierClient {
 		};
 	}
 
+	/** 분류 서버(uvicorn)는 HTTP/2 전환 요청의 본문을 읽지 못하므로, HTTP/1.1로 요청한다. */
 	private static RestClient createRestClient(String baseUrl) {
 		JdkClientHttpRequestFactory requestFactory = new JdkClientHttpRequestFactory(
-			HttpClient.newBuilder().connectTimeout(CONNECT_TIMEOUT).build());
+			HttpClient.newBuilder().version(HttpClient.Version.HTTP_1_1).connectTimeout(CONNECT_TIMEOUT).build());
 		requestFactory.setReadTimeout(READ_TIMEOUT);
 		return RestClient.builder()
 			.baseUrl(baseUrl)
