@@ -90,6 +90,24 @@ ADMIN_PASSWORD_HASH='$2y$10$...'
 
 `AWS_REGION`, `S3_BUCKET`은 BE와 같은 값을 씁니다. S3는 EC2 인스턴스 역할로 읽습니다.
 
+## 모니터링
+
+앱은 `/actuator/prometheus`에 지표를 공개하고, `compose-prod.yaml`의 `alloy` 서비스가 앱과 서버 지표를 1분마다 읽어 Grafana Cloud로 보냅니다. `alloy`는 `monitoring` 프로필이라 BE 배포는 이 컨테이너를 시작하거나 교체하지 않습니다.
+
+| 변수 | 설명 |
+| --- | --- |
+| `METRICS_PASSWORD` | 지표 주소의 Basic 인증 비밀번호. 비어 있으면 아무도 지표를 볼 수 없음 |
+| `GRAFANA_CLOUD_METRICS_URL` | Grafana Cloud의 Prometheus remote write 주소 |
+| `GRAFANA_CLOUD_METRICS_USERNAME` | Grafana Cloud의 Prometheus 사용자 이름(숫자) |
+| `GRAFANA_CLOUD_TOKEN` | 지표 쓰기 권한이 있는 Grafana Cloud 토큰 |
+| `ALLOY_MEM_LIMIT` | 선택. 기본값 `256m` |
+
+`monitoring/config.alloy`를 서버의 배포 폴더에 올린 뒤 실행합니다. 설정 파일은 CD가 보내지 않으므로, 바뀌면 다시 올리고 `alloy`를 재시작합니다.
+
+```bash
+docker compose -f compose-prod.yaml --profile monitoring up -d alloy
+```
+
 ## 팀원
 
 | [구동현](https://github.com/9dongs) | [Seoyoung Park](https://github.com/Mymyseoyoung) |

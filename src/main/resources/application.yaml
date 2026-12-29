@@ -69,6 +69,9 @@ app:
   admin:
     login-id: ${ADMIN_LOGIN_ID:}
     password-hash: ${ADMIN_PASSWORD_HASH:}
+  metrics:
+    # 수집기(Alloy)가 /actuator/prometheus를 읽을 때 쓰는 비밀번호. 비어 있으면 아무도 볼 수 없다.
+    password: ${METRICS_PASSWORD:}
   jwt:
     secret: ${JWT_SECRET}
   s3:
@@ -88,7 +91,12 @@ management:
   endpoints:
     web:
       exposure:
-        include: health
+        include: health,prometheus
   endpoint:
     health:
       show-details: never
+  metrics:
+    distribution:
+      # 응답 시간을 이 구간으로만 센다. 전체 히스토그램은 지표 수가 많아 Grafana Cloud 무료 한도를 넘을 수 있다.
+      slo:
+        "[http.server.requests]": 100ms,300ms,500ms,1s,3s

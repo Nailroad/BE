@@ -39,6 +39,7 @@ services:
       COOLSMS_API_KEY: ${COOLSMS_API_KEY:-}
       COOLSMS_API_SECRET: ${COOLSMS_API_SECRET:-}
       COOLSMS_SENDER: ${COOLSMS_SENDER:-}
+      METRICS_PASSWORD: ${METRICS_PASSWORD:-}
       ADMIN_LOGIN_ID: ${ADMIN_LOGIN_ID:?Set ADMIN_LOGIN_ID in .env}
       ADMIN_PASSWORD_HASH: ${ADMIN_PASSWORD_HASH:?Set ADMIN_PASSWORD_HASH in .env}
       DEPOSIT_ACCOUNT_BANK_NAME: ${DEPOSIT_ACCOUNT_BANK_NAME:?Set DEPOSIT_ACCOUNT_BANK_NAME in .env}
@@ -72,6 +73,31 @@ services:
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}
       VISION_MODEL: ${VISION_MODEL:-gpt-6-luna}
       VISION_REASONING_EFFORT: ${VISION_REASONING_EFFORT:-medium}
+    logging: *logging
+
+  # 앱과 서버 지표를 Grafana Cloud로 보내는 수집기. monitoring 프로필이라 BE 배포와 따로 켜고 끈다.
+  # 설정 파일(monitoring/config.alloy)은 CD가 보내지 않으므로 바뀌면 서버에 직접 올린다.
+  alloy:
+    image: grafana/alloy:v1.23.0
+    profiles: [monitoring]
+    # 컨테이너를 새로 만들어도 지표의 instance 이름이 바뀌지 않도록 고정한다.
+    hostname: nailroad-prod
+    restart: unless-stopped
+    mem_limit: ${ALLOY_MEM_LIMIT:-256m}
+    command: ["run", "--disable-reporting", "--storage.path=/var/lib/alloy/data", "/etc/alloy/config.alloy"]
+    environment:
+      METRICS_PASSWORD: ${METRICS_PASSWORD:-}
+      GRAFANA_CLOUD_METRICS_URL: ${GRAFANA_CLOUD_METRICS_URL:-}
+      GRAFANA_CLOUD_METRICS_USERNAME: ${GRAFANA_CLOUD_METRICS_USERNAME:-}
+      GRAFANA_CLOUD_TOKEN: ${GRAFANA_CLOUD_TOKEN:-}
+    volumes:
+      - type: bind
+        source: ./monitoring/config.alloy
+        target: /etc/alloy/config.alloy
+        read_only: true
+        bind:
+          create_host_path: false
+      - alloy-data:/var/lib/alloy/data
     logging: *logging
 
   nginx:
@@ -126,3 +152,5 @@ volumes:
     name: nailroad-acme-webroot
   certificates:
     name: nailroad-certificates
+  alloy-data:
+    name: nailroad-alloy-data
