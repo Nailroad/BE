@@ -28,7 +28,8 @@ public record ShopEstimateDetailResponse(
 	RemovalType removalType,
 	@Schema(description = "제거 항목. GEL(젤 제거), EXTENSION(연장 제거). 제거가 필요 없으면 빈 목록") List<RemovalItem> removalItems,
 	@Schema(description = "시술 참고사항") String customerRequest,
-	@Schema(description = "고객 희망 일정 (날짜 오름차순). ANY면 시간 무관, RANGE면 시작·종료 시간이 있습니다.")
+	@Schema(description = "고객 희망 일정 (날짜, 시작 시각 순). 같은 날짜가 여러 번 나올 수 있습니다. "
+		+ "ANY면 시간 무관, RANGE면 시작·종료 시간이 있습니다.")
 	List<PreferredSlot> preferredSlots,
 	@Schema(description = "견적 요청 시각") LocalDateTime requestedAt,
 	@Schema(description = "이 응답의 만료 시각. 응답 대기면 답변 마감, 응답 완료면 고객 선택 마감입니다.")

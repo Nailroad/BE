@@ -6,6 +6,7 @@ import jakarta.validation.constraints.AssertTrue;
 import jakarta.validation.constraints.NotNull;
 import java.time.LocalDate;
 import java.time.LocalTime;
+import java.util.Comparator;
 import nailroad.domain.estimate.enums.SlotTimeType;
 
 /**
@@ -19,12 +20,25 @@ public record PreferredSlot(
 	@JsonFormat(shape = JsonFormat.Shape.STRING, pattern = "HH:mm") LocalTime endTime
 ) {
 
+	/** 날짜, 시작 시각 순. 시간 무관은 시작 시각이 없어 그 날짜의 맨 앞에 둔다. */
+	public static final Comparator<PreferredSlot> DATE_TIME_ORDER = Comparator.comparing(PreferredSlot::date)
+		.thenComparing(PreferredSlot::startTime, Comparator.nullsFirst(Comparator.naturalOrder()));
+
 	public static PreferredSlot anyTime(LocalDate date) {
 		return new PreferredSlot(date, SlotTimeType.ANY, null, null);
 	}
 
 	public static PreferredSlot range(LocalDate date, LocalTime startTime, LocalTime endTime) {
 		return new PreferredSlot(date, SlotTimeType.RANGE, startTime, endTime);
+	}
+
+	/** 같은 날짜에 시간이 겹치면 true. 시간 무관은 그날 전체라서 같은 날짜의 모든 일정과 겹친다. */
+	public boolean overlaps(PreferredSlot other) {
+		if (!date.equals(other.date)) {
+			return false;
+		}
+		return timeType == SlotTimeType.ANY || other.timeType == SlotTimeType.ANY
+			|| (startTime.isBefore(other.endTime) && other.startTime.isBefore(endTime));
 	}
 
 	@JsonIgnore

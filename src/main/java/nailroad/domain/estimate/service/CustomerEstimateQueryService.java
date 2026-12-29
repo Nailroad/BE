@@ -3,7 +3,6 @@ package nailroad.domain.estimate.service;
 import java.time.Clock;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
-import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -148,7 +147,7 @@ public class CustomerEstimateQueryService {
 			estimate.getRemovalType(),
 			estimate.getRemovalItems(),
 			estimate.getCustomerRequest(),
-			estimate.getPreferredSlots().stream().sorted(Comparator.comparing(PreferredSlot::date)).toList(),
+			estimate.getPreferredSlots().stream().sorted(PreferredSlot.DATE_TIME_ORDER).toList(),
 			estimate.getCreatedAt(),
 			responses.stream()
 				.map(response -> toAnswer(response, schedulesByResponse.getOrDefault(response.getId(), List.of()), now))
