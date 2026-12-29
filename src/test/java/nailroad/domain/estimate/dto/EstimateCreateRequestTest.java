@@ -9,8 +9,10 @@ import jakarta.validation.Validator;
 import jakarta.validation.ValidatorFactory;
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.time.LocalTime;
 import java.util.List;
 import java.util.Set;
+import java.util.stream.IntStream;
 import nailroad.domain.estimate.entity.PreferredSlot;
 import nailroad.domain.estimate.enums.EstimateRequestType;
 import nailroad.domain.estimate.enums.RemovalItem;
@@ -82,6 +84,18 @@ class EstimateCreateRequestTest {
 	void acceptsExtensionCountAndRemovalItems() {
 		assertTrue(VALIDATOR.validate(treatment(true, 10, RemovalType.SAME_SALON,
 			List.of(RemovalItem.GEL, RemovalItem.EXTENSION))).isEmpty());
+	}
+
+	// 한 날짜에 떨어진 시간대를 여러 개 골라 희망 일정이 14개를 넘어도 통과하는지 확인합니다.
+	@Test
+	void acceptsMoreSlotsThanSelectableDates() {
+		List<PreferredSlot> slots = IntStream.range(0, 14 * 12)
+			.mapToObj(i -> PreferredSlot.range(LocalDate.of(2026, 12, 3).plusDays(i / 12),
+				LocalTime.of(i % 12 * 2, 0), LocalTime.of(i % 12 * 2 + 1, 0)))
+			.toList();
+
+		assertTrue(VALIDATOR.validate(new EstimateCreateRequest(null, UPLOADED_KEY, EstimateRequestType.SINGLE, 3L, null,
+			null, null, null, null, slots, false, null, RemovalType.NONE, null, null)).isEmpty());
 	}
 
 	private static EstimateCreateRequest treatment(boolean extension, Integer count, RemovalType removal,

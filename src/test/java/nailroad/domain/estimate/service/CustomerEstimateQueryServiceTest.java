@@ -67,6 +67,8 @@ class CustomerEstimateQueryServiceTest {
 	/** 2026-12-01 (화) 15:00 */
 	private static final LocalDateTime NOW = LocalDateTime.of(2026, 12, 1, 15, 0);
 	private static final LocalDate THU = NOW.toLocalDate().plusDays(2);
+	private static final PreferredSlot MORNING = PreferredSlot.range(THU, LocalTime.of(10, 0), LocalTime.of(11, 0));
+	private static final PreferredSlot AFTERNOON = PreferredSlot.range(THU, LocalTime.of(14, 0), LocalTime.of(16, 0));
 
 	private final EstimateRepository estimateRepository = mock(EstimateRepository.class);
 	private final EstimateResponseRepository responseRepository = mock(EstimateResponseRepository.class);
@@ -83,7 +85,7 @@ class CustomerEstimateQueryServiceTest {
 		ReflectionTestUtils.setField(customer, "id", CUSTOMER_ID);
 		estimate = Estimate.builder().user(customer).estimateImageUrl("estimates/7/a.jpg")
 			.requestType(EstimateRequestType.REGION)
-			.preferredSlots(List.of(PreferredSlot.anyTime(THU.plusDays(1)), PreferredSlot.anyTime(THU)))
+			.preferredSlots(List.of(PreferredSlot.anyTime(THU.plusDays(1)), AFTERNOON, MORNING))
 			.expiresAt(NOW.plusHours(20)).extensionRequired(false).removalType(RemovalType.NONE).build();
 		ReflectionTestUtils.setField(estimate, "id", ESTIMATE_ID);
 		when(estimateRepository.findById(ESTIMATE_ID)).thenReturn(Optional.of(estimate));
@@ -106,7 +108,7 @@ class CustomerEstimateQueryServiceTest {
 
 		assertEquals(ESTIMATE_ID, detail.estimateId());
 		assertEquals("https://cdn.example.com/estimates/7/a.jpg", detail.imageUrl());
-		assertEquals(List.of(THU, THU.plusDays(1)), detail.preferredSlots().stream().map(PreferredSlot::date).toList());
+		assertEquals(List.of(MORNING, AFTERNOON, PreferredSlot.anyTime(THU.plusDays(1))), detail.preferredSlots());
 		assertEquals(List.of(11L, 12L, 13L), detail.answers().stream().map(ShopAnswer::estimateResponseId).toList());
 
 		ShopAnswer proposedAnswer = detail.answers().get(0);

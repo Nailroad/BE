@@ -48,8 +48,8 @@ public record EstimateCreateRequest(
 	@Schema(description = "REGION일 때 검색 반경(km). 0.5, 1, 1.5 중 하나")
 	Double radiusKm,
 
-	@Schema(description = "희망 일정. 내일부터 14일 후까지 여러 날짜를 고를 수 있고, 날짜마다 시간 무관(ANY) 또는 시간 지정(RANGE, 1시간 단위)")
-	@NotEmpty @Size(max = 14) List<@NotNull @Valid PreferredSlot> preferredSlots,
+	@Schema(description = "희망 일정. 날짜마다 시간 무관(ANY) 하나 또는 겹치지 않는 시간 지정(RANGE) 여러 개")
+	@NotEmpty @Size(max = MAX_PREFERRED_SLOTS) List<@NotNull @Valid PreferredSlot> preferredSlots,
 
 	@Schema(description = "연장 필요 여부", example = "false")
 	@NotNull Boolean extensionRequired,
@@ -67,6 +67,9 @@ public record EstimateCreateRequest(
 	@Schema(description = "시술 참고사항 (최대 30자)", example = "손톱이 짧아요")
 	@Size(max = 30) String customerRequest
 ) {
+	/** 14일 × 하루에 떨어진 1시간 일정 최대 12개 */
+	private static final int MAX_PREFERRED_SLOTS = 14 * 12;
+
 	/** 디자인은 샵에 속하므로, 디자인 상세에서는 그 샵에만(지정샵) 요청할 수 있다. */
 	@JsonIgnore
 	@AssertTrue(message = "디자인 견적은 디자인을 올린 샵에만 요청할 수 있습니다.")
