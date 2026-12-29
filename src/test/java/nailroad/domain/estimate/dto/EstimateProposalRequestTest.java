@@ -8,6 +8,7 @@ import jakarta.validation.Validator;
 import jakarta.validation.ValidatorFactory;
 import java.time.LocalDate;
 import java.time.LocalTime;
+import java.util.Collections;
 import java.util.List;
 import nailroad.domain.estimate.dto.EstimateProposalRequest.Schedule;
 import nailroad.domain.estimate.enums.SlotTimeType;
@@ -42,6 +43,15 @@ class EstimateProposalRequestTest {
 	@Test
 	void rejectsEmptySchedules() {
 		assertEquals(1, VALIDATOR.validate(new EstimateProposalRequest(68000, 90, List.of())).size());
+	}
+
+	// 14일 동안 날짜마다 떨어진 시간대를 여러 개 담은 일정은 통과하고, 최대 개수를 넘으면 거절하는지 확인합니다.
+	@Test
+	void limitsScheduleCount() {
+		assertTrue(VALIDATOR.validate(
+			new EstimateProposalRequest(68000, 90, Collections.nCopies(14 * 12, ANY))).isEmpty());
+		assertEquals(1, VALIDATOR.validate(
+			new EstimateProposalRequest(68000, 90, Collections.nCopies(14 * 12 + 1, ANY))).size());
 	}
 
 	// 시간 무관인데 시간이 있거나, 시간 지정인데 시작이 종료보다 늦으면 거절하는지 확인합니다.

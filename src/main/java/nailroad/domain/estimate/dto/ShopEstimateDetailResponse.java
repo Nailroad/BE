@@ -44,7 +44,7 @@ public record ShopEstimateDetailResponse(
 		@Schema(description = "예상 소요 시간(분)", example = "90") Integer durationMinutes,
 		@Schema(description = "사장님 메모") String shopNote,
 		@Schema(description = "견적서를 보낸 시각") LocalDateTime respondedAt,
-		@Schema(description = "예약 가능 일정 (시작 시각 순)") List<Schedule> schedules
+		@Schema(description = "예약 가능 일정 (시작 시각 순). 같은 날짜가 여러 번 나올 수 있습니다.") List<Schedule> schedules
 	) {
 	}
 
