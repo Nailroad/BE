@@ -68,7 +68,7 @@ public record EstimateCreateRequest(
 	@Size(max = 30) String customerRequest
 ) {
 	/** 14일 × 하루에 떨어진 1시간 일정 최대 12개 */
-	private static final int MAX_PREFERRED_SLOTS = 14 * 12;
+	static final int MAX_PREFERRED_SLOTS = 14 * 12;
 
 	/** 디자인은 샵에 속하므로, 디자인 상세에서는 그 샵에만(지정샵) 요청할 수 있다. */
 	@JsonIgnore

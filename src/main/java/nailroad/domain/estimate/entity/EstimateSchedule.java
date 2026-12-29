@@ -81,6 +81,11 @@ public class EstimateSchedule {
 		return timeType == null ? SlotTimeType.RANGE : timeType;
 	}
 
+	/** 시간이 겹치면 true. 맞닿은 일정(10~12시와 12~14시)은 겹치지 않는다. */
+	public boolean overlaps(EstimateSchedule other) {
+		return startsAt.isBefore(other.endsAt) && other.startsAt.isBefore(endsAt);
+	}
+
 	/**
 	 * 이 일정 안에서 고객이 예약을 시작할 수 있는 시각(30분 단위, 시작 + 소요 시간이 일정 안에 끝나는 시각).
 	 * 다른 예약과 겹치는지는 보지 않는다. 겹침은 예약 신청 때 디자이너를 잠그고 확인한다.

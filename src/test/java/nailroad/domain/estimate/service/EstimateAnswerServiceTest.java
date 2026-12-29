@@ -161,10 +161,30 @@ class EstimateAnswerServiceTest {
 		assertProposalFails(EstimateErrorCode.PROPOSAL_DATE_PASSED, proposal(90, range(TODAY, 17, 19)));
 	}
 
-	// 같은 날짜를 두 번 보낼 수 없는지 확인합니다.
+	// 같은 날짜에 떨어지거나 맞닿은 시간대를 여러 개 보낼 수 있는지 확인합니다.
 	@Test
-	void rejectsDuplicateDates() {
-		assertProposalFails(EstimateErrorCode.DUPLICATE_SLOT_DATE, proposal(90, range(THU, 10, 12), range(THU, 14, 16)));
+	@SuppressWarnings("unchecked")
+	void proposesSeveralRangesOnTheSameDate() {
+		service.propose(OWNER_ID, SHOP_ID, RESPONSE_ID,
+			proposal(60, range(THU, 14, 16), range(THU, 10, 11), range(THU, 16, 17)));
+
+		ArgumentCaptor<List<EstimateSchedule>> captor = ArgumentCaptor.forClass(List.class);
+		verify(scheduleRepository).saveAll(captor.capture());
+		assertEquals(List.of(THU.atTime(14, 0), THU.atTime(10, 0), THU.atTime(16, 0)),
+			captor.getValue().stream().map(EstimateSchedule::getStartsAt).toList());
+		assertEquals(EstimateResponseStatus.PROPOSED, response.getStatus());
+	}
+
+	// 같은 날짜에 시간대가 겹치거나 시간 무관과 다른 일정을 함께 보낼 수 없는지 확인합니다.
+	@Test
+	void rejectsOverlappingSchedulesOnTheSameDate() {
+		Schedule any = new Schedule(THU, SlotTimeType.ANY, null, null, DESIGNER_ID);
+
+		assertProposalFails(EstimateErrorCode.OVERLAPPING_SLOT, proposal(60, range(THU, 10, 13), range(THU, 12, 14)));
+		assertProposalFails(EstimateErrorCode.OVERLAPPING_SLOT, proposal(60, range(THU, 12, 14), range(THU, 10, 13)));
+		assertProposalFails(EstimateErrorCode.OVERLAPPING_SLOT, proposal(60, any, range(THU, 14, 16)));
+		assertProposalFails(EstimateErrorCode.OVERLAPPING_SLOT, proposal(60, range(THU, 14, 16), any));
+		assertProposalFails(EstimateErrorCode.OVERLAPPING_SLOT, proposal(60, any, any));
 	}
 
 	// 휴무일이거나 영업시간 밖의 시간이면 보낼 수 없는지 확인합니다.
