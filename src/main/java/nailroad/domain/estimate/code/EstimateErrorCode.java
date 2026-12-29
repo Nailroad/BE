@@ -34,6 +34,8 @@ public enum EstimateErrorCode implements BaseErrorCode {
 	SHOP_ACTIVE_LIMIT_EXCEEDED(HttpStatus.CONFLICT, "ESTIMATE_SHOP_ACTIVE_LIMIT409",
 		"진행 중인 견적 요청이 이미 2건 있는 샵에는 더 요청할 수 없습니다."),
 	DUPLICATE_SLOT_DATE(HttpStatus.BAD_REQUEST, "ESTIMATE_DUPLICATE_DATE400", "같은 날짜를 두 번 선택할 수 없습니다."),
+	OVERLAPPING_SLOT(HttpStatus.BAD_REQUEST, "ESTIMATE_OVERLAPPING_SLOT400",
+		"같은 날짜에 겹치는 시간이 있습니다. 겹치지 않게 선택해 주세요."),
 	INVALID_SLOT_TIME(HttpStatus.BAD_REQUEST, "ESTIMATE_INVALID_TIME400", "시간은 1시간 단위로 선택해 주세요."),
 	SHOP_NOT_AVAILABLE(HttpStatus.NOT_FOUND, "ESTIMATE_SHOP_NOT_AVAILABLE404", "견적을 요청할 수 있는 샵이 아닙니다."),
 	OWN_SHOP(HttpStatus.BAD_REQUEST, "ESTIMATE_OWN_SHOP400", "내 샵에는 견적을 요청할 수 없습니다."),

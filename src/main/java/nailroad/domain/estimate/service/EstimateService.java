@@ -7,10 +7,8 @@ import java.time.LocalTime;
 import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.Comparator;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import nailroad.domain.design.code.DesignErrorCode;
@@ -222,9 +220,9 @@ public class EstimateService {
 		return twentyFourHours.isBefore(lastSelectableMoment) ? twentyFourHours : lastSelectableMoment;
 	}
 
-	/** 희망 일정은 내일부터 14일 후까지 허용하고, 날짜 중복과 1시간 단위를 확인한다. */
+	/** 희망 일정은 내일부터 14일 후까지 허용하고, 1시간 단위인지와 서로 겹치지 않는지 확인한다. */
 	private void validateSlots(List<PreferredSlot> slots, LocalDate today) {
-		Set<LocalDate> dates = new HashSet<>();
+		List<PreferredSlot> checked = new ArrayList<>();
 		for (PreferredSlot slot : slots) {
 			if (!slot.date().isAfter(today)) {
 				throw new CustomException(EstimateErrorCode.SAME_DAY_NOT_ALLOWED);
@@ -232,13 +230,14 @@ public class EstimateService {
 			if (slot.date().isAfter(today.plusDays(MAX_PREFERRED_DAYS_AHEAD))) {
 				throw new CustomException(EstimateErrorCode.SLOT_DATE_TOO_FAR);
 			}
-			if (!dates.add(slot.date())) {
-				throw new CustomException(EstimateErrorCode.DUPLICATE_SLOT_DATE);
-			}
 			if (slot.timeType() == SlotTimeType.RANGE
 					&& (!isOnTheHour(slot.startTime()) || !isOnTheHour(slot.endTime()))) {
 				throw new CustomException(EstimateErrorCode.INVALID_SLOT_TIME);
 			}
+			if (checked.stream().anyMatch(slot::overlaps)) {
+				throw new CustomException(EstimateErrorCode.OVERLAPPING_SLOT);
+			}
+			checked.add(slot);
 		}
 	}
 

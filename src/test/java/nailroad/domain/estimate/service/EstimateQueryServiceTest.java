@@ -166,13 +166,14 @@ class EstimateQueryServiceTest {
 		verifyNoInteractions(responseRepository);
 	}
 
-	// 상세에 요청 내용, 날짜순 희망 일정, 만료를 반영한 상태가 담기고, 견적서를 보내기 전이면 proposal이 비는지 확인합니다.
+	// 상세에 요청 내용, 날짜와 시작 시각 순 희망 일정, 만료를 반영한 상태가 담기고, 견적서를 보내기 전이면 proposal이 비는지 확인합니다.
 	@Test
 	void mapsPendingResponseToDetail() {
 		PreferredSlot later = PreferredSlot.anyTime(DAY.plusDays(3));
-		PreferredSlot earlier = PreferredSlot.range(DAY.plusDays(1), LocalTime.of(12, 0), LocalTime.of(15, 0));
+		PreferredSlot afternoon = PreferredSlot.range(DAY.plusDays(1), LocalTime.of(14, 0), LocalTime.of(16, 0));
+		PreferredSlot morning = PreferredSlot.range(DAY.plusDays(1), LocalTime.of(10, 0), LocalTime.of(11, 0));
 		EstimateResponse pending = response(11L, EstimateResponseStatus.PENDING, NOW.plusHours(2), "김서영",
-			List.of(later, earlier));
+			List.of(later, afternoon, morning));
 		ReflectionTestUtils.setField(pending.getEstimate(), "extensionRequired", false);
 		ReflectionTestUtils.setField(pending.getEstimate(), "removalType", RemovalType.DIFFERENT_SALON);
 		ReflectionTestUtils.setField(pending.getEstimate(), "customerRequest", "투명한 핑크 시럽네일");
@@ -188,7 +189,7 @@ class EstimateQueryServiceTest {
 		assertEquals(false, detail.extensionRequired());
 		assertEquals(RemovalType.DIFFERENT_SALON, detail.removalType());
 		assertEquals("투명한 핑크 시럽네일", detail.customerRequest());
-		assertEquals(List.of(earlier, later), detail.preferredSlots());
+		assertEquals(List.of(morning, afternoon, later), detail.preferredSlots());
 		assertEquals(NOW.plusHours(2), detail.expiresAt());
 		assertNull(detail.proposal());
 		verify(scheduleRepository, never()).findAllWithDesigner(anyLong());

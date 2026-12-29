@@ -243,11 +243,26 @@ class EstimateServiceTest {
 			request(DESIGN_ID, null, List.of(PreferredSlot.anyTime(NOW.toLocalDate().plusDays(15)))));
 	}
 
-	// 같은 날짜를 두 번 고르면 거절하는지 확인합니다.
+	// 한 날짜에 떨어진 시간대나 맞닿은 시간대를 여러 개 고를 수 있는지 확인합니다.
 	@Test
-	void rejectsDuplicateDates() {
-		assertError(EstimateErrorCode.DUPLICATE_SLOT_DATE,
-			request(DESIGN_ID, null, List.of(PreferredSlot.anyTime(TOMORROW), range(TOMORROW, 13, 17))));
+	void acceptsSeveralRangesOnOneDate() {
+		List<PreferredSlot> slots = List.of(range(TOMORROW, 14, 16), range(TOMORROW, 10, 11), range(TOMORROW, 11, 12));
+
+		service.create(CUSTOMER_ID, request(DESIGN_ID, null, slots));
+
+		assertEquals(slots, savedEstimate().getPreferredSlots());
+	}
+
+	// 같은 날짜의 시간대가 겹치거나, 시간 무관과 다른 일정을 함께 고르면 거절하는지 확인합니다.
+	@Test
+	void rejectsOverlappingSlotsOnOneDate() {
+		PreferredSlot any = PreferredSlot.anyTime(TOMORROW);
+
+		assertError(EstimateErrorCode.OVERLAPPING_SLOT,
+			request(DESIGN_ID, null, List.of(range(TOMORROW, 13, 15), range(TOMORROW, 10, 11), range(TOMORROW, 14, 16))));
+		assertError(EstimateErrorCode.OVERLAPPING_SLOT, request(DESIGN_ID, null, List.of(any, range(TOMORROW, 13, 17))));
+		assertError(EstimateErrorCode.OVERLAPPING_SLOT, request(DESIGN_ID, null, List.of(range(TOMORROW, 13, 17), any)));
+		assertError(EstimateErrorCode.OVERLAPPING_SLOT, request(DESIGN_ID, null, List.of(any, any)));
 	}
 
 	// 시간 지정은 1시간 단위만 받는지 확인합니다.

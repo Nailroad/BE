@@ -105,6 +105,7 @@ public class EstimateController {
 	@ResponseStatus(HttpStatus.CREATED)
 	@Operation(summary = "견적 요청 등록 (지정샵 / 여러 샵)", description = """
 		designId(디자인 상세) 또는 imageKey(직접 업로드) 중 하나를 보냅니다. 희망 일정은 내일부터 14일 후까지, 1시간 단위입니다.
+		한 날짜에 떨어진 시간을 여러 개 보낼 수 있고, 서로 겹치면 400입니다.
 		SINGLE은 shopId가 필요하고, 모든 일정이 샵 영업시간 안에 있어야 합니다.
 		REGION은 latitude, longitude, radiusKm(0.5/1/1.5)와, 후보 샵 조회에서 고객이 고른 shopIds가 필요합니다.
 		서버는 고른 샵이 여전히 반경 안의 영업 중인 샵인지(409), 희망 일정 하나라도 영업시간과 겹치는지(400),
