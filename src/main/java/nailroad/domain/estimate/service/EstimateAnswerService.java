@@ -49,7 +49,8 @@ public class EstimateAnswerService {
 	private final Clock clock;
 
 	/**
-	 * 견적서를 보낸다. 고객 희망 날짜 중 가능한 날짜만 골라, 날짜마다 시간 무관 또는 시간 지정과 디자이너 한 명을 정한다.
+	 * 견적서를 보낸다. 고객 희망 날짜 중 가능한 날짜만 골라, 날짜마다 시간 무관 하나 또는 겹치지 않는 시간 지정 여러 개와
+	 * 디자이너 한 명을 정한다. 디자이너가 날짜마다 한 명인지는 화면에서 정하고 여기서는 검사하지 않는다.
 	 * 시간 무관이면 그날 영업시간 전체를, 시간 지정이면 영업시간 안의 고른 시간을 예약 가능 일정으로 저장한다.
 	 */
 	public void propose(Long userId, Long shopId, Long estimateResponseId, EstimateProposalRequest request) {
@@ -61,10 +62,9 @@ public class EstimateAnswerService {
 		Set<LocalDate> requestedDates = new HashSet<>();
 		estimate.getPreferredSlots().stream().map(PreferredSlot::date).forEach(requestedDates::add);
 		Map<Long, Designer> designers = new HashMap<>();
-		Set<LocalDate> seenDates = new HashSet<>();
 		List<EstimateSchedule> schedules = request.schedules().stream()
 			.map(schedule -> {
-				validateDate(schedule.date(), requestedDates, seenDates, now);
+				validateDate(schedule.date(), requestedDates, now);
 				LocalTime[] window = window(shop, schedule);
 				Designer designer = designers.computeIfAbsent(schedule.designerId(), id ->
 					designerRepository.findByIdAndShop_Id(id, shopId)
@@ -84,6 +84,7 @@ public class EstimateAnswerService {
 				return saved;
 			})
 			.toList();
+		validateNoOverlap(schedules);
 
 		response.propose(request.price(), request.durationMinutes(), null, now);
 		estimateScheduleRepository.saveAll(schedules);
@@ -124,17 +125,22 @@ public class EstimateAnswerService {
 		return response;
 	}
 
-	/** 고객 희망 날짜 중 하나이고, 내일 이후이며(당일 예약은 전화로만 받는다), 한 번씩만 나와야 한다. */
-	private static void validateDate(LocalDate date, Set<LocalDate> requestedDates, Set<LocalDate> seenDates,
-			LocalDateTime now) {
+	/** 고객 희망 날짜 중 하나이고, 내일 이후여야 한다(당일 예약은 전화로만 받는다). */
+	private static void validateDate(LocalDate date, Set<LocalDate> requestedDates, LocalDateTime now) {
 		if (!requestedDates.contains(date)) {
 			throw new CustomException(EstimateErrorCode.PROPOSAL_DATE_NOT_REQUESTED);
 		}
 		if (!date.isAfter(now.toLocalDate())) {
 			throw new CustomException(EstimateErrorCode.PROPOSAL_DATE_PASSED);
 		}
-		if (!seenDates.add(date)) {
-			throw new CustomException(EstimateErrorCode.DUPLICATE_SLOT_DATE);
+	}
+
+	/** 시간 무관은 그날 영업시간 전체라서, 같은 날짜의 다른 일정과 항상 겹친다. */
+	private static void validateNoOverlap(List<EstimateSchedule> schedules) {
+		for (int i = 0; i < schedules.size(); i++) {
+			if (schedules.subList(0, i).stream().anyMatch(schedules.get(i)::overlaps)) {
+				throw new CustomException(EstimateErrorCode.OVERLAPPING_SLOT);
+			}
 		}
 	}
 

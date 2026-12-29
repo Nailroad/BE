@@ -24,8 +24,9 @@ public record EstimateProposalRequest(
 	@Schema(description = "예상 소요 시간(분). 10분 단위, 10분~12시간", example = "90")
 	@NotNull @Min(10) @Max(720) Integer durationMinutes,
 
-	@Schema(description = "예약 가능 일정. 고객 희망 날짜 중 가능한 날짜만, 날짜마다 하나씩 보냅니다.")
-	@NotEmpty @Size(max = 14) List<@NotNull @Valid Schedule> schedules
+	@Schema(description = "예약 가능 일정. 고객 희망 날짜 중 가능한 날짜만, 날짜마다 시간 무관(ANY) 하나 또는 "
+		+ "겹치지 않는 시간 지정(RANGE) 여러 개를 보냅니다.")
+	@NotEmpty @Size(max = EstimateCreateRequest.MAX_PREFERRED_SLOTS) List<@NotNull @Valid Schedule> schedules
 ) {
 
 	@JsonIgnore
